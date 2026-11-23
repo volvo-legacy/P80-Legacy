@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cleanKenteken, formatKenteken, isClassicVolvoModel } from '@/utils/kenteken';
+import { cleanKenteken, formatKenteken, isClassicVolvoModel, getTodayYyyyMmDd } from '@/utils/kenteken';
 import { INITIAL_CARS } from '@/data/mockVolvoData';
 import { VolvoCar } from '@/types/volvo';
 
@@ -87,7 +87,7 @@ export async function GET(
       : 'Onbekend';
 
     // APK datum & geldigheid toetsen aan de actuele datum
-    const todayStr = '20261116';
+    const todayStr = getTodayYyyyMmDd();
     const apkVervaldatum = rdw.vervaldatum_apk || '';
     const geformatteerdeApk = apkVervaldatum.length === 8
       ? `${apkVervaldatum.slice(6, 8)}-${apkVervaldatum.slice(4, 6)}-${apkVervaldatum.slice(0, 4)}`

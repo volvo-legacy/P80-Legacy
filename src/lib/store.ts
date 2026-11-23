@@ -28,6 +28,15 @@ import {
 } from '@/data/mockVolvoData';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { calculateHistorieScore } from '@/utils/score';
+import {
+  syncCarToSupabase,
+  syncPhotoToSupabase,
+  syncMaintenanceToSupabase,
+  syncModToSupabase,
+  syncDamageToSupabase,
+  syncStoryToSupabase,
+  syncOwnerToSupabase
+} from '@/lib/supabase';
 
 export { calculateHistorieScore };
 
@@ -88,6 +97,7 @@ export const VolvoStore = {
       updated = [car, ...cars];
     }
     safeSet(STORAGE_KEYS.CARS, updated);
+    syncCarToSupabase(car).catch(() => {});
   },
 
   getTimeline(kenteken: string): TimelineEvent[] {
@@ -217,6 +227,7 @@ export const VolvoStore = {
       tijdperk: `${data.jaar} - Gebruikersfoto`
     };
     safeSet(STORAGE_KEYS.PHOTOS, [newPhoto, ...photos]);
+    syncPhotoToSupabase(newPhoto).catch(() => {});
 
     // Timeline event
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
@@ -270,6 +281,7 @@ export const VolvoStore = {
       toegevoegdDoor: data.auteur
     };
     safeSet(STORAGE_KEYS.MAINTENANCE, [record, ...maint]);
+    syncMaintenanceToSupabase(record).catch(() => {});
 
     // Timeline event
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
@@ -320,6 +332,7 @@ export const VolvoStore = {
       toegevoegdDoor: data.auteur
     };
     safeSet(STORAGE_KEYS.MODS, [record, ...mods]);
+    syncModToSupabase(record).catch(() => {});
 
     // Timeline event
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
@@ -366,6 +379,7 @@ export const VolvoStore = {
       toegevoegdDoor: data.auteur
     };
     safeSet(STORAGE_KEYS.DAMAGES, [record, ...damages]);
+    syncDamageToSupabase(record).catch(() => {});
 
     // Timeline event
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
@@ -408,6 +422,7 @@ export const VolvoStore = {
       auteur: data.auteur
     };
     safeSet(STORAGE_KEYS.STORIES, [record, ...stories]);
+    syncStoryToSupabase(record).catch(() => {});
 
     // Timeline event
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
@@ -465,6 +480,7 @@ export const VolvoStore = {
     };
 
     safeSet(STORAGE_KEYS.OWNERS, [newOwner, ...owners]);
+    syncOwnerToSupabase(newOwner).catch(() => {});
 
     // Timeline event toevoegen
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);

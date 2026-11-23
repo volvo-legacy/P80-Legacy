@@ -1,4 +1,4 @@
-import {
+import type {
   VolvoCar,
   TimelineEvent,
   FotoItem,
@@ -9,7 +9,7 @@ import {
   VerhaalRecord,
   Melding,
   GebruikerProfiel
-} from '@/types/volvo';
+} from '../types/volvo.ts';
 
 export const INITIAL_CARS: VolvoCar[] = [
   {

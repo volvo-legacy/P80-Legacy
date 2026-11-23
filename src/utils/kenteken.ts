@@ -69,3 +69,14 @@ export function isClassicVolvoModel(handelsbenaming?: string, merk?: string): {
 
   return { isVolvo: true, isSupportedModel: false, detectedModel: null };
 }
+
+/**
+ * Geeft de huidige datum terug als YYYYMMDD string (voor RDW datumvergelijkingen)
+ */
+export function getTodayYyyyMmDd(customDate?: Date): string {
+  const d = customDate || new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}${month}${day}`;
+}

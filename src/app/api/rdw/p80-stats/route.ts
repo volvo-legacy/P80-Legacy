@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { RdwP80Stats } from '@/types/volvo';
+import { getTodayYyyyMmDd } from '@/utils/kenteken';
 
 export async function GET() {
-  const todayStr = '20261116';
+  const todayStr = getTodayYyyyMmDd();
 
   // Fallback data gebaseerd op officiële RDW peiling
   const fallbackStats: RdwP80Stats = {

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanKenteken, formatKenteken, isClassicVolvoModel } from '../src/utils/kenteken.ts';
+import { cleanKenteken, formatKenteken, isClassicVolvoModel, getTodayYyyyMmDd } from '../src/utils/kenteken.ts';
 
 describe('Kenteken Utilities', () => {
   it('cleanKenteken removes dashes and special characters and capitalizes', () => {
@@ -13,6 +13,14 @@ describe('Kenteken Utilities', () => {
     assert.equal(formatKenteken('LSNB44'), 'LS-NB-44');
     assert.equal(formatKenteken('tjfd82'), 'TJ-FD-82');
     assert.equal(formatKenteken('SHORT'), 'SHORT');
+  });
+
+  it('getTodayYyyyMmDd formats dates correctly to YYYYMMDD string', () => {
+    const fixedDate = new Date(2026, 10, 19); // month index 10 = November
+    assert.equal(getTodayYyyyMmDd(fixedDate), '20261119');
+
+    const todayStr = getTodayYyyyMmDd();
+    assert.match(todayStr, /^\d{8}$/);
   });
 
   it('isClassicVolvoModel correctly identifies P80 classic Volvo models', () => {

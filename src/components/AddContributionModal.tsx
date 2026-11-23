@@ -8,10 +8,13 @@ import {
   Sliders,
   AlertTriangle,
   BookOpen,
-  CheckCircle2
+  CheckCircle2,
+  Upload,
+  Loader2
 } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { OnderhoudRecord, ModificatieRecord, SchadeRecord } from '@/types/volvo';
+import { uploadVehicleMedia } from '@/lib/supabase';
 
 interface AddContributionModalProps {
   kenteken: string;
@@ -40,6 +43,26 @@ export function AddContributionModal({
   const [fotoTitel, setFotoTitel] = useState('');
   const [fotoOmschrijving, setFotoOmschrijving] = useState('');
   const [fotoUrl, setFotoUrl] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    setUploadedFileName(file.name);
+    try {
+      const res = await uploadVehicleMedia(file, kenteken);
+      if (res.url) {
+        setFotoUrl(res.url);
+      }
+    } catch (err) {
+      console.error('Upload fout:', err);
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   // Onderhoud velden
   const [onderhoudKm, setOnderhoudKm] = useState<string>('245000');
@@ -239,18 +262,78 @@ export function AddContributionModal({
 
               {/* 1. Foto Formulier */}
               {activeTab === 'foto' && (
-                <div className="space-y-3 pt-2">
+                <div className="space-y-4 pt-2">
                   <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Foto URL / Afbeelding
+                    <label className="block text-xs font-semibold text-neutral-400 mb-1.5">
+                      Foto uploaden of URL opgeven
                     </label>
-                    <input
-                      type="url"
-                      value={fotoUrl}
-                      onChange={(e) => setFotoUrl(e.target.value)}
-                      placeholder="https://... (of laat leeg voor standaard testafbeelding)"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
-                    />
+
+                    {/* Bestandskiezer / Dropzone */}
+                    <div className="border border-dashed border-neutral-700 hover:border-yellow-400/80 rounded-xl p-4 text-center bg-neutral-950/60 transition-colors">
+                      <input
+                        type="file"
+                        id="photo-upload-input"
+                        accept="image/*"
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
+                      <label
+                        htmlFor="photo-upload-input"
+                        className="cursor-pointer flex flex-col items-center justify-center gap-2"
+                      >
+                        {isUploading ? (
+                          <div className="flex items-center gap-2 text-yellow-400 py-3">
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                            <span className="text-xs font-medium">Foto verwerken...</span>
+                          </div>
+                        ) : fotoUrl ? (
+                          <div className="space-y-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={fotoUrl}
+                              alt="Voorvertoning"
+                              className="max-h-36 mx-auto rounded-lg object-cover border border-neutral-800 shadow"
+                            />
+                            <div className="text-xs text-emerald-400 flex items-center justify-center gap-1.5 font-medium">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {uploadedFileName ? `Geüpload: ${uploadedFileName}` : 'Afbeelding geselecteerd'}
+                            </div>
+                            <span className="text-[11px] text-neutral-400 underline hover:text-white">
+                              Klik om een andere foto te kiezen
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="p-2.5 rounded-full bg-neutral-900 text-yellow-400 border border-neutral-800">
+                              <Upload className="w-5 h-5" />
+                            </div>
+                            <div className="text-xs font-medium text-neutral-200">
+                              Klik hier om een foto vanaf je apparaat te uploaden
+                            </div>
+                            <p className="text-[11px] text-neutral-500">
+                              PNG, JPG of WEBP (wordt opgeslagen in p80-legacy-media bucket)
+                            </p>
+                          </>
+                        )}
+                      </label>
+                    </div>
+
+                    {/* Of handmatige URL invoeren */}
+                    <div className="mt-3">
+                      <span className="text-[11px] text-neutral-500 block mb-1">
+                        Of plak een directe afbeeldings-URL:
+                      </span>
+                      <input
+                        type="url"
+                        value={fotoUrl}
+                        onChange={(e) => {
+                          setFotoUrl(e.target.value);
+                          setUploadedFileName(null);
+                        }}
+                        placeholder="https://... (bijv. Unsplash of externe afbeeldingslink)"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-yellow-400"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-neutral-400 mb-1">
