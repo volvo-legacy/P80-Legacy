@@ -266,7 +266,18 @@ function AutoDetailContent({
                   <p className="text-sm sm:text-base text-neutral-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>{car.motor} ({car.motorType})</span>
                     <span>•</span>
-                    <span>{car.kleur}</span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-neutral-800 text-neutral-200 text-xs font-medium border border-neutral-700">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/20 shrink-0 shadow-sm"
+                        style={{ backgroundColor: car.kleurcode || '#94a3b8' }}
+                      />
+                      <span>{car.kleur}</span>
+                      {car.rdwKleur && (
+                        <span className="text-neutral-400 font-mono text-[10px]">
+                          (RDW: {car.rdwKleur})
+                        </span>
+                      )}
+                    </span>
                     <span>•</span>
                     <span>{car.transmissie}</span>
                   </p>
@@ -318,6 +329,31 @@ function AutoDetailContent({
                 </button>
               </div>
             </div>
+
+            {/* Banner indien puur RDW Register voertuig */}
+            {car.isRdwRegisterOnly && (
+              <div className="bg-blue-950/40 border border-blue-800/80 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-blue-900/60 text-blue-300 shrink-0">
+                    <ShieldCheck className="w-5 h-5 text-blue-400" />
+                  </div>
+                  <div className="text-xs">
+                    <span className="font-bold text-white block text-sm">
+                      P80 RDW Register • Wacht op eerste eigenaar claim
+                    </span>
+                    <span className="text-neutral-300">
+                      Deze Volvo staat officieel geregistreerd in het Nederlandse RDW-bestand. Ben jij de huidige of vroegere eigenaar? Claim deze auto om foto&apos;s, facturen en jouw levensverhaal toe te voegen!
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsClaimModalOpen(true)}
+                  className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-3.5 py-2 rounded-lg text-xs shrink-0 transition-colors"
+                >
+                  Nu Claimen
+                </button>
+              </div>
+            )}
 
             {/* Middelste rij: APK-status & Historie-score */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-neutral-800/80">
@@ -1050,6 +1086,22 @@ function AutoDetailContent({
                       <div>
                         <span className="text-neutral-500 block">Wielbasis</span>
                         <strong className="text-white">{car.rdwGegevens.wielbasis} cm</strong>
+                      </div>
+                      <div>
+                        <span className="text-neutral-500 block">RDW Registratiekleur</span>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-white/20 shrink-0"
+                            style={{ backgroundColor: car.kleurcode || '#94a3b8' }}
+                          />
+                          <strong className="text-white">
+                            {car.rdwKleur || 'Niet geregistreerd'}
+                          </strong>
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-neutral-500 block">Volvo Fabriekskleur</span>
+                        <strong className="text-white">{car.kleur}</strong>
                       </div>
                     </div>
                   </div>

@@ -15,7 +15,6 @@ import {
   VerificationLevel
 } from '@/types/volvo';
 import {
-  INITIAL_CARS,
   INITIAL_TIMELINE_EVENTS,
   INITIAL_PHOTOS,
   INITIAL_OWNERS,
@@ -26,6 +25,7 @@ import {
   INITIAL_NOTIFICATIONS,
   INITIAL_USER_PROFILE
 } from '@/data/mockVolvoData';
+import { getCompleteSurvivalRegister } from '@/data/rdwSurvivalRegister';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { calculateHistorieScore } from '@/utils/score';
 import {
@@ -77,7 +77,16 @@ function safeSet<T>(key: string, val: T): void {
 
 export const VolvoStore = {
   getCars(): VolvoCar[] {
-    return safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS);
+    const stored = safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, getCompleteSurvivalRegister());
+    const register = getCompleteSurvivalRegister();
+    const map = new Map<string, VolvoCar>();
+    for (const car of register) {
+      map.set(car.cleanKenteken, car);
+    }
+    for (const car of stored) {
+      map.set(car.cleanKenteken, car);
+    }
+    return Array.from(map.values());
   },
 
   getCar(kenteken: string): VolvoCar | null {

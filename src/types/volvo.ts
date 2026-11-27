@@ -12,6 +12,40 @@ export type SpecialeEditie = 'T-5R' | 'R' | 'T5' | 'AWD / Cross Country' | 'Clas
 
 export type TransmissieType = 'Handgeschakeld (5-bak)' | 'Automaat (4-traps)' | 'Automaat (5-traps)';
 
+export type RdwColor =
+  | 'BLAUW'
+  | 'ROOD'
+  | 'ZWART'
+  | 'GRIJS'
+  | 'GROEN'
+  | 'WIT'
+  | 'GEEL'
+  | 'ORANJE'
+  | 'BRUIN'
+  | 'PAARS'
+  | 'BEIGE'
+  | 'DIVERSEN';
+
+export interface P80ColorInfo {
+  code: string;
+  naam: string;
+  hex: string;
+  rdwKleur: RdwColor;
+  beschrijving: string;
+  populairOp?: string;
+}
+
+export interface RdwKleurStat {
+  rdwKleur: RdwColor;
+  naam: string;
+  hex: string;
+  totaal: number;
+  metApk: number;
+  zonderApk: number;
+  percentage: number;
+  p80Kleuren: P80ColorInfo[];
+}
+
 export interface RdwP80Stats {
   peildatum: string;
   totaalGeregistreerd: number;
@@ -32,6 +66,7 @@ export interface RdwP80Stats {
     metApk: number;
     percentage: number;
   }[];
+  kleuren?: RdwKleurStat[];
 }
 
 export interface RDWVoertuigGegevens {
@@ -66,6 +101,9 @@ export interface VolvoCar {
   bouwjaar: number;
   kleur: string;
   kleurcode?: string;
+  rdwKleur?: RdwColor | string;
+  p80KleurCode?: string;
+  isRdwRegisterOnly?: boolean;
   motor: string;
   motorcode?: string;
   motorType: MotorType;

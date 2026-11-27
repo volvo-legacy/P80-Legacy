@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cleanKenteken, formatKenteken, isClassicVolvoModel, getTodayYyyyMmDd } from '@/utils/kenteken';
-import { INITIAL_CARS } from '@/data/mockVolvoData';
+import { getCompleteSurvivalRegister } from '@/data/rdwSurvivalRegister';
+import { resolveVehicleColor } from '@/data/p80Colors';
 import { VolvoCar } from '@/types/volvo';
 
 export async function GET(
@@ -17,8 +18,9 @@ export async function GET(
     );
   }
 
-  // 1. Eerst controleren of deze al in onze pre-seeded dataset zit
-  const existing = INITIAL_CARS.find((c) => c.cleanKenteken === clean);
+  // 1. Eerst controleren of deze al in ons complete survival register zit
+  const allRegisterCars = getCompleteSurvivalRegister();
+  const existing = allRegisterCars.find((c) => c.cleanKenteken === clean);
   if (existing) {
     return NextResponse.json({
       bron: 'p80legacy_archief',
@@ -128,6 +130,8 @@ export async function GET(
         : 'Atmosferisch'
     );
 
+    const resolvedColor = resolveVehicleColor(rdw.eerste_kleur, rdw.handelsbenaming);
+
     const newCar: VolvoCar = {
       kenteken: formatKenteken(clean),
       cleanKenteken: clean,
@@ -135,7 +139,11 @@ export async function GET(
       generatie: 'P80',
       uitvoering: rdw.handelsbenaming?.replace(/^VOLVO\s+/i, '') || `${check.detectedModel} Classic`,
       bouwjaar,
-      kleur: rdw.eerste_kleur ? `${rdw.eerste_kleur.charAt(0).toUpperCase() + rdw.eerste_kleur.slice(1).toLowerCase()}` : 'Klassiek',
+      kleur: resolvedColor.displayName,
+      kleurcode: resolvedColor.hex,
+      rdwKleur: resolvedColor.rdwKleur,
+      p80KleurCode: resolvedColor.p80Kleur?.code,
+      isRdwRegisterOnly: true,
       motor: `${rdw.aantal_cilinders || 5}-cilinder (${vermogenPk} pk)`,
       motorType,
       aandrijving,

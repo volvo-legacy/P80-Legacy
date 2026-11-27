@@ -18,13 +18,17 @@ import {
   Activity,
   Gauge,
   Sparkles,
-  Zap
+  Zap,
+  Palette,
+  Database,
+  Users
 } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { VolvoCar, VolvoModel, RdwP80Stats } from '@/types/volvo';
+import { VolvoCar, VolvoModel, RdwP80Stats, RdwColor } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { HistorieScoreMeter } from '@/components/HistorieScoreMeter';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
+import { RDW_KLEUREN, P80_COLORS, getP80ColorsForRdw } from '@/data/p80Colors';
 
 const SUPPORTED_MODELS: VolvoModel[] = ['850', 'S70', 'V70', 'C70'];
 
@@ -40,6 +44,9 @@ function SearchContent() {
   const [selectedMotorType, setSelectedMotorType] = useState<string>('ALL');
   const [selectedTransmissie, setSelectedTransmissie] = useState<string>('ALL');
   const [selectedAandrijving, setSelectedAandrijving] = useState<string>('ALL');
+  const [selectedRdwKleur, setSelectedRdwKleur] = useState<string>(searchParams.get('kleur')?.toUpperCase() || 'ALL');
+  const [selectedP80KleurCode, setSelectedP80KleurCode] = useState<string>(searchParams.get('p80code') || 'ALL');
+  const [selectedScope, setSelectedScope] = useState<'ALL' | 'COMMUNITY' | 'RDW_REGISTER'>('ALL');
   const [sortBy, setSortBy] = useState<'historie' | 'bouwjaar' | 'fotos'>('historie');
 
   // RDW Live overlevingsstatistieken
@@ -76,7 +83,7 @@ function SearchContent() {
     return () => window.removeEventListener('p80legacy_storage_updated', loadData);
   }, []);
 
-  // Update query van URL indien aanwezig
+  // Update queries van URL indien aanwezig
   useEffect(() => {
     const q = searchParams.get('q');
     if (q) setSearchTerm(q);
@@ -87,11 +94,25 @@ function SearchContent() {
     if (apk === 'false') setSelectedApk('ZONDER_APK');
     const speciale = searchParams.get('speciale');
     if (speciale) setSelectedSpecialeEditie(speciale);
+    const kleur = searchParams.get('kleur') || searchParams.get('color');
+    if (kleur) setSelectedRdwKleur(kleur.toUpperCase());
+    const p80code = searchParams.get('p80code');
+    if (p80code) setSelectedP80KleurCode(p80code);
+    const scope = searchParams.get('scope');
+    if (scope === 'community') setSelectedScope('COMMUNITY');
+    if (scope === 'rdw') setSelectedScope('RDW_REGISTER');
   }, [searchParams]);
 
-  // Gefilterde auto's
+  // Gefilterde auto's uit het complete overlevingsregister
   const filteredCars = useMemo(() => {
     let result = [...cars];
+
+    // Scope filter (Alles, Alleen community verrijkt, Alleen puur RDW register)
+    if (selectedScope === 'COMMUNITY') {
+      result = result.filter((c) => !c.isRdwRegisterOnly);
+    } else if (selectedScope === 'RDW_REGISTER') {
+      result = result.filter((c) => c.isRdwRegisterOnly);
+    }
 
     // Model filter (850, S70, V70, C70)
     if (selectedModel !== 'ALL') {
@@ -103,6 +124,29 @@ function SearchContent() {
       result = result.filter((c) => c.apkIsGeldig);
     } else if (selectedApk === 'ZONDER_APK') {
       result = result.filter((c) => !c.apkIsGeldig);
+    }
+
+    // RDW Kleur filter (BLAUW, ROOD, ZWART, GRIJS, GROEN, WIT, GEEL, ORANJE, BRUIN, PAARS)
+    if (selectedRdwKleur !== 'ALL') {
+      const targetRdw = selectedRdwKleur.toUpperCase();
+      result = result.filter((c) => {
+        if (c.rdwKleur && c.rdwKleur.toUpperCase() === targetRdw) {
+          return true;
+        }
+        // Fallback matching op kleur string of P80 code
+        const p80ColorsForThisRdw = getP80ColorsForRdw(targetRdw);
+        const matchesCode = p80ColorsForThisRdw.some(
+          (p) => c.p80KleurCode === p.code || c.kleur.includes(p.code) || c.kleur.toLowerCase().includes(p.naam.toLowerCase())
+        );
+        return matchesCode;
+      });
+    }
+
+    // Specifieke P80 Fabriekskleurcode filter (bv. 607 T-Gul, 417 Laser Blue, 435 Saffron...)
+    if (selectedP80KleurCode !== 'ALL') {
+      result = result.filter((c) => {
+        return c.p80KleurCode === selectedP80KleurCode || c.kleur.includes(selectedP80KleurCode);
+      });
     }
 
     // Speciale edities filter (T-5R, R, T5, AWD / Cross Country)
@@ -134,7 +178,7 @@ function SearchContent() {
       result = result.filter((c) => c.bouwjaar.toString() === selectedYear);
     }
 
-    // Zoekterm filter (kenteken, model, uitvoering, motor, kleur)
+    // Zoekterm filter (kenteken, model, uitvoering, motor, kleur, kleurcode)
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase().trim();
       const cleanQ = cleanKenteken(searchTerm);
@@ -146,7 +190,9 @@ function SearchContent() {
           c.model.toLowerCase().includes(q) ||
           c.uitvoering.toLowerCase().includes(q) ||
           c.motor.toLowerCase().includes(q) ||
-          c.kleur.toLowerCase().includes(q)
+          c.kleur.toLowerCase().includes(q) ||
+          (c.rdwKleur && c.rdwKleur.toLowerCase().includes(q)) ||
+          (c.p80KleurCode && c.p80KleurCode.includes(q))
         );
       });
     }
@@ -162,9 +208,12 @@ function SearchContent() {
     return result;
   }, [
     cars,
+    selectedScope,
     searchTerm,
     selectedModel,
     selectedApk,
+    selectedRdwKleur,
+    selectedP80KleurCode,
     selectedSpecialeEditie,
     selectedMotorType,
     selectedTransmissie,
@@ -173,7 +222,7 @@ function SearchContent() {
     sortBy
   ]);
 
-  // Is de zoekterm een potentieel nieuw kenteken dat nog niet in de lokale lijst zit?
+  // Is de zoekterm een potentieel nieuw kenteken dat nog niet in de lijst zit?
   const cleanTerm = cleanKenteken(searchTerm);
   const isLikelyPlate = cleanTerm.length >= 5 && cleanTerm.length <= 8;
   const plateExistsLocally = cars.some((c) => c.cleanKenteken === cleanTerm);
@@ -205,28 +254,53 @@ function SearchContent() {
   const countWithoutApk = filteredCars.filter((c) => !c.apkIsGeldig).length;
   const percentOnRoad = filteredCars.length > 0 ? Math.round((countWithApk / filteredCars.length) * 100) : 0;
 
+  // Kleur-tellingen voor de filterchips
+  const colorCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const car of cars) {
+      if (car.rdwKleur) {
+        map[car.rdwKleur] = (map[car.rdwKleur] || 0) + 1;
+      }
+    }
+    return map;
+  }, [cars]);
+
+  const activeFilterCount = [
+    selectedModel !== 'ALL',
+    selectedApk !== 'ALL',
+    selectedRdwKleur !== 'ALL',
+    selectedP80KleurCode !== 'ALL',
+    selectedScope !== 'ALL',
+    selectedSpecialeEditie !== 'ALL',
+    selectedMotorType !== 'ALL',
+    selectedTransmissie !== 'ALL',
+    selectedAandrijving !== 'ALL',
+    selectedYear !== 'ALL',
+    Boolean(searchTerm)
+  ].filter(Boolean).length;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 flex-1 w-full">
       {/* 1. Pagina Header */}
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-1 rounded bg-yellow-400/10 text-yellow-400 border border-yellow-400/30">
-            P80 Platform Archief
+            P80 Platform Overlevingsregister
           </span>
           <span className="text-xs text-neutral-400 font-medium">
-            850 • S70 • V70 • C70
+            850 • S70 • V70 • C70 • Alle RDW Gegevens & Kleuren
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-3">
           <Search className="w-7 h-7 text-yellow-400" />
-          <span>Zoeken & Overleving in het P80 Archief</span>
+          <span>Zoeken & Overleving in het Complete P80 Archief</span>
         </h1>
         <p className="text-sm text-neutral-400 max-w-3xl leading-relaxed">
-          Filter op model, type motor (HPT, LPT, Atmosferisch), transmissie, zeldzame uitvoeringen zoals de <strong>V70 R</strong> en <strong>850 T-5R</strong>, én direct op wel/geen geldige APK om te zien hoeveel er nog daadwerkelijk op de weg zijn.
+          Doorzoek het complete Nederlandse register van klassieke P80 Volvo&apos;s. Filter op officiële <strong>RDW-kleuren gekoppeld aan fabriekskleuren</strong> (zoals <em>Laser Blue 417</em>, <em>T-Gul 607</em> en <em>Saffron 435</em>), motorisering, APK-overlevingsstatus en speciale edities.
         </p>
       </div>
 
-      {/* 2. RDW Overlevingsmonitor (Live data uit het RDW register) */}
+      {/* 2. RDW Overlevingsmonitor (Live data & Kleurendistributie) */}
       <div className="bg-gradient-to-br from-neutral-900 via-neutral-900 to-blue-950/40 border border-neutral-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800/80 pb-4">
           <div className="flex items-center gap-2.5">
@@ -241,7 +315,7 @@ function SearchContent() {
                 </span>
               </h2>
               <p className="text-xs text-neutral-400">
-                Hoeveel klassieke P80 Volvo’s zijn er nog op kenteken geregistreerd en hoeveel hebben een geldige APK?
+                Overleving van alle in Nederland geregistreerde P80 Volvo&apos;s op basis van geldige APK en RDW-kentekenhistorie.
               </p>
             </div>
           </div>
@@ -258,14 +332,14 @@ function SearchContent() {
         </div>
 
         {rdwStats && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {/* Hoofd tellers */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-neutral-950/80 border border-neutral-800 rounded-xl p-3 text-center space-y-0.5">
                 <div className="text-xl sm:text-2xl font-black text-white font-mono">
                   {rdwStats.totaalGeregistreerd.toLocaleString('nl-NL')}
                 </div>
-                <div className="text-[11px] text-neutral-400">Totaal geregistreerd in NL</div>
+                <div className="text-[11px] text-neutral-400">Totaal in RDW register</div>
               </div>
 
               <div className="bg-neutral-950/80 border border-emerald-900/40 rounded-xl p-3 text-center space-y-0.5">
@@ -279,7 +353,7 @@ function SearchContent() {
                 <div className="text-xl sm:text-2xl font-black text-amber-400 font-mono">
                   {rdwStats.totaalZonderApk.toLocaleString('nl-NL')}
                 </div>
-                <div className="text-[11px] text-amber-400/80 font-medium">Niet op de weg (Verlopen/Geschorst)</div>
+                <div className="text-[11px] text-amber-400/80 font-medium">Niet op weg (Geschorst/Project)</div>
               </div>
 
               <div className="bg-neutral-950/80 border border-blue-900/40 rounded-xl p-3 text-center space-y-0.5">
@@ -291,37 +365,128 @@ function SearchContent() {
             </div>
 
             {/* Speciale Zeldzame Uitvoeringen (V70 R, 850 T-5R, etc.) */}
-            <div className="pt-2">
+            <div className="pt-1">
               <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mb-2 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                <span>Overleving Speciale P80 Versies in Nederland:</span>
+                <span>Overleving Speciale P80 Versies in Nederland (Klik om te filteren):</span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                {rdwStats.specialeVersies.map((versie) => (
-                  <button
-                    key={versie.code}
-                    onClick={() => {
-                      if (versie.code === 'V70 R' || versie.code === '850 R') {
-                        setSelectedSpecialeEditie('R');
-                      } else if (versie.code === 'T-5R') {
-                        setSelectedSpecialeEditie('T-5R');
-                      } else if (versie.code === 'V70 XC') {
-                        setSelectedSpecialeEditie('AWD / Cross Country');
-                      }
-                    }}
-                    className="p-2.5 rounded-xl bg-neutral-950/90 border border-neutral-800 hover:border-yellow-400/60 text-left transition-all group"
-                  >
-                    <div className="font-bold text-white group-hover:text-yellow-400 transition-colors truncate">
-                      {versie.code}
-                    </div>
-                    <div className="text-[11px] text-emerald-400 font-mono mt-0.5">
-                      {versie.metApk} van {versie.totaal} op de weg ({versie.percentage}%)
-                    </div>
-                  </button>
-                ))}
+                {rdwStats.specialeVersies.map((versie) => {
+                  const isSelected =
+                    (versie.code === 'V70 R' && selectedSpecialeEditie === 'R') ||
+                    (versie.code === '850 R' && selectedSpecialeEditie === 'R') ||
+                    (versie.code === 'T-5R' && selectedSpecialeEditie === 'T-5R') ||
+                    (versie.code === 'V70 XC' && selectedSpecialeEditie === 'AWD / Cross Country');
+
+                  return (
+                    <button
+                      key={versie.code}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedSpecialeEditie('ALL');
+                        } else if (versie.code === 'V70 R' || versie.code === '850 R') {
+                          setSelectedSpecialeEditie('R');
+                        } else if (versie.code === 'T-5R') {
+                          setSelectedSpecialeEditie('T-5R');
+                        } else if (versie.code === 'V70 XC') {
+                          setSelectedSpecialeEditie('AWD / Cross Country');
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl text-left transition-all group ${
+                        isSelected
+                          ? 'bg-yellow-400/10 border-yellow-400 text-yellow-300 shadow-md ring-1 ring-yellow-400/30'
+                          : 'bg-neutral-950/90 border border-neutral-800 hover:border-yellow-400/60'
+                      }`}
+                    >
+                      <div className="font-bold text-white group-hover:text-yellow-400 transition-colors truncate">
+                        {versie.code}
+                      </div>
+                      <div className="text-[11px] text-emerald-400 font-mono mt-0.5">
+                        {versie.metApk} van {versie.totaal} op de weg ({versie.percentage}%)
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
+
+            {/* NIEUW: RDW Overleving & Distributie per Kleur (Interactief gekoppeld aan P80 fabriekskleuren) */}
+            {rdwStats.kleuren && rdwStats.kleuren.length > 0 && (
+              <div className="pt-2 border-t border-neutral-800/80">
+                <div className="flex items-center justify-between mb-2.5 flex-wrap gap-1">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-300 flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-yellow-400" />
+                    <span>Overleving per RDW-Kleur & Fabriekskleur (Klik om direct te filteren):</span>
+                  </div>
+                  {selectedRdwKleur !== 'ALL' && (
+                    <button
+                      onClick={() => {
+                        setSelectedRdwKleur('ALL');
+                        setSelectedP80KleurCode('ALL');
+                      }}
+                      className="text-[11px] text-yellow-400 hover:underline flex items-center gap-1"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>Wis kleurfilter</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+                  {rdwStats.kleuren.map((kStat) => {
+                    const isSelected = selectedRdwKleur === kStat.rdwKleur;
+                    const p80Examples = kStat.p80Kleuren.slice(0, 2).map((p) => p.code).join(', ');
+
+                    return (
+                      <button
+                        key={kStat.rdwKleur}
+                        onClick={() => {
+                          if (isSelected) {
+                            setSelectedRdwKleur('ALL');
+                          } else {
+                            setSelectedRdwKleur(kStat.rdwKleur);
+                            setSelectedP80KleurCode('ALL');
+                          }
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all relative overflow-hidden group ${
+                          isSelected
+                            ? 'bg-neutral-900 border-yellow-400 ring-2 ring-yellow-400/40 shadow-lg'
+                            : 'bg-neutral-950/90 border-neutral-800 hover:border-neutral-600'
+                        }`}
+                      >
+                        {/* Bovenste rij: Kleurenbol + Naam */}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0 shadow-sm"
+                            style={{ backgroundColor: kStat.hex }}
+                          />
+                          <span className="text-xs font-bold text-white group-hover:text-yellow-400 transition-colors truncate">
+                            {kStat.naam}
+                          </span>
+                        </div>
+
+                        {/* Overlevingsstatistieken RDW */}
+                        <div className="mt-1 text-[11px] font-mono text-emerald-400 font-semibold">
+                          {kStat.metApk.toLocaleString('nl-NL')} met APK ({kStat.percentage}%)
+                        </div>
+
+                        <div className="text-[10px] text-neutral-400 truncate mt-0.5">
+                          Totaal {kStat.totaal.toLocaleString('nl-NL')} geregistreerd
+                        </div>
+
+                        {/* Bekende Volvo P80 kleurcodes */}
+                        {p80Examples && (
+                          <div className="text-[9px] text-neutral-400 font-mono mt-1 pt-1 border-t border-neutral-800/80 truncate">
+                            P80: {p80Examples}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -338,7 +503,7 @@ function SearchContent() {
               setSearchTerm(e.target.value);
               setRdwResult(null);
             }}
-            placeholder="Zoek op kenteken (LS-NB-44, TJ-FD-82), model (850, V70), motor (T-5R, 2.5T), uitvoering (R AWD)..."
+            placeholder="Zoek op kenteken (TJ-FD-82, LS-NB-44), kleur (Laser Blue, Saffron, 607, 417), model (850, V70), uitvoering..."
             className="w-full bg-neutral-950 border border-neutral-700 focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 text-white pl-11 pr-10 py-3 rounded-xl text-sm sm:text-base placeholder-neutral-500 transition-all font-sans"
           />
           {searchTerm && (
@@ -354,8 +519,139 @@ function SearchContent() {
           )}
         </div>
 
-        {/* 1e Filterrij: APK-Status (Wel / Geen APK op de weg) */}
-        <div className="space-y-2 pt-1 border-t border-neutral-800/80">
+        {/* Tab-selector: Compleet RDW Register vs Community Verrijkt */}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-neutral-800/80">
+          <button
+            onClick={() => setSelectedScope('ALL')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+              selectedScope === 'ALL'
+                ? 'bg-yellow-400 text-neutral-950 shadow-md'
+                : 'bg-neutral-950 text-neutral-300 hover:text-white border border-neutral-800'
+            }`}
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Compleet P80 Overlevingsregister ({cars.length})</span>
+          </button>
+
+          <button
+            onClick={() => setSelectedScope('COMMUNITY')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+              selectedScope === 'COMMUNITY'
+                ? 'bg-yellow-400 text-neutral-950 shadow-md'
+                : 'bg-neutral-950 text-neutral-300 hover:text-white border border-neutral-800'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 text-blue-400" />
+            <span>Met Community Historie ({cars.filter((c) => !c.isRdwRegisterOnly).length})</span>
+          </button>
+
+          <button
+            onClick={() => setSelectedScope('RDW_REGISTER')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+              selectedScope === 'RDW_REGISTER'
+                ? 'bg-yellow-400 text-neutral-950 shadow-md'
+                : 'bg-neutral-950 text-neutral-300 hover:text-white border border-neutral-800'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Puur RDW Register • Wacht op Claim ({cars.filter((c) => c.isRdwRegisterOnly).length})</span>
+          </button>
+        </div>
+
+        {/* Filterrij: RDW-KLEUREN & P80 FABRIEKSKLEUREN */}
+        <div className="space-y-2.5 pt-2 border-t border-neutral-800/80">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-neutral-300 flex items-center gap-1.5">
+              <Palette className="w-4 h-4 text-yellow-400" />
+              <span>Zoek & Filter op Kleur (Gekoppeld aan RDW & Volvo P80 Kleurcodes):</span>
+            </span>
+            {selectedRdwKleur !== 'ALL' && (
+              <span className="text-yellow-400 text-[11px] font-semibold">
+                Actieve kleur: {RDW_KLEUREN[selectedRdwKleur as RdwColor]?.label || selectedRdwKleur}
+              </span>
+            )}
+          </div>
+
+          {/* Kleurchips voor directe RDW-kleurselectie */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              onClick={() => {
+                setSelectedRdwKleur('ALL');
+                setSelectedP80KleurCode('ALL');
+              }}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                selectedRdwKleur === 'ALL'
+                  ? 'bg-white text-neutral-950 shadow-sm'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800'
+              }`}
+            >
+              Alle kleuren ({cars.length})
+            </button>
+
+            {(Object.keys(RDW_KLEUREN) as RdwColor[])
+              .filter((k) => k !== 'DIVERSEN' && (colorCounts[k] || 0) > 0)
+              .map((rdwKey) => {
+                const def = RDW_KLEUREN[rdwKey];
+                const count = colorCounts[rdwKey] || 0;
+                const isSelected = selectedRdwKleur === rdwKey;
+
+                return (
+                  <button
+                    key={rdwKey}
+                    onClick={() => {
+                      if (isSelected) {
+                        setSelectedRdwKleur('ALL');
+                      } else {
+                        setSelectedRdwKleur(rdwKey);
+                        setSelectedP80KleurCode('ALL');
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-2 transition-all border ${
+                      isSelected
+                        ? 'bg-neutral-800 text-white border-yellow-400 ring-1 ring-yellow-400'
+                        : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/20"
+                      style={{ backgroundColor: def.dotColor }}
+                    />
+                    <span>{def.label}</span>
+                    <span className="text-[10px] text-neutral-400 font-mono">({count})</span>
+                  </button>
+                );
+              })}
+          </div>
+
+          {/* Subfilter: Specifieke Volvo P80 Fabriekskleurnaam of Code */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1 text-xs">
+            <label className="text-neutral-400 shrink-0 font-medium">
+              Of kies specifieke P80 lakcode:
+            </label>
+            <select
+              value={selectedP80KleurCode}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedP80KleurCode(val);
+                if (val !== 'ALL') {
+                  const p80 = P80_COLORS.find((p) => p.code === val);
+                  if (p80) setSelectedRdwKleur(p80.rdwKleur);
+                }
+              }}
+              className="bg-neutral-950 border border-neutral-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-yellow-400 max-w-md text-xs"
+            >
+              <option value="ALL">Alle specifieke Volvo fabriekskleuren</option>
+              {P80_COLORS.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.code} — {p.naam} (RDW {p.rdwKleur}) {p.populairOp ? `• ${p.populairOp}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Filterrij: APK-Status (Wel / Geen APK op de weg) */}
+        <div className="space-y-2 pt-2 border-t border-neutral-800/80">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-neutral-300 flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -404,7 +700,7 @@ function SearchContent() {
           </div>
         </div>
 
-        {/* 2e Filterrij: P80 Modellen (850, S70, V70, C70) */}
+        {/* Filterrij: P80 Modellen (850, S70, V70, C70) */}
         <div className="space-y-2 pt-2 border-t border-neutral-800/80">
           <div className="text-xs font-semibold text-neutral-300 flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-yellow-400" />
@@ -443,7 +739,7 @@ function SearchContent() {
           </div>
         </div>
 
-        {/* 3e Filterrij: Speciale Uitvoeringen & Liefhebbers Kenmerken */}
+        {/* Filterrij: Speciale Uitvoeringen & Technische Eigenschappen */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-neutral-800/80 text-xs">
           {/* Speciale Versies */}
           <div className="space-y-1">
@@ -501,7 +797,7 @@ function SearchContent() {
             </select>
           </div>
 
-          {/* Aandrijving */}
+          {/* Aandrijving & Sortering */}
           <div className="space-y-1">
             <label className="text-neutral-400 font-medium flex items-center gap-1">
               <SlidersHorizontal className="w-3 h-3 text-emerald-400" />
@@ -532,18 +828,18 @@ function SearchContent() {
         </div>
 
         {/* Reset knop als er actieve filters zijn */}
-        {(selectedModel !== 'ALL' ||
-          selectedApk !== 'ALL' ||
-          selectedSpecialeEditie !== 'ALL' ||
-          selectedMotorType !== 'ALL' ||
-          selectedTransmissie !== 'ALL' ||
-          selectedAandrijving !== 'ALL' ||
-          searchTerm) && (
-          <div className="pt-2 flex justify-end">
+        {activeFilterCount > 0 && (
+          <div className="pt-2 flex items-center justify-between border-t border-neutral-800/80">
+            <span className="text-xs text-neutral-400">
+              {activeFilterCount} {activeFilterCount === 1 ? 'actief filter' : 'actieve filters'}
+            </span>
             <button
               onClick={() => {
                 setSelectedModel('ALL');
                 setSelectedApk('ALL');
+                setSelectedRdwKleur('ALL');
+                setSelectedP80KleurCode('ALL');
+                setSelectedScope('ALL');
                 setSelectedSpecialeEditie('ALL');
                 setSelectedMotorType('ALL');
                 setSelectedTransmissie('ALL');
@@ -551,7 +847,7 @@ function SearchContent() {
                 setSelectedYear('ALL');
                 setSearchTerm('');
               }}
-              className="text-xs text-yellow-400 hover:underline flex items-center gap-1"
+              className="text-xs text-yellow-400 hover:underline flex items-center gap-1 font-semibold"
             >
               <X className="w-3.5 h-3.5" />
               <span>Reset alle filters</span>
@@ -570,13 +866,13 @@ function SearchContent() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <span>Kenteken {formatKenteken(cleanTerm)} nog niet in lokaal archief</span>
+                  <span>Kenteken {formatKenteken(cleanTerm)} nog niet geladen in lokaal archief</span>
                   <span className="text-[10px] bg-blue-900 text-blue-200 px-2 py-0.5 rounded-full font-mono">
                     RDW Open Data
                   </span>
                 </h3>
                 <p className="text-xs text-neutral-300">
-                  Gebruikers voegen geen auto&apos;s handmatig toe. We bevragen direct het officiële RDW-voertuigregister.
+                  We bevragen direct het officiële RDW-voertuigregister om de specificaties en kleur van deze auto in te laden.
                 </p>
               </div>
             </div>
@@ -612,7 +908,7 @@ function SearchContent() {
               <div className="flex items-center gap-2">
                 <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
                 <span>
-                  Succesvol ingeladen vanuit RDW: <strong>Volvo {rdwResult.car.model} {rdwResult.car.uitvoering}</strong> ({rdwResult.car.bouwjaar}) — {rdwResult.car.apkStatus}
+                  Succesvol ingeladen vanuit RDW: <strong>Volvo {rdwResult.car.model} {rdwResult.car.uitvoering}</strong> ({rdwResult.car.bouwjaar}) — Kleur: {rdwResult.car.kleur} — {rdwResult.car.apkStatus}
                 </span>
               </div>
               <Link
@@ -629,8 +925,8 @@ function SearchContent() {
       {/* 4. Resultaten Grid & Overlevingsstatistieken Indicator */}
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-neutral-400 bg-neutral-900/60 px-4 py-2.5 rounded-xl border border-neutral-800">
-          <div className="flex items-center gap-3">
-            <span className="font-bold text-white">{filteredCars.length} klassieke Volvo&apos;s gevonden</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="font-bold text-white">{filteredCars.length} klassieke P80 Volvo&apos;s gevonden</span>
             <span>•</span>
             <span className="text-emerald-400 font-semibold">{countWithApk} met geldige APK ({percentOnRoad}% op de weg)</span>
             {countWithoutApk > 0 && (
@@ -640,7 +936,14 @@ function SearchContent() {
               </>
             )}
           </div>
-          {searchTerm && <span>Zoekterm: &ldquo;{searchTerm}&rdquo;</span>}
+          <div className="flex items-center gap-2">
+            {selectedRdwKleur !== 'ALL' && (
+              <span className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-200 font-medium">
+                Kleur: {selectedRdwKleur}
+              </span>
+            )}
+            {searchTerm && <span>Zoekterm: &ldquo;{searchTerm}&rdquo;</span>}
+          </div>
         </div>
 
         {filteredCars.length === 0 ? (
@@ -656,6 +959,9 @@ function SearchContent() {
               onClick={() => {
                 setSelectedModel('ALL');
                 setSelectedApk('ALL');
+                setSelectedRdwKleur('ALL');
+                setSelectedP80KleurCode('ALL');
+                setSelectedScope('ALL');
                 setSelectedSpecialeEditie('ALL');
                 setSelectedMotorType('ALL');
                 setSelectedTransmissie('ALL');
@@ -694,6 +1000,11 @@ function SearchContent() {
 
                   {/* Speciale versie badge of bouwjaar rechtsboven */}
                   <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                    {car.isRdwRegisterOnly && (
+                      <span className="bg-blue-900/90 text-blue-200 border border-blue-700/60 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shadow-md backdrop-blur-sm">
+                        RDW Register
+                      </span>
+                    )}
                     {car.specialeEditie && car.specialeEditie !== 'Classic' && (
                       <span className="bg-yellow-400 text-neutral-950 text-[10px] font-black uppercase px-2 py-0.5 rounded-full shadow-md">
                         {car.specialeEditie}
@@ -722,11 +1033,11 @@ function SearchContent() {
 
                 {/* Details */}
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="text-xs uppercase font-bold tracking-wider text-neutral-400 flex items-center justify-between">
                       <span>Volvo {car.model} • {car.generatie}</span>
                       <span className="text-[10px] text-neutral-400 font-mono">
-                        {car.aandrijving} • {car.transmissie.includes('Hand') ? 'M56 Handbak' : 'Automaat'}
+                        {car.aandrijving} • {car.transmissie.includes('Hand') ? 'Handbak' : 'Automaat'}
                       </span>
                     </div>
 
@@ -738,19 +1049,44 @@ function SearchContent() {
                       {car.motor}
                     </p>
 
-                    <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]">
-                      <span className="px-2 py-0.5 rounded bg-neutral-950 text-neutral-400 border border-neutral-800">
-                        {car.motorType}
+                    {/* Kleurenindicator met kleurenpunt & RDW/Fabriekskleurnaam */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-neutral-950 text-neutral-200 border border-neutral-800 font-medium">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/20 shrink-0"
+                          style={{ backgroundColor: car.kleurcode || '#94a3b8' }}
+                        />
+                        <span>{car.kleur}</span>
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-neutral-950 text-neutral-400 border border-neutral-800">
-                        {car.kleur}
+
+                      {car.rdwKleur && (
+                        <span className="px-2 py-1 rounded bg-neutral-950 text-neutral-400 border border-neutral-800 font-mono text-[10px]">
+                          RDW: {car.rdwKleur}
+                        </span>
+                      )}
+
+                      <span className="px-2 py-1 rounded bg-neutral-950 text-neutral-400 border border-neutral-800">
+                        {car.motorType}
                       </span>
                     </div>
                   </div>
 
-                  {/* Historie Score Bar */}
+                  {/* Historie Score Bar of Claim CTA voor puur RDW-auto's */}
                   <div className="pt-3 border-t border-neutral-800">
-                    <HistorieScoreMeter score={car.historieScore} size="sm" />
+                    {car.isRdwRegisterOnly ? (
+                      <div className="flex items-center justify-between text-xs text-neutral-400">
+                        <span className="text-blue-400 font-medium flex items-center gap-1">
+                          <Database className="w-3.5 h-3.5" />
+                          <span>RDW Register • Wacht op claim</span>
+                        </span>
+                        <span className="text-yellow-400 group-hover:translate-x-0.5 transition-transform font-semibold flex items-center gap-1">
+                          <span>Bekijk details</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </span>
+                      </div>
+                    ) : (
+                      <HistorieScoreMeter score={car.historieScore} size="sm" />
+                    )}
                   </div>
                 </div>
               </Link>

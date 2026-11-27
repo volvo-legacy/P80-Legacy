@@ -1,6 +1,110 @@
 import { NextResponse } from 'next/server';
-import { RdwP80Stats } from '@/types/volvo';
+import { RdwP80Stats, RdwKleurStat } from '@/types/volvo';
 import { getTodayYyyyMmDd } from '@/utils/kenteken';
+import { RDW_KLEUREN, getP80ColorsForRdw } from '@/data/p80Colors';
+
+const FALLBACK_KLEUREN: RdwKleurStat[] = [
+  {
+    rdwKleur: 'GRIJS',
+    naam: RDW_KLEUREN.GRIJS.label,
+    hex: RDW_KLEUREN.GRIJS.representativeHex,
+    totaal: 3120,
+    metApk: 2184,
+    zonderApk: 936,
+    percentage: 70,
+    p80Kleuren: getP80ColorsForRdw('GRIJS')
+  },
+  {
+    rdwKleur: 'BLAUW',
+    naam: RDW_KLEUREN.BLAUW.label,
+    hex: RDW_KLEUREN.BLAUW.representativeHex,
+    totaal: 2940,
+    metApk: 2015,
+    zonderApk: 925,
+    percentage: 69,
+    p80Kleuren: getP80ColorsForRdw('BLAUW')
+  },
+  {
+    rdwKleur: 'ZWART',
+    naam: RDW_KLEUREN.ZWART.label,
+    hex: RDW_KLEUREN.ZWART.representativeHex,
+    totaal: 2450,
+    metApk: 1666,
+    zonderApk: 784,
+    percentage: 68,
+    p80Kleuren: getP80ColorsForRdw('ZWART')
+  },
+  {
+    rdwKleur: 'GROEN',
+    naam: RDW_KLEUREN.GROEN.label,
+    hex: RDW_KLEUREN.GROEN.representativeHex,
+    totaal: 1860,
+    metApk: 1172,
+    zonderApk: 688,
+    percentage: 63,
+    p80Kleuren: getP80ColorsForRdw('GROEN')
+  },
+  {
+    rdwKleur: 'ROOD',
+    naam: RDW_KLEUREN.ROOD.label,
+    hex: RDW_KLEUREN.ROOD.representativeHex,
+    totaal: 1420,
+    metApk: 880,
+    zonderApk: 540,
+    percentage: 62,
+    p80Kleuren: getP80ColorsForRdw('ROOD')
+  },
+  {
+    rdwKleur: 'WIT',
+    naam: RDW_KLEUREN.WIT.label,
+    hex: RDW_KLEUREN.WIT.representativeHex,
+    totaal: 410,
+    metApk: 258,
+    zonderApk: 152,
+    percentage: 63,
+    p80Kleuren: getP80ColorsForRdw('WIT')
+  },
+  {
+    rdwKleur: 'ORANJE',
+    naam: RDW_KLEUREN.ORANJE.label,
+    hex: RDW_KLEUREN.ORANJE.representativeHex,
+    totaal: 195,
+    metApk: 148,
+    zonderApk: 47,
+    percentage: 76,
+    p80Kleuren: getP80ColorsForRdw('ORANJE')
+  },
+  {
+    rdwKleur: 'GEEL',
+    naam: RDW_KLEUREN.GEEL.label,
+    hex: RDW_KLEUREN.GEEL.representativeHex,
+    totaal: 145,
+    metApk: 112,
+    zonderApk: 33,
+    percentage: 77,
+    p80Kleuren: getP80ColorsForRdw('GEEL')
+  },
+  {
+    rdwKleur: 'BRUIN',
+    naam: RDW_KLEUREN.BRUIN.label,
+    hex: RDW_KLEUREN.BRUIN.representativeHex,
+    totaal: 160,
+    metApk: 96,
+    zonderApk: 64,
+    percentage: 60,
+    p80Kleuren: getP80ColorsForRdw('BRUIN')
+  },
+  {
+    rdwKleur: 'PAARS',
+    naam: RDW_KLEUREN.PAARS.label,
+    hex: RDW_KLEUREN.PAARS.representativeHex,
+    totaal: 56,
+    metApk: 32,
+    zonderApk: 24,
+    percentage: 57,
+    p80Kleuren: getP80ColorsForRdw('PAARS')
+  }
+];
 
 export async function GET() {
   const todayStr = getTodayYyyyMmDd();
@@ -23,7 +127,8 @@ export async function GET() {
       { naam: 'Volvo 850 T-5R (T-Gul)', code: 'T-5R', totaal: 399, metApk: 257, percentage: 64 },
       { naam: 'Volvo 850 R', code: '850 R', totaal: 148, metApk: 99, percentage: 67 },
       { naam: 'Volvo V70 XC (Cross Country AWD)', code: 'V70 XC', totaal: 8773, metApk: 6214, percentage: 71 }
-    ]
+    ],
+    kleuren: FALLBACK_KLEUREN
   };
 
   try {
@@ -126,7 +231,8 @@ export async function GET() {
           metApk: fallbackStats.specialeVersies[3].metApk,
           percentage: fallbackStats.specialeVersies[3].percentage
         }
-      ]
+      ],
+      kleuren: fallbackStats.kleuren
     };
 
     return NextResponse.json(liveStats);
