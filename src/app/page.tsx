@@ -4,39 +4,74 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import {
-  Search,
-  Clock,
-  Bookmark,
-  Camera,
-  Wrench,
-  BookOpen,
-  ArrowRight,
-  ShieldCheck,
-  Sparkles,
-  Car,
-  CheckCircle,
-  AlertCircle
-} from 'lucide-react';
+import { Search, ArrowRight, CheckCircle, AlertCircle } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { VolvoCar, TimelineEvent } from '@/types/volvo';
+import { VolvoCar, TimelineEvent, RdwP80Stats } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { HistorieScoreMeter } from '@/components/HistorieScoreMeter';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
+import { CURATED_P80_HERO_PHOTOS, P80HeroPhoto } from '@/data/p80HeroPhotos';
+
+const TIMELINE_TYPE_LABEL: Record<TimelineEvent['type'], string> = {
+  levering: 'Levering',
+  eigenaar: 'Eigenaar',
+  onderhoud: 'Onderhoud',
+  modificatie: 'Modificatie',
+  schade: 'Schade',
+  verhaal: 'Verhaal',
+  foto: 'Foto'
+};
 
 export default function HomePage() {
   const router = useRouter();
   const [cars, setCars] = useState<VolvoCar[]>([]);
   const [followedCars, setFollowedCars] = useState<VolvoCar[]>([]);
   const [recentTimeline, setRecentTimeline] = useState<TimelineEvent[]>([]);
+  const [photosMap, setPhotosMap] = useState<Record<string, { count: number; coverUrl: string }>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchingRdw, setIsSearchingRdw] = useState(false);
   const [rdwMessage, setRdwMessage] = useState<{ text: string; type: 'info' | 'error' | 'success' } | null>(null);
+  const [rdwStats, setRdwStats] = useState<RdwP80Stats | null>(null);
+  const [heroPhotos, setHeroPhotos] = useState<P80HeroPhoto[]>(CURATED_P80_HERO_PHOTOS);
+  const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
+
+  useEffect(() => {
+    // Kies direct een willekeurige startfoto op de client en ververs met willekeurige P80 internetfoto's
+    setActivePhotoIndex(Math.floor(Math.random() * CURATED_P80_HERO_PHOTOS.length));
+
+    fetch(`/api/p80-photos?seed=${Date.now()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { photos?: P80HeroPhoto[] } | null) => {
+        if (data?.photos && data.photos.length > 0) {
+          setHeroPhotos(data.photos);
+          setActivePhotoIndex(0);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (heroPhotos.length <= 1) return;
+    const interval = setInterval(() => {
+      setActivePhotoIndex((prev) => (prev + 1) % heroPhotos.length);
+    }, 9000);
+    return () => clearInterval(interval);
+  }, [heroPhotos.length]);
+
+  useEffect(() => {
+    fetch('/api/rdw/p80-stats')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setRdwStats(data);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const load = () => {
       const allCars = VolvoStore.getCars();
       setCars(allCars);
+      setPhotosMap(VolvoStore.getAllPhotosMap());
 
       const profile = VolvoStore.getUserProfile();
       const followed = allCars.filter((c) =>
@@ -108,30 +143,50 @@ export default function HomePage() {
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-neutral-900 via-neutral-950 to-neutral-950 border-b border-neutral-800/80 py-16 sm:py-24">
-        {/* Subtiel Zweeds Blauw gloedeffect */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-96 bg-blue-900/15 blur-3xl pointer-events-none -z-10" />
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-neutral-950 min-h-[560px] sm:min-h-[640px] flex items-end border-b border-neutral-800">
+        <div className="absolute inset-0 z-0">
+          {heroPhotos.map((photo, idx) => {
+            const isActive = idx === activePhotoIndex;
+            const isNext = idx === (activePhotoIndex + 1) % heroPhotos.length;
+            if (!isActive && !isNext) return null;
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-neutral-900/90 border border-neutral-700 text-xs font-medium text-neutral-300 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span>Digitaal archief voor klassieke Nederlandse Volvo&apos;s</span>
-          </div>
+            return (
+              <Image
+                key={photo.url}
+                src={photo.url}
+                alt={photo.label}
+                fill
+                unoptimized
+                priority={idx === 0}
+                sizes="100vw"
+                onError={() => {
+                  if (isActive && heroPhotos.length > 1) {
+                    setActivePhotoIndex((prev) => (prev + 1) % heroPhotos.length);
+                  }
+                }}
+                className={`object-cover object-center transition-opacity duration-1000 ease-in-out ${
+                  isActive ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            );
+          })}
+          <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/40 to-neutral-950/10" />
+        </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-tight">
-            Het digitale levensverhaal van <span className="text-yellow-400">iedere</span> klassieke Volvo.
-          </h1>
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16 pt-32">
+          <div className="max-w-3xl space-y-5">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight text-white leading-[1.08]">
+              Het digitale levensverhaal van iedere klassieke Volvo.
+            </h1>
 
-          <p className="text-base sm:text-lg text-neutral-400 max-w-2xl mx-auto font-light leading-relaxed">
-            Iedere auto krijgt een eigen pagina. Iedere eigenaar kan een hoofdstuk toevoegen. De auto blijft bestaan, ook wanneer eigenaren veranderen.
-          </p>
+            <p className="text-base sm:text-lg text-neutral-200 max-w-xl font-light leading-relaxed">
+              Iedere auto krijgt een eigen pagina. Iedere eigenaar kan een hoofdstuk toevoegen. De auto blijft bestaan, ook wanneer eigenaren veranderen.
+            </p>
 
-          {/* Zoekbalk Hero */}
-          <div className="max-w-2xl mx-auto pt-2">
-            <form onSubmit={handleSearchSubmit} className="relative">
-              <div className="flex items-center bg-neutral-900/90 border-2 border-neutral-700 hover:border-neutral-500 focus-within:border-yellow-400 focus-within:ring-2 focus-within:ring-yellow-400/20 rounded-2xl p-2 shadow-xl shadow-black/50 transition-all">
-                <Search className="w-6 h-6 text-neutral-400 ml-3 shrink-0" />
+            <form onSubmit={handleSearchSubmit} className="pt-3 max-w-xl">
+              <div className="flex items-stretch bg-neutral-950/80 backdrop-blur-sm border border-neutral-500 hover:border-neutral-300 focus-within:border-white transition-colors rounded-sm">
+                <Search className="w-5 h-5 text-neutral-400 ml-4 self-center shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
@@ -139,77 +194,46 @@ export default function HomePage() {
                     setSearchQuery(e.target.value);
                     if (rdwMessage) setRdwMessage(null);
                   }}
-                  placeholder="Zoek op kenteken (bijv. LS-NB-44) of model (850, V70, S70, C70)..."
-                  className="w-full bg-transparent border-none text-white placeholder-neutral-500 text-base sm:text-lg px-3 py-2 focus:outline-none"
+                  placeholder="Kenteken of model (850, V70, S70, C70)"
+                  className="w-full bg-transparent border-none text-white placeholder-neutral-400 text-base px-3 py-3.5 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={isSearchingRdw || !searchQuery.trim()}
-                  className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-5 py-3 rounded-xl flex items-center gap-2 text-sm transition-all disabled:opacity-50 shrink-0"
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 text-sm transition-colors disabled:opacity-40 shrink-0"
                 >
-                  {isSearchingRdw ? (
-                    <span>Zoeken...</span>
-                  ) : (
-                    <>
-                      <span>Zoeken</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
+                  {isSearchingRdw ? 'Zoeken...' : 'Zoeken'}
                 </button>
               </div>
+
+              {rdwMessage && (
+                <div
+                  className={`mt-3 p-3 rounded-sm text-xs flex items-center gap-2 border text-left ${
+                    rdwMessage.type === 'error'
+                      ? 'bg-rose-950/80 border-rose-800 text-rose-200'
+                      : rdwMessage.type === 'success'
+                      ? 'bg-emerald-950/80 border-emerald-800 text-emerald-200'
+                      : 'bg-neutral-900/90 border-neutral-700 text-neutral-200'
+                  }`}
+                >
+                  {rdwMessage.type === 'error' ? (
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                  ) : (
+                    <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
+                  )}
+                  <span>{rdwMessage.text}</span>
+                </div>
+              )}
             </form>
 
-            {/* RDW status bericht */}
-            {rdwMessage && (
-              <div
-                className={`mt-3 p-3 rounded-xl text-xs flex items-center gap-2 border text-left ${
-                  rdwMessage.type === 'error'
-                    ? 'bg-rose-950/60 border-rose-800 text-rose-200'
-                    : rdwMessage.type === 'success'
-                    ? 'bg-emerald-950/60 border-emerald-800 text-emerald-200'
-                    : 'bg-blue-950/60 border-blue-800 text-blue-200'
-                }`}
+            <div className="pt-1">
+              <Link
+                href="/register"
+                className="inline-flex items-center gap-2 text-sm text-white border-b border-white/60 hover:border-white pb-0.5 transition-colors"
               >
-                {rdwMessage.type === 'error' ? (
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                ) : (
-                  <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
-                )}
-                <span>{rdwMessage.text}</span>
-              </div>
-            )}
-
-            {/* Snelle suggesties */}
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-4 text-xs text-neutral-400">
-              <span className="text-neutral-500">Klassiekers in archief:</span>
-              <button
-                type="button"
-                onClick={() => router.push('/auto/LSNB44')}
-                className="hover:text-yellow-400 bg-neutral-900 border border-neutral-800 px-2 py-1 rounded font-mono"
-              >
-                LS-NB-44 (850 T-5R)
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push('/auto/TJFD82')}
-                className="hover:text-yellow-400 bg-neutral-900 border border-neutral-800 px-2 py-1 rounded font-mono"
-              >
-                TJ-FD-82 (V70 R)
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push('/auto/RPTV19')}
-                className="hover:text-yellow-400 bg-neutral-900 border border-neutral-800 px-2 py-1 rounded font-mono"
-              >
-                RP-TV-19 (S70 2.5T)
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push('/auto/ZBGR55')}
-                className="hover:text-yellow-400 bg-neutral-900 border border-neutral-800 px-2 py-1 rounded font-mono"
-              >
-                ZB-GR-55 (C70)
-              </button>
+                <span>Naar het P80 Overlevingsregister</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </div>
         </div>
@@ -217,76 +241,52 @@ export default function HomePage() {
 
       {/* Hoofdsecties Container */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16 flex-1 w-full">
-        {/* 1. Recent Bijgewerkte Volvo's */}
-        <section className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Clock className="w-5 h-5 text-yellow-400" />
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-                Recent bijgewerkte Volvo’s
+        {/* 0. P80 Overlevingsregister */}
+        <section className="space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-2">
+              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">RDW Open Data</div>
+              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+                Nederlands P80 Overlevingsregister
               </h2>
+              <p className="text-sm text-neutral-400 max-w-2xl leading-relaxed">
+                Alle geregistreerde P80 Volvo&apos;s in Nederland, doorzoekbaar op model, bouwjaar, carrosserie, kleur, motor en APK-status. Heeft een gebruiker foto&apos;s toegevoegd, dan open je die direct vanuit de lijst.
+              </p>
             </div>
+
             <Link
-              href="/zoeken"
-              className="text-xs sm:text-sm font-medium text-neutral-400 hover:text-white flex items-center gap-1 transition-colors"
+              href="/register"
+              className="inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 py-3 rounded-sm text-sm transition-colors shrink-0"
             >
-              <span>Alle bekijken</span>
+              <span>Register openen</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {cars.slice(0, 3).map((car) => (
+          <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-neutral-800">
+            {(rdwStats?.modellen || [
+              { model: '850', totaal: 2940, metApk: 1852, zonderApk: 1088, percentage: 63 },
+              { model: 'S70', totaal: 1052, metApk: 708, zonderApk: 344, percentage: 67 },
+              { model: 'V70', totaal: 4618, metApk: 3140, zonderApk: 1478, percentage: 68 },
+              { model: 'C70', totaal: 1938, metApk: 1190, zonderApk: 748, percentage: 61 },
+            ]).map((m) => (
               <Link
-                key={car.cleanKenteken}
-                href={`/auto/${car.cleanKenteken}`}
-                className="group bg-neutral-900/80 hover:bg-neutral-800/80 border border-neutral-800 hover:border-neutral-700 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 shadow-md hover:shadow-xl hover:-translate-y-1"
+                key={m.model}
+                href={`/register?model=${m.model}`}
+                className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 sm:p-6 flex flex-col gap-6 transition-colors"
               >
-                {/* Auto Afbeelding */}
-                <div className="relative h-48 w-full bg-neutral-950 overflow-hidden">
-                  <Image
-                    src={car.heroImage}
-                    alt={`${car.model} ${car.uitvoering}`}
-                    fill
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                    className="object-cover group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-neutral-900 via-transparent to-black/40" />
-
-                  {/* Kenteken linksboven */}
-                  <div className="absolute top-3 left-3">
-                    <KentekenBadge kenteken={car.kenteken} size="sm" />
-                  </div>
-
-                  {/* Bouwjaar badge rechtsboven */}
-                  <div className="absolute top-3 right-3 bg-neutral-900/90 backdrop-blur-md border border-neutral-700 text-neutral-200 text-xs font-semibold px-2 py-0.5 rounded-full">
-                    {car.bouwjaar}
-                  </div>
-
-                  {/* Update indicator */}
-                  <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-xs text-neutral-300 font-medium">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span>Bijgewerkt: {car.laatstBijgewerkt}</span>
-                  </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-neutral-400 group-hover:text-white transition-colors">
+                    Volvo {m.model}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
                 </div>
-
-                {/* Info Card */}
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div>
-                    <div className="text-xs uppercase font-bold tracking-wider text-neutral-400 mb-1">
-                      Volvo {car.model} • {car.generatie}
-                    </div>
-                    <h3 className="text-lg font-bold text-white group-hover:text-yellow-400 transition-colors">
-                      {car.uitvoering}
-                    </h3>
-                    <p className="text-xs text-neutral-400 mt-1 line-clamp-1">
-                      {car.motor} • {car.kleur}
-                    </p>
+                <div>
+                  <div className="text-3xl sm:text-4xl font-light tracking-tight text-white tabular-nums">
+                    {m.totaal.toLocaleString('nl-NL')}
                   </div>
-
-                  {/* Historie score */}
-                  <div className="pt-3 border-t border-neutral-800">
-                    <HistorieScoreMeter score={car.historieScore} size="sm" />
+                  <div className="text-xs text-neutral-500 mt-1">
+                    {m.metApk.toLocaleString('nl-NL')} met geldige APK ({m.percentage}%)
                   </div>
                 </div>
               </Link>
@@ -294,157 +294,180 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 2. Volvo's die de gebruiker volgt */}
-        <section className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Bookmark className="w-5 h-5 text-blue-400" />
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-                Volvo’s die jij volgt
+        {/* 1. Recent bijgewerkte Volvo's */}
+        <section className="space-y-8">
+          <div className="flex items-end justify-between gap-4 border-b border-neutral-800 pb-4">
+            <div className="space-y-1">
+              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">Archief</div>
+              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+                Recent bijgewerkte Volvo&apos;s
               </h2>
             </div>
-            <span className="text-xs text-neutral-400">
-              {followedCars.length} auto&apos;s op jouw volglijst
-            </span>
+            <Link
+              href="/zoeken"
+              className="inline-flex items-center gap-1.5 text-sm text-neutral-300 hover:text-white transition-colors shrink-0"
+            >
+              <span>Alle bekijken</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
 
-          {followedCars.length === 0 ? (
-            <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-8 text-center space-y-3">
-              <Car className="w-10 h-10 text-neutral-600 mx-auto" />
-              <h3 className="text-base font-semibold text-neutral-300">
-                Je volgt nog geen Volvo&apos;s
-              </h3>
-              <p className="text-xs text-neutral-500 max-w-md mx-auto">
-                Open een willekeurige Volvo-pagina en klik op &ldquo;Volgen&rdquo; om op de hoogte te blijven van nieuwe eigenaren, foto&apos;s en onderhoud.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {followedCars.map((car) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
+            {cars.filter((c) => !c.isRdwRegisterOnly).slice(0, 3).map((car) => {
+              const photo = photosMap[car.cleanKenteken];
+              return (
                 <Link
                   key={car.cleanKenteken}
                   href={`/auto/${car.cleanKenteken}`}
-                  className="bg-neutral-900/60 hover:bg-neutral-800/80 border border-neutral-800 rounded-xl p-4 flex items-center justify-between gap-4 transition-all group"
+                  className="group block"
                 >
-                  <div className="space-y-1">
-                    <KentekenBadge kenteken={car.kenteken} size="sm" />
-                    <div className="text-sm font-bold text-white group-hover:text-yellow-400 transition-colors">
-                      Volvo {car.model} {car.uitvoering}
-                    </div>
-                    <div className="text-xs text-neutral-400">
-                      Bouwjaar {car.bouwjaar} • {car.statistieken.aantalFotos} foto&apos;s
-                    </div>
+                  <div className="relative aspect-[16/10] w-full bg-neutral-900 overflow-hidden">
+                    {photo ? (
+                      <Image
+                        src={photo.coverUrl}
+                        alt={`Volvo ${car.model} ${car.uitvoering}`}
+                        fill
+                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center text-xs text-neutral-600">
+                        Nog geen foto
+                      </div>
+                    )}
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/60 border border-emerald-800/80 px-2 py-1 rounded-md">
-                      {car.historieScore}%
-                    </span>
+
+                  <div className="pt-4 space-y-4">
+                    <div>
+                      <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                        {car.model} · {car.bouwjaar}
+                      </div>
+                      <h3 className="mt-1 text-lg text-white underline-offset-4 decoration-neutral-600 group-hover:underline">
+                        {car.uitvoering}
+                      </h3>
+                      <p className="mt-1 text-sm text-neutral-400 line-clamp-1">
+                        {car.motor} · {car.kleur}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs text-neutral-500">
+                      <KentekenBadge kenteken={car.kenteken} size="sm" />
+                      <span>Bijgewerkt {car.laatstBijgewerkt.toLowerCase()}</span>
+                    </div>
+
+                    <HistorieScoreMeter score={car.historieScore} size="sm" />
                   </div>
                 </Link>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 3. Nieuwe bijdragen & Recente Gebeurtenissen */}
-        <section className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Sparkles className="w-5 h-5 text-emerald-400" />
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-                Nieuwe bijdragen uit het archief
-              </h2>
-            </div>
-            <span className="text-xs text-neutral-400">
-              Geverifieerde toevoegingen
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {recentTimeline.map((item) => {
-              const car = cars.find((c) => c.kenteken === item.carKenteken);
-              const getIcon = () => {
-                switch (item.type) {
-                  case 'foto':
-                    return <Camera className="w-4 h-4 text-sky-400" />;
-                  case 'onderhoud':
-                    return <Wrench className="w-4 h-4 text-emerald-400" />;
-                  case 'verhaal':
-                    return <BookOpen className="w-4 h-4 text-amber-400" />;
-                  default:
-                    return <ShieldCheck className="w-4 h-4 text-blue-400" />;
-                }
-              };
-
-              return (
-                <div
-                  key={item.id}
-                  className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-4 flex gap-3.5 hover:border-neutral-700 transition-colors"
-                >
-                  <div className="p-2.5 rounded-lg bg-neutral-800 border border-neutral-700 h-fit shrink-0">
-                    {getIcon()}
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <Link
-                        href={`/auto/${cleanKenteken(item.carKenteken)}`}
-                        className="text-xs font-bold text-yellow-400 hover:underline flex items-center gap-1.5"
-                      >
-                        <span>{item.carKenteken}</span>
-                        {car && <span className="text-neutral-400 font-normal">({car.model} {car.uitvoering})</span>}
-                      </Link>
-                      <span className="text-[11px] text-neutral-500">{item.datum}</span>
-                    </div>
-
-                    <h4 className="text-sm font-semibold text-white truncate">
-                      {item.titel}
-                    </h4>
-
-                    <p className="text-xs text-neutral-400 line-clamp-2 leading-relaxed">
-                      {item.omschrijving}
-                    </p>
-
-                    <div className="pt-1 text-[11px] text-neutral-500 flex items-center gap-2">
-                      <span>Door: {item.auteur}</span>
-                      {item.badge && (
-                        <>
-                          <span>•</span>
-                          <span className="text-neutral-400">{item.badge}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
               );
             })}
           </div>
         </section>
 
-        {/* 4. Filosofie Callout */}
-        <section className="bg-gradient-to-r from-neutral-900 to-neutral-950 border border-neutral-800 rounded-2xl p-8 sm:p-10 space-y-4">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-bold text-yellow-400">
-            <Car className="w-4 h-4" />
-            <span>De Kern van P80 Legacy</span>
+        {/* 2. Volvo's die de gebruiker volgt */}
+        <section className="space-y-2">
+          <div className="flex items-end justify-between gap-4 border-b border-neutral-800 pb-4">
+            <div className="space-y-1">
+              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">Volglijst</div>
+              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+                Volvo&apos;s die jij volgt
+              </h2>
+            </div>
+            <span className="text-sm text-neutral-500 shrink-0">
+              {followedCars.length} {followedCars.length === 1 ? 'auto' : "auto's"}
+            </span>
           </div>
 
-          <h3 className="text-xl sm:text-2xl font-bold text-white max-w-xl">
-            P80 Legacy bouwt geen sociaal netwerk. Het bouwt een digitaal archief.
-          </h3>
+          {followedCars.length === 0 ? (
+            <p className="py-6 text-sm text-neutral-500 max-w-xl leading-relaxed">
+              Je volgt nog geen Volvo&apos;s. Open een Volvo-pagina en kies &ldquo;Volgen&rdquo; om nieuwe eigenaren, foto&apos;s en onderhoud te volgen.
+            </p>
+          ) : (
+            <ul className="divide-y divide-neutral-800">
+              {followedCars.map((car) => (
+                <li key={car.cleanKenteken}>
+                  <Link
+                    href={`/auto/${car.cleanKenteken}`}
+                    className="group grid grid-cols-3 md:grid-cols-12 gap-x-4 gap-y-2 py-4 items-center hover:bg-neutral-900/50 transition-colors"
+                  >
+                    <span className="col-span-3 md:col-span-2">
+                      <KentekenBadge kenteken={car.kenteken} size="sm" />
+                    </span>
+                    <span className="col-span-3 md:col-span-5 text-sm text-white underline-offset-4 decoration-neutral-600 group-hover:underline">
+                      Volvo {car.model} {car.uitvoering}
+                    </span>
+                    <span className="md:col-span-2 text-sm text-neutral-400">{car.bouwjaar}</span>
+                    <span className="md:col-span-2 text-sm text-neutral-400">
+                      {car.statistieken.aantalFotos} foto&apos;s
+                    </span>
+                    <span className="md:col-span-1 text-sm text-neutral-200 tabular-nums md:text-right">
+                      {car.historieScore}%
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-          <p className="text-sm text-neutral-400 max-w-2xl leading-relaxed">
-            Alles is gekoppeld aan een Volvo. Niet aan een gebruiker, forum, club of marktplaats. Iedere eigenaar voegt een hoofdstuk toe en de auto blijft bewaard voor de volgende generatie.
-          </p>
+        {/* 3. Nieuwe bijdragen uit het archief */}
+        <section className="space-y-2">
+          <div className="border-b border-neutral-800 pb-4 space-y-1">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">Activiteit</div>
+            <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+              Nieuwe bijdragen uit het archief
+            </h2>
+          </div>
 
-          <div className="pt-2 flex flex-wrap gap-4 text-xs">
-            <div className="bg-neutral-950 border border-neutral-800 px-3 py-2 rounded-lg text-neutral-300">
-              ✓ Officiële RDW koppeling
-            </div>
-            <div className="bg-neutral-950 border border-neutral-800 px-3 py-2 rounded-lg text-neutral-300">
-              ✓ Eigendomsverificatie (Niveau 1 t/m 3)
-            </div>
-            <div className="bg-neutral-950 border border-neutral-800 px-3 py-2 rounded-lg text-neutral-300">
-              ✓ Geen likes, geen algoritmes
-            </div>
+          <ul className="divide-y divide-neutral-800">
+            {recentTimeline.map((item) => {
+              const car = cars.find((c) => c.kenteken === item.carKenteken);
+              return (
+                <li key={item.id} className="grid grid-cols-1 md:grid-cols-12 gap-x-6 gap-y-2 py-5">
+                  <div className="md:col-span-2 text-xs text-neutral-500">
+                    <div>{item.datum}</div>
+                    <div className="mt-1 uppercase tracking-[0.14em]">{TIMELINE_TYPE_LABEL[item.type]}</div>
+                  </div>
+
+                  <div className="md:col-span-10 space-y-1.5">
+                    <h3 className="text-base text-white">{item.titel}</h3>
+                    <p className="text-sm text-neutral-400 leading-relaxed line-clamp-2 max-w-3xl">
+                      {item.omschrijving}
+                    </p>
+                    <div className="text-xs text-neutral-500">
+                      Door {item.auteur} ·{' '}
+                      <Link
+                        href={`/auto/${cleanKenteken(item.carKenteken)}`}
+                        className="text-neutral-300 hover:text-white underline underline-offset-4 decoration-neutral-700"
+                      >
+                        {item.carKenteken}
+                        {car ? ` · Volvo ${car.model} ${car.uitvoering}` : ''}
+                      </Link>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* 4. Filosofie */}
+        <section className="border-t border-neutral-800 pt-12 grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="space-y-3">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">De kern van P80 Legacy</div>
+            <h3 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+              Geen sociaal netwerk. Een digitaal archief.
+            </h3>
+          </div>
+
+          <div className="space-y-5">
+            <p className="text-sm text-neutral-400 leading-relaxed">
+              Alles is gekoppeld aan een Volvo. Niet aan een gebruiker, forum, club of marktplaats. Iedere eigenaar voegt een hoofdstuk toe en de auto blijft bewaard voor de volgende generatie.
+            </p>
+            <ul className="text-sm text-neutral-300 divide-y divide-neutral-800 border-y border-neutral-800">
+              <li className="py-3">Officiële RDW koppeling</li>
+              <li className="py-3">Eigendomsverificatie (niveau 1 t/m 3)</li>
+              <li className="py-3">Geen likes, geen algoritmes</li>
+            </ul>
           </div>
         </section>
       </div>

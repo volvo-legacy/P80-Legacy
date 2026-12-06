@@ -69,6 +69,49 @@ export interface RdwP80Stats {
   kleuren?: RdwKleurStat[];
 }
 
+export interface RdwRegisterVehicle {
+  kenteken: string;
+  cleanKenteken: string;
+  model: VolvoModel;
+  handelsbenaming: string;
+  carrosserie: string;
+  bouwjaar: number;
+  datumEersteToelating: string;
+  eersteKleur: string;
+  kleurLabel: string;
+  kleurHex: string;
+  cilinderinhoud: number | null;
+  aantalCilinders: number | null;
+  apkGeldigTot: string;
+  apkVervaldatumRaw: string;
+  apkIsGeldig: boolean;
+  isOrigineelNL: boolean;
+}
+
+export interface RdwRegisterFilters {
+  q?: string;
+  model?: string;
+  carrosserie?: string;
+  apk?: string;
+  kleur?: string;
+  motor?: string;
+  bouwjaarVan?: string;
+  bouwjaarTot?: string;
+  herkomst?: string;
+  sort?: string;
+}
+
+export interface RdwRegisterResponse {
+  bron: 'rdw_live' | 'lokaal_fallback';
+  totaal: number;
+  metApk: number;
+  zonderApk: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  vehicles: RdwRegisterVehicle[];
+}
+
 export interface RDWVoertuigGegevens {
   datumEersteToelating: string;
   datumEersteTenaamstellingInNL: string;

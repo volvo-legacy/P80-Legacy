@@ -31,9 +31,29 @@ export function formatKenteken(raw: string): string {
   // 13: 9-XX-999
   // 14: 999-XX-9
   
-  // Eenvoudige regex voor de meest voorkomende 6-karakter kentekens
+  // Eenvoudige & volledige patroonherkenning voor alle 6-teken Nederlandse sidecodes (1 t/m 14)
   if (clean.length === 6) {
-    // 2-2-2 indeling (de meest voorkomende bij klassiekers zoals 850 / V70)
+    const patterns: [RegExp, (s: string) => string][] = [
+      [/^[A-Z]{2}\d{2}\d{2}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`], // XX-99-99
+      [/^\d{2}\d{2}[A-Z]{2}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`], // 99-99-XX
+      [/^\d{2}[A-Z]{2}\d{2}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`], // 99-XX-99
+      [/^[A-Z]{2}\d{2}[A-Z]{2}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`], // XX-99-XX
+      [/^[A-Z]{2}[A-Z]{2}\d{2}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`], // XX-XX-99
+      [/^\d{2}[A-Z]{2}[A-Z]{2}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 4)}-${s.slice(4, 6)}`], // 99-XX-XX
+      [/^\d{2}[A-Z]{3}\d{1}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 5)}-${s.slice(5, 6)}`], // 99-XXX-9
+      [/^\d{1}[A-Z]{3}\d{2}$/, (s) => `${s.slice(0, 1)}-${s.slice(1, 4)}-${s.slice(4, 6)}`], // 9-XXX-99
+      [/^[A-Z]{2}\d{3}[A-Z]{1}$/, (s) => `${s.slice(0, 2)}-${s.slice(2, 5)}-${s.slice(5, 6)}`], // XX-999-X
+      [/^[A-Z]{1}\d{3}[A-Z]{2}$/, (s) => `${s.slice(0, 1)}-${s.slice(1, 4)}-${s.slice(4, 6)}`], // X-999-XX
+      [/^[A-Z]{3}\d{2}[A-Z]{1}$/, (s) => `${s.slice(0, 3)}-${s.slice(3, 5)}-${s.slice(5, 6)}`], // XXX-99-X
+      [/^[A-Z]{1}\d{2}[A-Z]{3}$/, (s) => `${s.slice(0, 1)}-${s.slice(1, 3)}-${s.slice(3, 6)}`], // X-99-XXX
+      [/^\d{1}[A-Z]{2}\d{3}$/, (s) => `${s.slice(0, 1)}-${s.slice(1, 3)}-${s.slice(3, 6)}`], // 9-XX-999
+      [/^\d{3}[A-Z]{2}\d{1}$/, (s) => `${s.slice(0, 3)}-${s.slice(3, 5)}-${s.slice(5, 6)}`], // 999-XX-9
+    ];
+    for (const [regex, formatter] of patterns) {
+      if (regex.test(clean)) {
+        return formatter(clean);
+      }
+    }
     return `${clean.slice(0, 2)}-${clean.slice(2, 4)}-${clean.slice(4, 6)}`;
   }
 
@@ -63,7 +83,7 @@ export function isClassicVolvoModel(handelsbenaming?: string, merk?: string): {
   if (desc.includes('S70')) {
     return { isVolvo: true, isSupportedModel: true, detectedModel: 'S70' };
   }
-  if (desc.includes('C70')) {
+  if (desc.includes('C70') && !desc.includes('XC70')) {
     return { isVolvo: true, isSupportedModel: true, detectedModel: 'C70' };
   }
 

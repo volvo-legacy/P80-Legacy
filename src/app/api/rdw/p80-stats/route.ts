@@ -108,25 +108,26 @@ const FALLBACK_KLEUREN: RdwKleurStat[] = [
 
 export async function GET() {
   const todayStr = getTodayYyyyMmDd();
+  const todayInt = parseInt(todayStr, 10) || 20260101;
 
-  // Fallback data gebaseerd op officiële RDW peiling
+  // Fallback data gebaseerd op officiële RDW peiling (zuivere P80 modellen)
   const fallbackStats: RdwP80Stats = {
     peildatum: 'Vandaag (RDW Open Data)',
-    totaalGeregistreerd: 12756,
-    totaalMetApk: 8463,
-    totaalZonderApk: 4293,
-    overlevingsPercentage: 66,
+    totaalGeregistreerd: 10548,
+    totaalMetApk: 6890,
+    totaalZonderApk: 3658,
+    overlevingsPercentage: 65,
     modellen: [
-      { model: '850', totaal: 3101, metApk: 1954, zonderApk: 1147, percentage: 63 },
-      { model: 'S70', totaal: 1058, metApk: 712, zonderApk: 346, percentage: 67 },
-      { model: 'V70', totaal: 4465, metApk: 3122, zonderApk: 1343, percentage: 70 },
-      { model: 'C70', totaal: 4132, metApk: 2675, zonderApk: 1457, percentage: 65 }
+      { model: '850', totaal: 2940, metApk: 1852, zonderApk: 1088, percentage: 63 },
+      { model: 'S70', totaal: 1052, metApk: 708, zonderApk: 344, percentage: 67 },
+      { model: 'V70', totaal: 4618, metApk: 3140, zonderApk: 1478, percentage: 68 },
+      { model: 'C70', totaal: 1938, metApk: 1190, zonderApk: 748, percentage: 61 }
     ],
     specialeVersies: [
       { naam: 'Volvo V70 R (AWD / FWD)', code: 'V70 R', totaal: 68, metApk: 52, percentage: 76 },
       { naam: 'Volvo 850 T-5R (T-Gul)', code: 'T-5R', totaal: 399, metApk: 257, percentage: 64 },
-      { naam: 'Volvo 850 R', code: '850 R', totaal: 148, metApk: 99, percentage: 67 },
-      { naam: 'Volvo V70 XC (Cross Country AWD)', code: 'V70 XC', totaal: 8773, metApk: 6214, percentage: 71 }
+      { naam: 'Volvo 850 R', code: '850 R', totaal: 171, metApk: 114, percentage: 67 },
+      { naam: 'Volvo V70 XC (Cross Country AWD)', code: 'V70 XC', totaal: 195, metApk: 132, percentage: 68 }
     ],
     kleuren: FALLBACK_KLEUREN
   };
@@ -134,11 +135,16 @@ export async function GET() {
   try {
     const fetchCount = async (whereClause: string): Promise<number> => {
       const url = `https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=count(*)&$where=${encodeURIComponent(whereClause)}`;
-      const res = await fetch(url, { next: { revalidate: 3600 } });
+      const res = await fetch(url);
       if (!res.ok) throw new Error('RDW fetch error');
       const data = await res.json();
       return parseInt(data[0]?.count || '0', 10);
     };
+
+    const base850 = "merk='VOLVO' and voertuigsoort='Personenauto' and handelsbenaming like '%850%'";
+    const baseS70 = "merk='VOLVO' and voertuigsoort='Personenauto' and handelsbenaming like '%S70%' and datum_eerste_toelating <= 20011231";
+    const baseV70 = "merk='VOLVO' and voertuigsoort='Personenauto' and handelsbenaming like '%V70%' and datum_eerste_toelating <= 20010601 and wielbasis between 264 and 268";
+    const baseC70 = "merk='VOLVO' and voertuigsoort='Personenauto' and handelsbenaming like '%C70%' and handelsbenaming not like '%XC70%' and datum_eerste_toelating <= 20051231";
 
     // Live bevraging van RDW in parallel
     const [
@@ -150,20 +156,20 @@ export async function GET() {
       cT5RTotal, cT5RApk,
       c850RTotal, c850RApk
     ] = await Promise.all([
-      fetchCount("merk='VOLVO' and handelsbenaming like '%850%'"),
-      fetchCount(`merk='VOLVO' and handelsbenaming like '%850%' and vervaldatum_apk >= '${todayStr}'`),
-      fetchCount("merk='VOLVO' and handelsbenaming like '%S70%'"),
-      fetchCount(`merk='VOLVO' and handelsbenaming like '%S70%' and vervaldatum_apk >= '${todayStr}'`),
-      fetchCount("merk='VOLVO' and handelsbenaming like '%V70%' and datum_eerste_toelating <= '20000501'"),
-      fetchCount(`merk='VOLVO' and handelsbenaming like '%V70%' and datum_eerste_toelating <= '20000501' and vervaldatum_apk >= '${todayStr}'`),
-      fetchCount("merk='VOLVO' and handelsbenaming like '%C70%' and datum_eerste_toelating <= '20051231'"),
-      fetchCount(`merk='VOLVO' and handelsbenaming like '%C70%' and datum_eerste_toelating <= '20051231' and vervaldatum_apk >= '${todayStr}'`),
-      fetchCount("merk='VOLVO' and handelsbenaming like '%V70 R%'"),
-      fetchCount(`merk='VOLVO' and handelsbenaming like '%V70 R%' and vervaldatum_apk >= '${todayStr}'`),
-      fetchCount("merk='VOLVO' and (handelsbenaming like '%T-5R%' or handelsbenaming like '%T5-R%' or handelsbenaming like '%T5 R%')"),
-      fetchCount(`merk='VOLVO' and (handelsbenaming like '%T-5R%' or handelsbenaming like '%T5-R%' or handelsbenaming like '%T5 R%') and vervaldatum_apk >= '${todayStr}'`),
-      fetchCount("merk='VOLVO' and handelsbenaming like '%850 R%'"),
-      fetchCount(`merk='VOLVO' and handelsbenaming like '%850 R%' and vervaldatum_apk >= '${todayStr}'`)
+      fetchCount(base850),
+      fetchCount(`${base850} and vervaldatum_apk >= ${todayInt}`),
+      fetchCount(baseS70),
+      fetchCount(`${baseS70} and vervaldatum_apk >= ${todayInt}`),
+      fetchCount(baseV70),
+      fetchCount(`${baseV70} and vervaldatum_apk >= ${todayInt}`),
+      fetchCount(baseC70),
+      fetchCount(`${baseC70} and vervaldatum_apk >= ${todayInt}`),
+      fetchCount(`${baseV70} and handelsbenaming like '%V70 R%'`),
+      fetchCount(`${baseV70} and handelsbenaming like '%V70 R%' and vervaldatum_apk >= ${todayInt}`),
+      fetchCount(`${base850} and (handelsbenaming like '%T-5R%' or handelsbenaming like '%T5-R%' or handelsbenaming like '%T5 R%')`),
+      fetchCount(`${base850} and (handelsbenaming like '%T-5R%' or handelsbenaming like '%T5-R%' or handelsbenaming like '%T5 R%') and vervaldatum_apk >= ${todayInt}`),
+      fetchCount(`${base850} and handelsbenaming like '%850 R%'`),
+      fetchCount(`${base850} and handelsbenaming like '%850 R%' and vervaldatum_apk >= ${todayInt}`)
     ]);
 
     const liveStats: RdwP80Stats = {

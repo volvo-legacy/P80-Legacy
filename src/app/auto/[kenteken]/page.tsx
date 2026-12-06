@@ -3,6 +3,7 @@
 import React, { useState, useEffect, use, Suspense } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Car,
   Clock,
@@ -48,8 +49,18 @@ function AutoDetailContent({
   params: Promise<{ kenteken: string }>;
 }) {
   const resolvedParams = use(params);
+  const searchParams = useSearchParams();
   const rawKenteken = resolvedParams.kenteken;
   const clean = cleanKenteken(rawKenteken);
+
+  const initialTabParam = searchParams.get('tab');
+  const initialTab: TabType =
+    initialTabParam === 'fotos' ||
+    initialTabParam === 'eigenaren' ||
+    initialTabParam === 'historie' ||
+    initialTabParam === 'tijdlijn'
+      ? initialTabParam
+      : 'tijdlijn';
 
   const [car, setCar] = useState<VolvoCar | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
@@ -61,7 +72,7 @@ function AutoDetailContent({
   const [stories, setStories] = useState<VerhaalRecord[]>([]);
 
   const [isFollowing, setIsFollowing] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabType>('tijdlijn');
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [historieSubFilter, setHistorieSubFilter] = useState<HistorieSubFilter>('alle');
 
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
@@ -158,7 +169,7 @@ function AutoDetailContent({
     return (
       <div className="flex-1 flex items-center justify-center p-12">
         <div className="text-center space-y-3">
-          <div className="w-10 h-10 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto" />
+          <div className="w-10 h-10 border-2 border-sky-400 border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm text-neutral-400">Archief raadplegen voor {formatKenteken(clean)}...</p>
         </div>
       </div>
@@ -168,7 +179,7 @@ function AutoDetailContent({
   if (notFoundError || !car) {
     return (
       <div className="flex-1 max-w-2xl mx-auto px-4 py-20 text-center space-y-6">
-        <div className="p-4 rounded-2xl bg-neutral-900 border border-neutral-800 inline-block text-neutral-500">
+        <div className="p-4 rounded-sm bg-neutral-900 border border-neutral-800 inline-block text-neutral-500">
           <Car className="w-12 h-12" />
         </div>
         <div className="space-y-2">
@@ -180,13 +191,13 @@ function AutoDetailContent({
         <div className="pt-2 flex justify-center gap-3">
           <Link
             href="/zoeken"
-            className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-5 py-2.5 rounded-xl text-sm transition-colors"
+            className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-5 py-2.5 rounded-sm text-sm transition-colors"
           >
             Terug naar Zoeken
           </Link>
           <Link
             href="/"
-            className="bg-neutral-800 hover:bg-neutral-700 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors"
+            className="bg-neutral-800 hover:bg-neutral-700 text-white font-semibold px-5 py-2.5 rounded-sm text-sm transition-colors"
           >
             Naar Home
           </Link>
@@ -226,7 +237,7 @@ function AutoDetailContent({
           <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
             <button
               onClick={handleShare}
-              className="bg-neutral-900/80 backdrop-blur-md border border-neutral-700 text-neutral-200 hover:text-white p-2 rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-lg"
+              className="bg-neutral-900/80 backdrop-blur-md border border-neutral-700 text-neutral-200 hover:text-white p-2 rounded-sm text-xs flex items-center gap-1.5 transition-colors"
               title="Deel link"
             >
               <Share2 className="w-4 h-4" />
@@ -237,7 +248,7 @@ function AutoDetailContent({
 
         {/* Auto Gegevens & Primaire Status Bar */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20 sm:-mt-24 relative z-20 pb-8">
-          <div className="bg-neutral-900/90 backdrop-blur-xl border border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="bg-neutral-900/90 backdrop-blur-xl border border-neutral-800 rounded-sm p-6 sm:p-8 space-y-6">
             {/* Bovenste rij: Kenteken, Model & Actieknoppen */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-3">
@@ -247,7 +258,7 @@ function AutoDetailContent({
                     Volvo {car.model} • {car.generatie}
                   </span>
                   {car.specialeEditie && car.specialeEditie !== 'Classic' && (
-                    <span className="text-xs uppercase font-black px-2.5 py-1 rounded-md bg-yellow-400 text-neutral-950 shadow-sm">
+                    <span className="text-xs uppercase font-semibold px-2.5 py-1 rounded-md bg-white text-neutral-950 shadow-sm">
                       {car.specialeEditie}
                     </span>
                   )}
@@ -260,7 +271,7 @@ function AutoDetailContent({
                 </div>
 
                 <div>
-                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-white">
                     Volvo {car.model} {car.uitvoering}
                   </h1>
                   <p className="text-sm sm:text-base text-neutral-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -289,9 +300,9 @@ function AutoDetailContent({
                 {/* Volgen knop */}
                 <button
                   onClick={handleToggleFollow}
-                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all ${
+                  className={`px-4 py-2.5 rounded-sm text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all ${
                     isFollowing
-                      ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-900/40'
+                      ? 'bg-blue-600 hover:bg-blue-500 text-white'
                       : 'bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700'
                   }`}
                   title="Ontvang meldingen bij updates"
@@ -312,7 +323,7 @@ function AutoDetailContent({
                 {/* Claimen knop */}
                 <button
                   onClick={() => setIsClaimModalOpen(true)}
-                  className="bg-neutral-800 hover:bg-neutral-700 text-yellow-400 border border-yellow-400/40 hover:border-yellow-400 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all"
+                  className="bg-neutral-800 hover:bg-neutral-700 text-sky-300 border border-sky-400/40 hover:border-sky-400 px-4 py-2.5 rounded-sm text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all"
                   title="Claim eigenaarschap van deze Volvo"
                 >
                   <UserCheck className="w-4 h-4" />
@@ -322,7 +333,7 @@ function AutoDetailContent({
                 {/* Bijdrage Toevoegen knop */}
                 <button
                   onClick={() => setIsContributionModalOpen(true)}
-                  className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md shadow-yellow-500/20"
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-4 py-2.5 rounded-sm text-xs sm:text-sm flex items-center gap-2 transition-all "
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>Bijdrage toevoegen</span>
@@ -332,9 +343,9 @@ function AutoDetailContent({
 
             {/* Banner indien puur RDW Register voertuig */}
             {car.isRdwRegisterOnly && (
-              <div className="bg-blue-950/40 border border-blue-800/80 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="bg-blue-950/40 border border-blue-800/80 rounded-sm p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-blue-900/60 text-blue-300 shrink-0">
+                  <div className="p-2 rounded-sm bg-blue-900/60 text-blue-300 shrink-0">
                     <ShieldCheck className="w-5 h-5 text-blue-400" />
                   </div>
                   <div className="text-xs">
@@ -348,7 +359,7 @@ function AutoDetailContent({
                 </div>
                 <button
                   onClick={() => setIsClaimModalOpen(true)}
-                  className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-3.5 py-2 rounded-lg text-xs shrink-0 transition-colors"
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-3.5 py-2 rounded-sm text-xs shrink-0 transition-colors"
                 >
                   Nu Claimen
                 </button>
@@ -358,16 +369,16 @@ function AutoDetailContent({
             {/* Middelste rij: APK-status & Historie-score */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-neutral-800/80">
               {/* Historie-score */}
-              <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-4">
+              <div className="bg-neutral-950/70 border border-neutral-800 rounded-sm p-4">
                 <HistorieScoreMeter score={car.historieScore} showBreakdown size="md" />
               </div>
 
               {/* APK & RDW Status */}
-              <div className="bg-neutral-950/70 border border-neutral-800 rounded-xl p-4 flex flex-col justify-between space-y-3">
+              <div className="bg-neutral-950/70 border border-neutral-800 rounded-sm p-4 flex flex-col justify-between space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div
-                      className={`p-1.5 rounded-lg border ${
+                      className={`p-1.5 rounded-sm border ${
                         car.apkIsGeldig
                           ? 'bg-emerald-950/60 border-emerald-800 text-emerald-400'
                           : 'bg-rose-950/60 border-rose-800 text-rose-400'
@@ -390,7 +401,7 @@ function AutoDetailContent({
                   </div>
 
                   <span
-                    className={`text-xs px-2.5 py-1 rounded-full font-semibold ${
+                    className={`text-xs px-2.5 py-1 rounded-sm font-semibold ${
                       car.apkIsGeldig
                         ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                         : 'bg-rose-950 text-rose-300 border border-rose-800'
@@ -409,28 +420,28 @@ function AutoDetailContent({
 
             {/* Onderste rij: Statistische tellers per Blueprint */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 pt-2">
-              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-3 text-center">
-                <div className="text-lg font-extrabold text-white">{car.statistieken.bekendeEigenaren}</div>
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-sm p-3 text-center">
+                <div className="text-lg font-semibold text-white">{car.statistieken.bekendeEigenaren}</div>
                 <div className="text-[11px] text-neutral-400 font-medium">Bekende eigenaren</div>
               </div>
-              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-3 text-center">
-                <div className="text-lg font-extrabold text-white">{car.statistieken.aantalFotos}</div>
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-sm p-3 text-center">
+                <div className="text-lg font-semibold text-white">{car.statistieken.aantalFotos}</div>
                 <div className="text-[11px] text-neutral-400 font-medium">Aantal foto&apos;s</div>
               </div>
-              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-3 text-center">
-                <div className="text-lg font-extrabold text-white">{car.statistieken.aantalOnderhoud}</div>
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-sm p-3 text-center">
+                <div className="text-lg font-semibold text-white">{car.statistieken.aantalOnderhoud}</div>
                 <div className="text-[11px] text-neutral-400 font-medium">Onderhoudsacties</div>
               </div>
-              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-3 text-center">
-                <div className="text-lg font-extrabold text-white">{car.statistieken.aantalModificaties}</div>
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-sm p-3 text-center">
+                <div className="text-lg font-semibold text-white">{car.statistieken.aantalModificaties}</div>
                 <div className="text-[11px] text-neutral-400 font-medium">Modificaties</div>
               </div>
-              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-3 text-center">
-                <div className="text-lg font-extrabold text-white">{car.statistieken.aantalVerhalen}</div>
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-sm p-3 text-center">
+                <div className="text-lg font-semibold text-white">{car.statistieken.aantalVerhalen}</div>
                 <div className="text-[11px] text-neutral-400 font-medium">Verhalen</div>
               </div>
-              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-xl p-3 text-center">
-                <div className="text-lg font-extrabold text-white">{car.statistieken.aantalDocumenten}</div>
+              <div className="bg-neutral-950/80 border border-neutral-800/80 rounded-sm p-3 text-center">
+                <div className="text-lg font-semibold text-white">{car.statistieken.aantalDocumenten}</div>
                 <div className="text-[11px] text-neutral-400 font-medium">Documenten / Facturen</div>
               </div>
             </div>
@@ -441,25 +452,25 @@ function AutoDetailContent({
       {/* 2. De 4 Hoofd Tabs conform Blueprint v1.0 */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 flex-1 w-full space-y-6">
         {/* Tab Navigatie Balk */}
-        <div className="flex border-b border-neutral-800 bg-neutral-900/60 rounded-xl p-1.5 overflow-x-auto text-sm font-semibold">
+        <div className="flex border-b border-neutral-800 bg-neutral-900/60 rounded-sm p-1.5 overflow-x-auto text-sm font-semibold">
           <button
             onClick={() => setActiveTab('tijdlijn')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-sm transition-all shrink-0 ${
               activeTab === 'tijdlijn'
                 ? 'bg-neutral-800 text-white shadow-sm'
                 : 'text-neutral-400 hover:text-neutral-200'
             }`}
           >
-            <Clock className="w-4 h-4 text-yellow-400" />
+            <Clock className="w-4 h-4 text-sky-300" />
             <span>1. Tijdlijn</span>
-            <span className="text-xs bg-neutral-950 px-2 py-0.5 rounded-full text-neutral-300">
+            <span className="text-xs bg-neutral-950 px-2 py-0.5 rounded-sm text-neutral-300">
               {timeline.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('fotos')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-sm transition-all shrink-0 ${
               activeTab === 'fotos'
                 ? 'bg-neutral-800 text-white shadow-sm'
                 : 'text-neutral-400 hover:text-neutral-200'
@@ -467,14 +478,14 @@ function AutoDetailContent({
           >
             <Camera className="w-4 h-4 text-sky-400" />
             <span>2. Foto&apos;s</span>
-            <span className="text-xs bg-neutral-950 px-2 py-0.5 rounded-full text-neutral-300">
+            <span className="text-xs bg-neutral-950 px-2 py-0.5 rounded-sm text-neutral-300">
               {photos.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('eigenaren')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-sm transition-all shrink-0 ${
               activeTab === 'eigenaren'
                 ? 'bg-neutral-800 text-white shadow-sm'
                 : 'text-neutral-400 hover:text-neutral-200'
@@ -482,14 +493,14 @@ function AutoDetailContent({
           >
             <UserCheck className="w-4 h-4 text-emerald-400" />
             <span>3. Eigenaren</span>
-            <span className="text-xs bg-neutral-950 px-2 py-0.5 rounded-full text-neutral-300">
+            <span className="text-xs bg-neutral-950 px-2 py-0.5 rounded-sm text-neutral-300">
               {owners.length}
             </span>
           </button>
 
           <button
             onClick={() => setActiveTab('historie')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg transition-all shrink-0 ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-sm transition-all shrink-0 ${
               activeTab === 'historie'
                 ? 'bg-neutral-800 text-white shadow-sm'
                 : 'text-neutral-400 hover:text-neutral-200'
@@ -515,7 +526,7 @@ function AutoDetailContent({
 
               <button
                 onClick={() => setIsContributionModalOpen(true)}
-                className="text-xs text-yellow-400 hover:underline flex items-center gap-1"
+                className="text-xs text-sky-300 hover:underline flex items-center gap-1"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
                 <span>Gebeurtenis toevoegen</span>
@@ -523,7 +534,7 @@ function AutoDetailContent({
             </div>
 
             {timeline.length === 0 ? (
-              <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-12 text-center space-y-3">
+              <div className="bg-neutral-900/40 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
                 <Clock className="w-10 h-10 text-neutral-600 mx-auto" />
                 <h3 className="text-base font-semibold text-neutral-300">Nog geen tijdlijn items</h3>
                 <p className="text-xs text-neutral-500 max-w-sm mx-auto">
@@ -546,7 +557,7 @@ function AutoDetailContent({
                       case 'schade':
                         return <AlertTriangle className="w-4 h-4 text-rose-400" />;
                       case 'verhaal':
-                        return <BookOpen className="w-4 h-4 text-yellow-400" />;
+                        return <BookOpen className="w-4 h-4 text-sky-300" />;
                       case 'foto':
                         return <Camera className="w-4 h-4 text-sky-400" />;
                       default:
@@ -557,15 +568,15 @@ function AutoDetailContent({
                   return (
                     <div key={event.id} className="relative group">
                       {/* Tijdlijn knooppunt stip */}
-                      <div className="absolute -left-[33px] sm:-left-[41px] top-1.5 w-6 h-6 rounded-full bg-neutral-900 border-2 border-neutral-700 flex items-center justify-center group-hover:border-yellow-400 transition-colors shadow-sm">
+                      <div className="absolute -left-[33px] sm:-left-[41px] top-1.5 w-6 h-6 rounded-full bg-neutral-900 border-2 border-neutral-700 flex items-center justify-center group-hover:border-sky-400 transition-colors shadow-sm">
                         {getIcon()}
                       </div>
 
                       {/* Event Card */}
-                      <div className="bg-neutral-900/80 hover:bg-neutral-800/80 border border-neutral-800 hover:border-neutral-700 rounded-2xl p-5 space-y-2 transition-all shadow-md">
+                      <div className="bg-neutral-900/80 hover:bg-neutral-800/80 border border-neutral-800 hover:border-neutral-700 rounded-sm p-5 space-y-2 transition-all">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-extrabold text-yellow-400 font-mono">
+                            <span className="text-sm font-semibold text-sky-300 font-mono">
                               {event.jaar}
                             </span>
                             <span className="text-xs text-neutral-500">•</span>
@@ -575,13 +586,13 @@ function AutoDetailContent({
                           </div>
 
                           {event.badge && (
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-neutral-800 border border-neutral-700 text-neutral-300">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-sm bg-neutral-800 border border-neutral-700 text-neutral-300">
                               {event.badge}
                             </span>
                           )}
                         </div>
 
-                        <h3 className="text-base font-bold text-white group-hover:text-yellow-400 transition-colors">
+                        <h3 className="text-base font-bold text-white group-hover:text-sky-300 transition-colors">
                           {event.titel}
                         </h3>
 
@@ -628,7 +639,7 @@ function AutoDetailContent({
 
               <button
                 onClick={() => setIsContributionModalOpen(true)}
-                className="bg-sky-600 hover:bg-sky-500 text-white font-semibold px-3.5 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors"
+                className="bg-sky-600 hover:bg-sky-500 text-white font-semibold px-3.5 py-1.5 rounded-sm text-xs flex items-center gap-1.5 transition-colors"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>Foto toevoegen</span>
@@ -636,7 +647,7 @@ function AutoDetailContent({
             </div>
 
             {photos.length === 0 ? (
-              <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-12 text-center space-y-3">
+              <div className="bg-neutral-900/40 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
                 <Camera className="w-10 h-10 text-neutral-600 mx-auto" />
                 <h3 className="text-base font-semibold text-neutral-300">Geen foto&apos;s in archief</h3>
                 <p className="text-xs text-neutral-500">
@@ -648,7 +659,7 @@ function AutoDetailContent({
                 {sortedPhotoYears.map((year) => (
                   <div key={year} className="space-y-4">
                     <div className="flex items-center gap-3 border-b border-neutral-800 pb-2">
-                      <span className="text-lg font-black text-yellow-400 font-mono">{year}</span>
+                      <span className="text-lg font-semibold text-sky-300 font-mono">{year}</span>
                       <span className="text-xs text-neutral-400 font-medium">
                         ({photosByYear[year].length} foto&apos;s)
                       </span>
@@ -659,7 +670,7 @@ function AutoDetailContent({
                         <div
                           key={photo.id}
                           onClick={() => setSelectedPhoto(photo)}
-                          className="group bg-neutral-900/80 border border-neutral-800 hover:border-neutral-700 rounded-xl overflow-hidden cursor-pointer flex flex-col transition-all hover:shadow-xl hover:-translate-y-1"
+                          className="group bg-neutral-900/80 border border-neutral-800 hover:border-neutral-700 rounded-sm overflow-hidden cursor-pointer flex flex-col transition-all"
                         >
                           <div className="relative h-44 w-full bg-neutral-950">
                             <Image
@@ -669,14 +680,14 @@ function AutoDetailContent({
                               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
                               className="object-cover group-hover:scale-105 transition-transform duration-500"
                             />
-                            <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md p-1.5 rounded-lg text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md p-1.5 rounded-sm text-white opacity-0 group-hover:opacity-100 transition-opacity">
                               <Maximize2 className="w-3.5 h-3.5" />
                             </div>
                           </div>
 
                           <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2">
                             <div>
-                              <div className="text-xs font-bold text-white group-hover:text-yellow-400 transition-colors line-clamp-1">
+                              <div className="text-xs font-bold text-white group-hover:text-sky-300 transition-colors line-clamp-1">
                                 {photo.titel}
                               </div>
                               <p className="text-[11px] text-neutral-400 mt-1 line-clamp-2">
@@ -714,7 +725,7 @@ function AutoDetailContent({
 
               <button
                 onClick={() => setIsClaimModalOpen(true)}
-                className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-all"
+                className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-4 py-2 rounded-sm text-xs flex items-center gap-2 transition-all"
               >
                 <UserCheck className="w-4 h-4" />
                 <span>Eigenaarschap Claimen</span>
@@ -722,7 +733,7 @@ function AutoDetailContent({
             </div>
 
             {owners.length === 0 ? (
-              <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-12 text-center space-y-3">
+              <div className="bg-neutral-900/40 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
                 <UserCheck className="w-10 h-10 text-neutral-600 mx-auto" />
                 <h3 className="text-base font-semibold text-neutral-300">Nog geen eigenaren geregistreerd</h3>
                 <p className="text-xs text-neutral-500 max-w-sm mx-auto">
@@ -736,21 +747,21 @@ function AutoDetailContent({
                     switch (owner.verificatieNiveau) {
                       case 3:
                         return (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2 py-0.5 rounded-sm">
                             <ShieldCheck className="w-3 h-3" />
                             <span>Niveau 3: Geverifieerd</span>
                           </span>
                         );
                       case 2:
                         return (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400 bg-sky-950/80 border border-sky-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400 bg-sky-950/80 border border-sky-800 px-2 py-0.5 rounded-sm">
                             <ShieldCheck className="w-3 h-3" />
                             <span>Niveau 2: Community bevestigd</span>
                           </span>
                         );
                       default:
                         return (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400 bg-amber-950/80 border border-amber-800 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400 bg-amber-950/80 border border-amber-800 px-2 py-0.5 rounded-sm">
                             <ShieldCheck className="w-3 h-3" />
                             <span>Niveau 1: Niet bevestigd</span>
                           </span>
@@ -761,10 +772,10 @@ function AutoDetailContent({
                   return (
                     <div
                       key={owner.id}
-                      className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-5 space-y-3 relative overflow-hidden"
+                      className="bg-neutral-900/80 border border-neutral-800 rounded-sm p-5 space-y-3 relative overflow-hidden"
                     >
                       {owner.isHuidig && (
-                        <div className="absolute top-0 right-0 bg-yellow-400 text-neutral-950 text-[10px] font-black uppercase px-3 py-1 rounded-bl-xl">
+                        <div className="absolute top-0 right-0 bg-white text-neutral-950 text-[10px] font-semibold uppercase px-3 py-1 rounded-bl-xl">
                           Huidige eigenaar
                         </div>
                       )}
@@ -816,7 +827,7 @@ function AutoDetailContent({
 
               <button
                 onClick={() => setIsContributionModalOpen(true)}
-                className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all"
+                className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-4 py-2 rounded-sm text-xs flex items-center gap-1.5 transition-all"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>Toevoegen</span>
@@ -827,7 +838,7 @@ function AutoDetailContent({
             <div className="flex flex-wrap gap-2 pb-2 border-b border-neutral-800">
               <button
                 onClick={() => setHistorieSubFilter('alle')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors ${
                   historieSubFilter === 'alle'
                     ? 'bg-neutral-100 text-neutral-950'
                     : 'bg-neutral-800 text-neutral-400 hover:text-white'
@@ -837,7 +848,7 @@ function AutoDetailContent({
               </button>
               <button
                 onClick={() => setHistorieSubFilter('onderhoud')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   historieSubFilter === 'onderhoud'
                     ? 'bg-emerald-500 text-neutral-950 font-bold'
                     : 'bg-neutral-800 text-neutral-400 hover:text-white'
@@ -848,7 +859,7 @@ function AutoDetailContent({
               </button>
               <button
                 onClick={() => setHistorieSubFilter('modificatie')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   historieSubFilter === 'modificatie'
                     ? 'bg-purple-500 text-neutral-950 font-bold'
                     : 'bg-neutral-800 text-neutral-400 hover:text-white'
@@ -859,7 +870,7 @@ function AutoDetailContent({
               </button>
               <button
                 onClick={() => setHistorieSubFilter('schade')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   historieSubFilter === 'schade'
                     ? 'bg-rose-500 text-neutral-950 font-bold'
                     : 'bg-neutral-800 text-neutral-400 hover:text-white'
@@ -870,9 +881,9 @@ function AutoDetailContent({
               </button>
               <button
                 onClick={() => setHistorieSubFilter('verhalen')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   historieSubFilter === 'verhalen'
-                    ? 'bg-yellow-400 text-neutral-950 font-bold'
+                    ? 'bg-white text-neutral-950 font-bold'
                     : 'bg-neutral-800 text-neutral-400 hover:text-white'
                 }`}
               >
@@ -881,7 +892,7 @@ function AutoDetailContent({
               </button>
               <button
                 onClick={() => setHistorieSubFilter('documenten')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   historieSubFilter === 'documenten'
                     ? 'bg-blue-500 text-neutral-950 font-bold'
                     : 'bg-neutral-800 text-neutral-400 hover:text-white'
@@ -908,7 +919,7 @@ function AutoDetailContent({
                       {maintenance.map((m) => (
                         <div
                           key={m.id}
-                          className="bg-neutral-900/70 border border-neutral-800 rounded-xl p-4 space-y-2"
+                          className="bg-neutral-900/70 border border-neutral-800 rounded-sm p-4 space-y-2"
                         >
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-bold text-white bg-neutral-800 px-2.5 py-0.5 rounded-md">
@@ -951,7 +962,7 @@ function AutoDetailContent({
                       {mods.map((mod) => (
                         <div
                           key={mod.id}
-                          className="bg-neutral-900/70 border border-neutral-800 rounded-xl p-4 space-y-2"
+                          className="bg-neutral-900/70 border border-neutral-800 rounded-sm p-4 space-y-2"
                         >
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-bold text-purple-300 bg-purple-950/60 border border-purple-800 px-2 py-0.5 rounded-md">
@@ -987,7 +998,7 @@ function AutoDetailContent({
                       {damages.map((d) => (
                         <div
                           key={d.id}
-                          className="bg-neutral-900/70 border border-neutral-800 rounded-xl p-4 space-y-2"
+                          className="bg-neutral-900/70 border border-neutral-800 rounded-sm p-4 space-y-2"
                         >
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-bold text-rose-400 bg-rose-950/60 border border-rose-800 px-2 py-0.5 rounded-md">
@@ -1008,7 +1019,7 @@ function AutoDetailContent({
               {/* 4. Verhalen */}
               {(historieSubFilter === 'alle' || historieSubFilter === 'verhalen') && (
                 <div className="space-y-3 pt-4">
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-yellow-400 flex items-center gap-2">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-sky-300 flex items-center gap-2">
                     <BookOpen className="w-4 h-4" />
                     <span>Persoonlijke Verhalen & Anekdotes ({stories.length})</span>
                   </h3>
@@ -1019,17 +1030,17 @@ function AutoDetailContent({
                       {stories.map((story) => (
                         <div
                           key={story.id}
-                          className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-6 space-y-3"
+                          className="bg-neutral-900/80 border border-neutral-800 rounded-sm p-6 space-y-3"
                         >
                           <div className="flex items-center justify-between">
-                            <h4 className="text-base font-bold text-white text-yellow-300">
+                            <h4 className="text-base font-bold text-white text-sky-300">
                               {story.titel}
                             </h4>
                             <span className="text-xs text-neutral-400 font-mono">
                               {story.periode || story.datum}
                             </span>
                           </div>
-                          <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed italic border-l-2 border-yellow-400/40 pl-4 py-1 whitespace-pre-line">
+                          <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed italic border-l-2 border-sky-400/40 pl-4 py-1 whitespace-pre-line">
                             &ldquo;{story.tekst}&rdquo;
                           </p>
                           <div className="text-[11px] text-neutral-400 text-right pt-2 border-t border-neutral-800">
@@ -1049,7 +1060,7 @@ function AutoDetailContent({
                     <FileText className="w-4 h-4" />
                     <span>RDW Voertuigregister Specificaties</span>
                   </h3>
-                  <div className="bg-neutral-900/70 border border-neutral-800 rounded-2xl p-5">
+                  <div className="bg-neutral-900/70 border border-neutral-800 rounded-sm p-5">
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 text-xs">
                       <div>
                         <span className="text-neutral-500 block">Eerste toelating NL</span>
@@ -1135,9 +1146,9 @@ function AutoDetailContent({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-neutral-900 border border-neutral-800 rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl space-y-4 p-4 text-neutral-100"
+            className="bg-neutral-900 border border-neutral-800 rounded-sm max-w-3xl w-full overflow-hidden space-y-4 p-4 text-neutral-100"
           >
-            <div className="relative h-80 sm:h-96 w-full rounded-xl overflow-hidden bg-black">
+            <div className="relative h-80 sm:h-96 w-full rounded-sm overflow-hidden bg-black">
               <Image
                 src={selectedPhoto.url}
                 alt={selectedPhoto.titel}
@@ -1149,7 +1160,7 @@ function AutoDetailContent({
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-bold text-white">{selectedPhoto.titel}</h3>
-                <span className="text-xs text-yellow-400 font-mono font-bold">
+                <span className="text-xs text-sky-300 font-mono font-bold">
                   {selectedPhoto.jaar}
                 </span>
               </div>
@@ -1183,7 +1194,7 @@ export default function AutoDetailPage({
       fallback={
         <div className="flex-1 flex items-center justify-center p-12 text-neutral-400">
           <div className="text-center space-y-3">
-            <div className="w-10 h-10 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto" />
+            <div className="w-10 h-10 border-2 border-sky-400 border-t-transparent rounded-full animate-spin mx-auto" />
             <p className="text-sm">Archief raadplegen...</p>
           </div>
         </div>

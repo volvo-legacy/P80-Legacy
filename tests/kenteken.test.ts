@@ -12,6 +12,8 @@ describe('Kenteken Utilities', () => {
   it('formatKenteken properly formats 6-character Dutch license plates', () => {
     assert.equal(formatKenteken('LSNB44'), 'LS-NB-44');
     assert.equal(formatKenteken('tjfd82'), 'TJ-FD-82');
+    assert.equal(formatKenteken('19HND3'), '19-HND-3');
+    assert.equal(formatKenteken('3KHK45'), '3-KHK-45');
     assert.equal(formatKenteken('SHORT'), 'SHORT');
   });
 
@@ -43,6 +45,11 @@ describe('Kenteken Utilities', () => {
     assert.equal(resC70.isVolvo, true);
     assert.equal(resC70.isSupportedModel, true);
     assert.equal(resC70.detectedModel, 'C70');
+
+    const resXC70 = isClassicVolvoModel('XC70 2.5T AWD', 'VOLVO');
+    assert.equal(resXC70.isVolvo, true);
+    assert.equal(resXC70.isSupportedModel, false);
+    assert.equal(resXC70.detectedModel, null);
 
     const resXC90 = isClassicVolvoModel('XC90 D5', 'VOLVO');
     assert.equal(resXC90.isVolvo, true);

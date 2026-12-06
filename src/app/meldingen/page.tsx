@@ -63,7 +63,7 @@ export default function MeldingenPage() {
       case 'onderhoud':
         return <Wrench className="w-5 h-5 text-amber-400" />;
       case 'claim':
-        return <ShieldCheck className="w-5 h-5 text-yellow-400" />;
+        return <ShieldCheck className="w-5 h-5 text-sky-300" />;
       case 'bijdrage':
       default:
         return <Sparkles className="w-5 h-5 text-purple-400" />;
@@ -76,14 +76,14 @@ export default function MeldingenPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-6">
         <div>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-950/80 border border-blue-800/80 text-blue-300">
+            <div className="p-2.5 rounded-sm bg-blue-950/80 border border-blue-800/80 text-blue-300">
               <Bell className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white flex items-center gap-2.5">
                 <span>Meldingen</span>
                 {unreadTotal > 0 && (
-                  <span className="text-xs bg-blue-600 text-white font-bold px-2 py-0.5 rounded-full">
+                  <span className="text-xs bg-blue-600 text-white font-bold px-2 py-0.5 rounded-sm">
                     {unreadTotal} nieuw
                   </span>
                 )}
@@ -98,7 +98,7 @@ export default function MeldingenPage() {
         {unreadTotal > 0 && (
           <button
             onClick={handleMarkAllRead}
-            className="text-xs font-semibold text-neutral-300 hover:text-white bg-neutral-900 border border-neutral-700 hover:border-neutral-600 px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+            className="text-xs font-semibold text-neutral-300 hover:text-white bg-neutral-900 border border-neutral-700 hover:border-neutral-600 px-3.5 py-2 rounded-sm flex items-center gap-1.5 transition-colors self-start sm:self-auto"
           >
             <CheckCheck className="w-4 h-4 text-emerald-400" />
             <span>Alles als gelezen markeren</span>
@@ -110,9 +110,9 @@ export default function MeldingenPage() {
       <div className="flex flex-wrap gap-2 text-xs font-medium">
         <button
           onClick={() => setActiveFilter('alle')}
-          className={`px-3 py-1.5 rounded-lg transition-colors ${
+          className={`px-3 py-1.5 rounded-sm transition-colors ${
             activeFilter === 'alle'
-              ? 'bg-yellow-400 text-neutral-950 font-bold'
+              ? 'bg-white text-neutral-950 font-bold'
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
           }`}
         >
@@ -120,9 +120,9 @@ export default function MeldingenPage() {
         </button>
         <button
           onClick={() => setActiveFilter('ongelezen')}
-          className={`px-3 py-1.5 rounded-lg transition-colors ${
+          className={`px-3 py-1.5 rounded-sm transition-colors ${
             activeFilter === 'ongelezen'
-              ? 'bg-yellow-400 text-neutral-950 font-bold'
+              ? 'bg-white text-neutral-950 font-bold'
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
           }`}
         >
@@ -130,7 +130,7 @@ export default function MeldingenPage() {
         </button>
         <button
           onClick={() => setActiveFilter('eigenaar')}
-          className={`px-3 py-1.5 rounded-lg transition-colors ${
+          className={`px-3 py-1.5 rounded-sm transition-colors ${
             activeFilter === 'eigenaar'
               ? 'bg-emerald-500 text-neutral-950 font-bold'
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
@@ -140,7 +140,7 @@ export default function MeldingenPage() {
         </button>
         <button
           onClick={() => setActiveFilter('foto')}
-          className={`px-3 py-1.5 rounded-lg transition-colors ${
+          className={`px-3 py-1.5 rounded-sm transition-colors ${
             activeFilter === 'foto'
               ? 'bg-sky-500 text-neutral-950 font-bold'
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
@@ -150,7 +150,7 @@ export default function MeldingenPage() {
         </button>
         <button
           onClick={() => setActiveFilter('onderhoud')}
-          className={`px-3 py-1.5 rounded-lg transition-colors ${
+          className={`px-3 py-1.5 rounded-sm transition-colors ${
             activeFilter === 'onderhoud'
               ? 'bg-amber-500 text-neutral-950 font-bold'
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
@@ -160,7 +160,7 @@ export default function MeldingenPage() {
         </button>
         <button
           onClick={() => setActiveFilter('claim')}
-          className={`px-3 py-1.5 rounded-lg transition-colors ${
+          className={`px-3 py-1.5 rounded-sm transition-colors ${
             activeFilter === 'claim'
               ? 'bg-purple-500 text-neutral-950 font-bold'
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
@@ -173,7 +173,7 @@ export default function MeldingenPage() {
       {/* Meldingen Lijst */}
       <div className="space-y-3">
         {filteredNotifs.length === 0 ? (
-          <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-12 text-center space-y-3">
+          <div className="bg-neutral-900/40 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
             <CheckCircle className="w-10 h-10 text-neutral-600 mx-auto" />
             <h3 className="text-base font-bold text-neutral-200">
               Geen meldingen gevonden
@@ -188,14 +188,14 @@ export default function MeldingenPage() {
             return (
               <div
                 key={n.id}
-                className={`border rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
+                className={`border rounded-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
                   n.gelezen
                     ? 'bg-neutral-900/50 border-neutral-800 text-neutral-400'
-                    : 'bg-neutral-900 border-neutral-700/80 shadow-md text-neutral-100 ring-1 ring-blue-500/20'
+                    : 'bg-neutral-900 border-neutral-700/80 text-neutral-100 ring-1 ring-blue-500/20'
                 }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="p-2.5 rounded-xl bg-neutral-950 border border-neutral-800 shrink-0">
+                  <div className="p-2.5 rounded-sm bg-neutral-950 border border-neutral-800 shrink-0">
                     {getTypeIcon(n.type)}
                   </div>
 
@@ -227,7 +227,7 @@ export default function MeldingenPage() {
                   {!n.gelezen && (
                     <button
                       onClick={() => handleMarkAsRead(n.id)}
-                      className="text-xs text-neutral-400 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-neutral-800 transition-colors"
+                      className="text-xs text-neutral-400 hover:text-white px-2.5 py-1.5 rounded-sm hover:bg-neutral-800 transition-colors"
                       title="Markeer als gelezen"
                     >
                       Markeer gelezen
@@ -236,7 +236,7 @@ export default function MeldingenPage() {
 
                   <Link
                     href={`/auto/${clean}`}
-                    className="bg-neutral-800 hover:bg-neutral-700 text-yellow-400 hover:text-yellow-300 px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors border border-neutral-700"
+                    className="bg-neutral-800 hover:bg-neutral-700 text-sky-300 hover:text-sky-200 px-3.5 py-1.5 rounded-sm text-xs font-bold flex items-center gap-1.5 transition-colors border border-neutral-700"
                   >
                     <span>Bekijk auto</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -249,7 +249,7 @@ export default function MeldingenPage() {
       </div>
 
       {/* Filosofie herinnering */}
-      <div className="bg-neutral-950 border border-neutral-800/80 rounded-2xl p-5 text-xs text-neutral-400 flex items-center gap-3">
+      <div className="bg-neutral-950 border border-neutral-800/80 rounded-sm p-5 text-xs text-neutral-400 flex items-center gap-3">
         <Car className="w-5 h-5 text-neutral-500 shrink-0" />
         <p>
           In P80 Legacy ontvang je uitsluitend updates over de levensloop van de klassiekers zelf. Geen interactieve notificaties zoals likes of volgers-aantallen, want de auto is de hoofdpersoon.

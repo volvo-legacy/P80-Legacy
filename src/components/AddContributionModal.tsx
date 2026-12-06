@@ -175,7 +175,7 @@ export function AddContributionModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col text-neutral-100">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-sm w-full max-w-xl max-h-[90vh] overflow-y-auto flex flex-col text-neutral-100">
         {/* Header */}
         <div className="p-5 border-b border-neutral-800 flex items-center justify-between sticky top-0 bg-neutral-900/95 backdrop-blur-md z-10">
           <div>
@@ -188,7 +188,7 @@ export function AddContributionModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800"
+            className="p-1.5 rounded-sm text-neutral-400 hover:text-white hover:bg-neutral-800"
           >
             <X className="w-5 h-5" />
           </button>
@@ -208,7 +208,7 @@ export function AddContributionModal({
                 }}
                 className={`py-3 px-1 flex flex-col items-center gap-1.5 font-medium transition-colors border-b-2 ${
                   isSelected
-                    ? 'border-yellow-400 text-yellow-400 bg-neutral-900/60 font-semibold'
+                    ? 'border-sky-400 text-sky-300 bg-neutral-900/60 font-semibold'
                     : 'border-transparent text-neutral-400 hover:text-neutral-200'
                 }`}
               >
@@ -222,7 +222,7 @@ export function AddContributionModal({
         {/* Inhoud */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {successMessage ? (
-            <div className="py-8 text-center space-y-3 bg-emerald-950/40 border border-emerald-800/80 rounded-xl p-6">
+            <div className="py-8 text-center space-y-3 bg-emerald-950/40 border border-emerald-800/80 rounded-sm p-6">
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto animate-bounce" />
               <h4 className="text-base font-bold text-emerald-200">{successMessage}</h4>
               <p className="text-xs text-emerald-400/80">De auto-pagina wordt direct bijgewerkt...</p>
@@ -241,7 +241,7 @@ export function AddContributionModal({
                     max={2030}
                     value={jaar}
                     onChange={(e) => setJaar(Number(e.target.value))}
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                     required
                   />
                 </div>
@@ -254,7 +254,7 @@ export function AddContributionModal({
                     value={datum}
                     onChange={(e) => setDatum(e.target.value)}
                     placeholder="bv. 14 april 1995"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                     required
                   />
                 </div>
@@ -269,7 +269,7 @@ export function AddContributionModal({
                     </label>
 
                     {/* Bestandskiezer / Dropzone */}
-                    <div className="border border-dashed border-neutral-700 hover:border-yellow-400/80 rounded-xl p-4 text-center bg-neutral-950/60 transition-colors">
+                    <div className="border border-dashed border-neutral-700 hover:border-sky-400/80 rounded-sm p-4 text-center bg-neutral-950/60 transition-colors">
                       <input
                         type="file"
                         id="photo-upload-input"
@@ -282,7 +282,7 @@ export function AddContributionModal({
                         className="cursor-pointer flex flex-col items-center justify-center gap-2"
                       >
                         {isUploading ? (
-                          <div className="flex items-center gap-2 text-yellow-400 py-3">
+                          <div className="flex items-center gap-2 text-sky-300 py-3">
                             <Loader2 className="w-5 h-5 animate-spin" />
                             <span className="text-xs font-medium">Foto verwerken...</span>
                           </div>
@@ -292,7 +292,7 @@ export function AddContributionModal({
                             <img
                               src={fotoUrl}
                               alt="Voorvertoning"
-                              className="max-h-36 mx-auto rounded-lg object-cover border border-neutral-800 shadow"
+                              className="max-h-36 mx-auto rounded-sm object-cover border border-neutral-800 shadow"
                             />
                             <div className="text-xs text-emerald-400 flex items-center justify-center gap-1.5 font-medium">
                               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -304,7 +304,7 @@ export function AddContributionModal({
                           </div>
                         ) : (
                           <>
-                            <div className="p-2.5 rounded-full bg-neutral-900 text-yellow-400 border border-neutral-800">
+                            <div className="p-2.5 rounded-full bg-neutral-900 text-sky-300 border border-neutral-800">
                               <Upload className="w-5 h-5" />
                             </div>
                             <div className="text-xs font-medium text-neutral-200">
@@ -331,7 +331,7 @@ export function AddContributionModal({
                           setUploadedFileName(null);
                         }}
                         placeholder="https://... (bijv. Unsplash of externe afbeeldingslink)"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-yellow-400"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white"
                       />
                     </div>
                   </div>
@@ -344,7 +344,7 @@ export function AddContributionModal({
                       value={fotoTitel}
                       onChange={(e) => setFotoTitel(e.target.value)}
                       placeholder="bv. Zomervakantie Noorwegen 2004"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       required
                     />
                   </div>
@@ -357,7 +357,7 @@ export function AddContributionModal({
                       value={fotoOmschrijving}
                       onChange={(e) => setFotoOmschrijving(e.target.value)}
                       placeholder="Beschrijf de staat van de auto, velgen, locatie..."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                     />
                   </div>
                 </div>
@@ -374,7 +374,7 @@ export function AddContributionModal({
                       <select
                         value={onderhoudOnderdeel}
                         onChange={(e) => setOnderhoudOnderdeel(e.target.value as any)}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       >
                         <option value="Distributieriem">Distributieriem</option>
                         <option value="Remmen">Remmen</option>
@@ -395,7 +395,7 @@ export function AddContributionModal({
                         value={onderhoudKm}
                         onChange={(e) => setOnderhoudKm(e.target.value)}
                         placeholder="bv. 248000"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                         required
                       />
                     </div>
@@ -410,18 +410,18 @@ export function AddContributionModal({
                       value={onderhoudOmschrijving}
                       onChange={(e) => setOnderhoudOmschrijving(e.target.value)}
                       placeholder="bv. Nieuwe OEM distributieset met waterpomp en spanrol vervangen..."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       required
                     />
                   </div>
 
-                  <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-xl space-y-2">
+                  <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-sm space-y-2">
                     <label className="flex items-center gap-2 text-xs font-medium text-neutral-300 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={heeftFactuur}
                         onChange={(e) => setHeeftFactuur(e.target.checked)}
-                        className="rounded border-neutral-700 text-yellow-400 focus:ring-yellow-400"
+                        className="rounded border-neutral-700 text-sky-300 focus:ring-white"
                       />
                       <span>Factuur of werkorder aanwezig (Verhoogt Historie-Score)</span>
                     </label>
@@ -431,7 +431,7 @@ export function AddContributionModal({
                         value={factuurRef}
                         onChange={(e) => setFactuurRef(e.target.value)}
                         placeholder="Factuurnummer / Dealer / Bedrag (bv. Broekhuis #2024-918)"
-                        className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                        className="w-full bg-neutral-900 border border-neutral-700 rounded-sm px-3 py-1.5 text-xs text-white"
                       />
                     )}
                   </div>
@@ -448,7 +448,7 @@ export function AddContributionModal({
                     <select
                       value={modCategorie}
                       onChange={(e) => setModCategorie(e.target.value as any)}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                     >
                       <option value="Motor">Motor (Turbo, ECU, inlaat, uitlaat)</option>
                       <option value="Onderstel">Onderstel (Veren, schokdempers, bussen)</option>
@@ -468,7 +468,7 @@ export function AddContributionModal({
                       value={modTitel}
                       onChange={(e) => setModTitel(e.target.value)}
                       placeholder="bv. 17-inch Volans velgen gemonteerd"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       required
                     />
                   </div>
@@ -481,7 +481,7 @@ export function AddContributionModal({
                       value={modOmschrijving}
                       onChange={(e) => setModOmschrijving(e.target.value)}
                       placeholder="Specificaties van de upgrade, merk van de onderdelen..."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       required
                     />
                   </div>
@@ -498,7 +498,7 @@ export function AddContributionModal({
                     <select
                       value={herstelstatus}
                       onChange={(e) => setHerstelstatus(e.target.value as any)}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                     >
                       <option value="Volledig hersteld">Volledig hersteld (Onzichtbaar / professioneel spuitwerk)</option>
                       <option value="Deels hersteld">Deels hersteld</option>
@@ -514,7 +514,7 @@ export function AddContributionModal({
                       value={schadeOmschrijving}
                       onChange={(e) => setSchadeOmschrijving(e.target.value)}
                       placeholder="bv. Lichte deuk in rechter voorspatbord door fietser. Uitgedeukt zonder spuiten."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       required
                     />
                   </div>
@@ -534,7 +534,7 @@ export function AddContributionModal({
                         value={verhaalTitel}
                         onChange={(e) => setVerhaalTitel(e.target.value)}
                         placeholder="bv. Met deze Volvo naar de Noordkaap"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                         required
                       />
                     </div>
@@ -547,7 +547,7 @@ export function AddContributionModal({
                         value={verhaalPeriode}
                         onChange={(e) => setVerhaalPeriode(e.target.value)}
                         placeholder="bv. Zomer 2011"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                       />
                     </div>
                   </div>
@@ -560,7 +560,7 @@ export function AddContributionModal({
                       value={verhaalTekst}
                       onChange={(e) => setVerhaalTekst(e.target.value)}
                       placeholder="“Deze auto was van mijn vader... We reden er ieder jaar mee naar Zweden...”"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400 leading-relaxed"
+                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white leading-relaxed"
                       required
                     />
                   </div>
@@ -572,14 +572,14 @@ export function AddContributionModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white"
+                  className="px-4 py-2 rounded-sm text-xs font-semibold text-neutral-400 hover:text-white"
                 >
                   Annuleren
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-5 py-2.5 rounded-sm text-xs flex items-center gap-2 transition-all disabled:opacity-50"
                 >
                   {isSubmitting ? 'Toevoegen aan archief...' : 'Bijdrage Opslaan'}
                 </button>

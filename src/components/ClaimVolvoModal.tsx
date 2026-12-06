@@ -52,11 +52,11 @@ export function ClaimVolvoModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl w-full max-w-lg shadow-2xl flex flex-col text-neutral-100 overflow-hidden">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-sm w-full max-w-lg flex flex-col text-neutral-100 overflow-hidden">
         {/* Header */}
         <div className="p-5 border-b border-neutral-800 flex items-center justify-between bg-neutral-900/95">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-yellow-400/10 text-yellow-400">
+            <div className="p-2 rounded-sm bg-sky-400/10 text-sky-300">
               <UserCheck className="w-5 h-5" />
             </div>
             <div>
@@ -70,7 +70,7 @@ export function ClaimVolvoModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800"
+            className="p-1.5 rounded-sm text-neutral-400 hover:text-white hover:bg-neutral-800"
           >
             <X className="w-5 h-5" />
           </button>
@@ -79,7 +79,7 @@ export function ClaimVolvoModal({
         {/* Formulier */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {success ? (
-            <div className="py-8 text-center space-y-3 bg-emerald-950/40 border border-emerald-800/80 rounded-xl p-6">
+            <div className="py-8 text-center space-y-3 bg-emerald-950/40 border border-emerald-800/80 rounded-sm p-6">
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto animate-bounce" />
               <h4 className="text-base font-bold text-emerald-200">
                 Eigendomsclaim succesvol geregistreerd!
@@ -100,7 +100,7 @@ export function ClaimVolvoModal({
                   value={naam}
                   onChange={(e) => setNaam(e.target.value)}
                   placeholder="bv. Robin de Wit of Jan"
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                   required
                 />
               </div>
@@ -114,7 +114,7 @@ export function ClaimVolvoModal({
                   <select
                     value={isHuidig ? 'huidig' : 'oud'}
                     onChange={(e) => setIsHuidig(e.target.value === 'huidig')}
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                   >
                     <option value="huidig">Huidige eigenaar</option>
                     <option value="oud">Oud-eigenaar</option>
@@ -129,7 +129,7 @@ export function ClaimVolvoModal({
                     value={periode}
                     onChange={(e) => setPeriode(e.target.value)}
                     placeholder="bv. 2012 - 2018"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400"
+                    className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
                     required
                   />
                 </div>
@@ -144,9 +144,9 @@ export function ClaimVolvoModal({
                 <div className="grid grid-cols-1 gap-2 text-xs">
                   {/* Niveau 1 */}
                   <label
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    className={`flex items-start gap-3 p-3 rounded-sm border cursor-pointer transition-all ${
                       verificatieNiveau === 1
-                        ? 'bg-neutral-800 border-yellow-400/80 text-white'
+                        ? 'bg-neutral-800 border-sky-400/80 text-white'
                         : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
                     }`}
                   >
@@ -155,7 +155,7 @@ export function ClaimVolvoModal({
                       name="niveau"
                       checked={verificatieNiveau === 1}
                       onChange={() => setVerificatieNiveau(1)}
-                      className="mt-0.5 text-yellow-400 focus:ring-yellow-400"
+                      className="mt-0.5 text-sky-300 focus:ring-white"
                     />
                     <div>
                       <div className="font-bold flex items-center gap-1.5 text-neutral-200">
@@ -170,7 +170,7 @@ export function ClaimVolvoModal({
 
                   {/* Niveau 2 */}
                   <label
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    className={`flex items-start gap-3 p-3 rounded-sm border cursor-pointer transition-all ${
                       verificatieNiveau === 2
                         ? 'bg-neutral-800 border-sky-400/80 text-white'
                         : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
@@ -196,7 +196,7 @@ export function ClaimVolvoModal({
 
                   {/* Niveau 3 */}
                   <label
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                    className={`flex items-start gap-3 p-3 rounded-sm border cursor-pointer transition-all ${
                       verificatieNiveau === 3
                         ? 'bg-neutral-800 border-emerald-400/80 text-white'
                         : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:border-neutral-700'
@@ -233,7 +233,7 @@ export function ClaimVolvoModal({
                   value={bewijsOmschrijving}
                   onChange={(e) => setBewijsOmschrijving(e.target.value)}
                   placeholder="bv. Kentekenbewijs deel 1A aanwezig, aankoopnota Broekhuis Amersfoort uit 2012..."
-                  className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-yellow-400"
+                  className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-xs text-white focus:outline-none focus:border-white"
                 />
               </div>
 
@@ -242,14 +242,14 @@ export function ClaimVolvoModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white"
+                  className="px-4 py-2 rounded-sm text-xs font-semibold text-neutral-400 hover:text-white"
                 >
                   Annuleren
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="bg-yellow-400 hover:bg-yellow-300 text-neutral-950 font-bold px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-5 py-2.5 rounded-sm text-xs flex items-center gap-2 transition-all disabled:opacity-50"
                 >
                   {isSubmitting ? 'Bezig met claimen...' : 'Claim Bevestigen'}
                 </button>

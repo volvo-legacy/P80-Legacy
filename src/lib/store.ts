@@ -35,8 +35,22 @@ import {
   syncModToSupabase,
   syncDamageToSupabase,
   syncStoryToSupabase,
-  syncOwnerToSupabase
+  syncOwnerToSupabase,
+  deleteRecordFromSupabase
 } from '@/lib/supabase';
+
+export interface ArchiveBackupPayload {
+  version: string;
+  exportedAt: string;
+  cars: VolvoCar[];
+  timeline: TimelineEvent[];
+  photos: FotoItem[];
+  owners: EigenaarRecord[];
+  maintenance: OnderhoudRecord[];
+  mods: ModificatieRecord[];
+  damages: SchadeRecord[];
+  stories: VerhaalRecord[];
+}
 
 export { calculateHistorieScore };
 
@@ -121,6 +135,21 @@ export const VolvoStore = {
     const clean = cleanKenteken(kenteken);
     const all = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
     return all.filter((p) => cleanKenteken(p.carKenteken) === clean);
+  },
+
+  getAllPhotosMap(): Record<string, { count: number; coverUrl: string }> {
+    const all = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+    const map: Record<string, { count: number; coverUrl: string }> = {};
+    for (const p of all) {
+      const clean = cleanKenteken(p.carKenteken);
+      if (!clean) continue;
+      if (!map[clean]) {
+        map[clean] = { count: 1, coverUrl: p.url };
+      } else {
+        map[clean].count += 1;
+      }
+    }
+    return map;
   },
 
   getOwners(kenteken: string): EigenaarRecord[] {
@@ -534,6 +563,295 @@ export const VolvoStore = {
     car.laatstBijgewerkt = 'Zojuist';
 
     this.saveCar(car);
+  },
+
+  syncCarStatsFromRecords(kenteken: string): void {
+    const clean = cleanKenteken(kenteken);
+    const car = this.getCar(clean);
+    if (!car) return;
+
+    const photos = this.getPhotos(clean);
+    const owners = this.getOwners(clean);
+    const maint = this.getMaintenance(clean);
+    const mods = this.getMods(clean);
+    const stories = this.getStories(clean);
+
+    car.statistieken = {
+      bekendeEigenaren: Math.max(1, owners.length),
+      aantalFotos: photos.length,
+      aantalOnderhoud: maint.length,
+      aantalModificaties: mods.length,
+      aantalVerhalen: stories.length,
+      aantalDocumenten: 1 + maint.filter((m) => m.heeftFactuur).length,
+    };
+
+    car.historieScore = calculateHistorieScore(car.statistieken, car.apkIsGeldig);
+    car.laatstBijgewerkt = 'Zojuist';
+    this.saveCar(car);
+  },
+
+  // ============================================================================
+  // ADMIN BEHEERFUNCTIES
+  // ============================================================================
+
+  getAllOwners(): EigenaarRecord[] {
+    return safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+  },
+
+  getAllPhotos(): FotoItem[] {
+    return safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+  },
+
+  getAllMaintenance(): OnderhoudRecord[] {
+    return safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
+  },
+
+  getAllMods(): ModificatieRecord[] {
+    return safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS);
+  },
+
+  getAllDamages(): SchadeRecord[] {
+    return safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES);
+  },
+
+  getAllStories(): VerhaalRecord[] {
+    return safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+  },
+
+  getAllTimeline(): TimelineEvent[] {
+    return safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
+  },
+
+  updateOwnerVerification(
+    ownerId: string,
+    niveau: VerificationLevel,
+    opmerking?: string
+  ): void {
+    const labels: Record<VerificationLevel, EigenaarRecord['verificatieLabel']> = {
+      1: 'Niet bevestigd',
+      2: 'Community bevestigd',
+      3: 'Geverifieerd',
+    };
+    const all = this.getAllOwners();
+    const target = all.find((o) => o.id === ownerId);
+    if (!target) return;
+
+    const updatedRecord: EigenaarRecord = {
+      ...target,
+      verificatieNiveau: niveau,
+      verificatieLabel: labels[niveau],
+      opmerking: opmerking !== undefined ? opmerking : target.opmerking,
+    };
+
+    const next = all.map((o) => (o.id === ownerId ? updatedRecord : o));
+    safeSet(STORAGE_KEYS.OWNERS, next);
+    syncOwnerToSupabase(updatedRecord).catch(() => {});
+
+    if (niveau === 3 && target.verificatieNiveau !== 3) {
+      this.addNotification({
+        kenteken: target.carKenteken,
+        titel: 'Eigendomsclaim geverifieerd',
+        bericht: `Eigendomsclaim van ${target.naam} (${target.periode}) is beoordeeld op Niveau 3: Geverifieerd.`,
+        type: 'claim',
+      });
+    }
+  },
+
+  deleteOwner(ownerId: string): void {
+    const all = this.getAllOwners();
+    const target = all.find((o) => o.id === ownerId);
+    if (!target) return;
+
+    safeSet(
+      STORAGE_KEYS.OWNERS,
+      all.filter((o) => o.id !== ownerId)
+    );
+    deleteRecordFromSupabase('owners', 'id', ownerId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  updatePhoto(
+    photoId: string,
+    patch: Partial<Pick<FotoItem, 'titel' | 'omschrijving' | 'jaar'>>
+  ): void {
+    const all = this.getAllPhotos();
+    const next = all.map((p) =>
+      p.id === photoId
+        ? {
+            ...p,
+            ...patch,
+            tijdperk: patch.jaar ? `${patch.jaar} - Archiefbeeld` : p.tijdperk,
+          }
+        : p
+    );
+    safeSet(STORAGE_KEYS.PHOTOS, next);
+  },
+
+  deletePhoto(photoId: string): void {
+    const all = this.getAllPhotos();
+    const target = all.find((p) => p.id === photoId);
+    if (!target) return;
+
+    safeSet(
+      STORAGE_KEYS.PHOTOS,
+      all.filter((p) => p.id !== photoId)
+    );
+    deleteRecordFromSupabase('photos', 'id', photoId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  updateStory(
+    storyId: string,
+    patch: Partial<Pick<VerhaalRecord, 'titel' | 'tekst' | 'periode'>>
+  ): void {
+    const all = this.getAllStories();
+    const next = all.map((s) => (s.id === storyId ? { ...s, ...patch } : s));
+    safeSet(STORAGE_KEYS.STORIES, next);
+  },
+
+  deleteStory(storyId: string): void {
+    const all = this.getAllStories();
+    const target = all.find((s) => s.id === storyId);
+    if (!target) return;
+
+    safeSet(
+      STORAGE_KEYS.STORIES,
+      all.filter((s) => s.id !== storyId)
+    );
+    deleteRecordFromSupabase('stories', 'id', storyId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  deleteMaintenance(maintId: string): void {
+    const all = this.getAllMaintenance();
+    const target = all.find((m) => m.id === maintId);
+    if (!target) return;
+
+    safeSet(
+      STORAGE_KEYS.MAINTENANCE,
+      all.filter((m) => m.id !== maintId)
+    );
+    deleteRecordFromSupabase('maintenance', 'id', maintId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  deleteMod(modId: string): void {
+    const all = this.getAllMods();
+    const target = all.find((m) => m.id === modId);
+    if (!target) return;
+
+    safeSet(
+      STORAGE_KEYS.MODS,
+      all.filter((m) => m.id !== modId)
+    );
+    deleteRecordFromSupabase('modifications', 'id', modId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  deleteDamage(damageId: string): void {
+    const all = this.getAllDamages();
+    const target = all.find((d) => d.id === damageId);
+    if (!target) return;
+
+    safeSet(
+      STORAGE_KEYS.DAMAGES,
+      all.filter((d) => d.id !== damageId)
+    );
+    deleteRecordFromSupabase('damages', 'id', damageId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  deleteTimelineEvent(eventId: string): void {
+    const all = this.getAllTimeline();
+    safeSet(
+      STORAGE_KEYS.TIMELINE,
+      all.filter((e) => e.id !== eventId)
+    );
+  },
+
+  updateCarDetails(
+    kenteken: string,
+    patch: Partial<
+      Pick<
+        VolvoCar,
+        | 'uitvoering'
+        | 'kleur'
+        | 'p80KleurCode'
+        | 'motor'
+        | 'transmissie'
+        | 'heroImage'
+        | 'isRdwRegisterOnly'
+      >
+    >
+  ): void {
+    const car = this.getCar(kenteken);
+    if (!car) return;
+
+    const updated: VolvoCar = {
+      ...car,
+      ...patch,
+      laatstBijgewerkt: 'Beheerdersupdate',
+    };
+    this.saveCar(updated);
+  },
+
+  archiveOrDeleteCar(kenteken: string): void {
+    const clean = cleanKenteken(kenteken);
+    const registerPlates = new Set(
+      getCompleteSurvivalRegister().map((c) => c.cleanKenteken)
+    );
+    const allCars = this.getCars();
+
+    let updatedCars: VolvoCar[];
+    if (registerPlates.has(clean)) {
+      updatedCars = allCars.map((c) =>
+        c.cleanKenteken === clean ? { ...c, isRdwRegisterOnly: true } : c
+      );
+    } else {
+      updatedCars = allCars.filter((c) => c.cleanKenteken !== clean);
+      deleteRecordFromSupabase('cars', 'clean_kenteken', clean).catch(() => {});
+    }
+    safeSet(STORAGE_KEYS.CARS, updatedCars);
+  },
+
+  exportFullArchive(): ArchiveBackupPayload {
+    return {
+      version: '1.0',
+      exportedAt: new Date().toISOString(),
+      cars: this.getCars(),
+      timeline: this.getAllTimeline(),
+      photos: this.getAllPhotos(),
+      owners: this.getAllOwners(),
+      maintenance: this.getAllMaintenance(),
+      mods: this.getAllMods(),
+      damages: this.getAllDamages(),
+      stories: this.getAllStories(),
+    };
+  },
+
+  importFullArchive(payload: Partial<ArchiveBackupPayload>): { ok: boolean; error?: string } {
+    if (!payload || !Array.isArray(payload.cars)) {
+      return { ok: false, error: 'Ongeldig back-upbestand: lijst met voertuigen ontbreekt.' };
+    }
+
+    safeSet(STORAGE_KEYS.CARS, payload.cars);
+    if (Array.isArray(payload.timeline)) safeSet(STORAGE_KEYS.TIMELINE, payload.timeline);
+    if (Array.isArray(payload.photos)) safeSet(STORAGE_KEYS.PHOTOS, payload.photos);
+    if (Array.isArray(payload.owners)) safeSet(STORAGE_KEYS.OWNERS, payload.owners);
+    if (Array.isArray(payload.maintenance)) safeSet(STORAGE_KEYS.MAINTENANCE, payload.maintenance);
+    if (Array.isArray(payload.mods)) safeSet(STORAGE_KEYS.MODS, payload.mods);
+    if (Array.isArray(payload.damages)) safeSet(STORAGE_KEYS.DAMAGES, payload.damages);
+    if (Array.isArray(payload.stories)) safeSet(STORAGE_KEYS.STORIES, payload.stories);
+
+    return { ok: true };
+  },
+
+  resetArchiveToDefaults(): void {
+    if (typeof window === 'undefined') return;
+    Object.values(STORAGE_KEYS).forEach((key) => {
+      localStorage.removeItem(key);
+    });
+    window.dispatchEvent(new Event('p80legacy_storage_updated'));
   },
 
   addNotification(data: {

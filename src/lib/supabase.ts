@@ -216,7 +216,7 @@ export async function syncStoryToSupabase(item: VerhaalRecord): Promise<void> {
 export async function syncOwnerToSupabase(item: EigenaarRecord): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return;
   try {
-    await supabase.from('owners').insert({
+    await supabase.from('owners').upsert({
       id: item.id,
       car_kenteken: item.carKenteken,
       naam: item.naam,
@@ -224,8 +224,21 @@ export async function syncOwnerToSupabase(item: EigenaarRecord): Promise<void> {
       is_huidig: item.isHuidig,
       verificatie_niveau: item.verificatieNiveau.toString(),
       bewijs_omschrijving: item.opmerking
-    });
+    }, { onConflict: 'id' });
   } catch (err) {
     console.warn('Supabase owner sync error:', err);
+  }
+}
+
+export async function deleteRecordFromSupabase(
+  table: 'cars' | 'photos' | 'owners' | 'maintenance' | 'modifications' | 'damages' | 'stories',
+  column: string,
+  value: string
+): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  try {
+    await supabase.from(table).delete().eq(column, value);
+  } catch (err) {
+    console.warn(`Supabase delete error (${table}):`, err);
   }
 }

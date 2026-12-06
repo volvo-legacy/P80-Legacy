@@ -30,7 +30,7 @@ export default function RootLayout({
       lang="nl"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100 selection:bg-yellow-400 selection:text-neutral-950">
+      <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100 selection:bg-white selection:text-neutral-950">
         <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
           <Navbar />
         </Suspense>

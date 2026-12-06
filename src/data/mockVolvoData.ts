@@ -556,6 +556,32 @@ export const INITIAL_PHOTOS: FotoItem[] = [
     url: 'https://images.unsplash.com/photo-1583121274602-3e2820c69888?auto=format&fit=crop&w=1200&q=80',
     toegevoegdDoor: 'Thomas K.',
     tijdperk: '2024 - Zweden reis'
+  },
+
+  // Foto ZB-GR-55 (C70 T5 Saffron)
+  {
+    id: 'photo-7',
+    carKenteken: 'ZB-GR-55',
+    jaar: 2025,
+    datum: '14 juni 2025',
+    titel: 'C70 T5 Coupé in Saffron Pearl bij zonsondergang',
+    omschrijving: 'Originele Propus C 17-inch driedelige BBS velgen na restauratie.',
+    url: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1200&q=80',
+    toegevoegdDoor: 'Sander M.',
+    tijdperk: '2025 - Zomerrit'
+  },
+
+  // Foto RP-TV-19 (S70 2.5T)
+  {
+    id: 'photo-8',
+    carKenteken: 'RP-TV-19',
+    jaar: 2024,
+    datum: '09 september 2024',
+    titel: 'S70 2.5T in Dark Olive Pearl',
+    omschrijving: 'Klassieke P80 sedan in originele staat.',
+    url: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1200&q=80',
+    toegevoegdDoor: 'Martin de K.',
+    tijdperk: '2024 - Huidige staat'
   }
 ];
 
