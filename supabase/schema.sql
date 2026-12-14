@@ -243,6 +243,25 @@ create table public.notifications (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+-- Sloopmeldingen (Community-afstreping tegen RDW Open Data voor een nauwkeuriger Overlevingsregister)
+create table public.scrapped_vehicles (
+  id text primary key,
+  kenteken text not null,
+  clean_kenteken text not null unique,
+  model text not null,                         -- '850', 'S70', 'V70', 'C70'
+  handelsbenaming text,
+  bouwjaar integer,
+  was_apk_geldig boolean default false,
+  reden text not null,
+  toelichting text,
+  jaar integer not null,
+  datum text not null,
+  gemeld_door text not null,
+  bewijs_foto_url text,
+  verificatie_status text default 'gemeld' not null, -- 'gemeld', 'geverifieerd'
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
 -- ==============================================================================
 -- 3. Row Level Security (RLS) Policies
 -- ==============================================================================
@@ -260,9 +279,11 @@ alter table public.documents enable row level security;
 alter table public.comments enable row level security;
 alter table public.follows enable row level security;
 alter table public.notifications enable row level security;
+alter table public.scrapped_vehicles enable row level security;
 
 -- Iedereen (ook Gasten) kan alle auto's en historie publiek bekijken (digitaal archief)
 create policy "Publieke inzage archief" on public.cars for select using (true);
+create policy "Publieke inzage sloopregister" on public.scrapped_vehicles for select using (true);
 create policy "Publieke inzage tijdlijn" on public.timeline_events for select using (true);
 create policy "Publieke inzage fotos" on public.photos for select using (true);
 create policy "Publieke inzage eigenaren" on public.owners for select using (true);

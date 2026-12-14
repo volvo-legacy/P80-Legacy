@@ -4,39 +4,44 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Search, ArrowRight, CheckCircle, AlertCircle } from 'lucide-react';
+import { Search, ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { VolvoCar, TimelineEvent, RdwP80Stats } from '@/types/volvo';
-import { KentekenBadge } from '@/components/KentekenBadge';
-import { HistorieScoreMeter } from '@/components/HistorieScoreMeter';
+import { VolvoCar, TimelineEvent, RdwP80Stats, SloopMelding } from '@/types/volvo';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
+import { applyScrappedDeductionsToStats } from '@/utils/rdwRegister';
 import { CURATED_P80_HERO_PHOTOS, P80HeroPhoto } from '@/data/p80HeroPhotos';
-
-const TIMELINE_TYPE_LABEL: Record<TimelineEvent['type'], string> = {
-  levering: 'Levering',
-  eigenaar: 'Eigenaar',
-  onderhoud: 'Onderhoud',
-  modificatie: 'Modificatie',
-  schade: 'Schade',
-  verhaal: 'Verhaal',
-  foto: 'Foto'
-};
+import { useLanguage } from '@/i18n/LanguageContext';
 
 export default function HomePage() {
   const router = useRouter();
+  const { lang, tr } = useLanguage();
   const [cars, setCars] = useState<VolvoCar[]>([]);
-  const [followedCars, setFollowedCars] = useState<VolvoCar[]>([]);
   const [recentTimeline, setRecentTimeline] = useState<TimelineEvent[]>([]);
-  const [photosMap, setPhotosMap] = useState<Record<string, { count: number; coverUrl: string }>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchingRdw, setIsSearchingRdw] = useState(false);
-  const [rdwMessage, setRdwMessage] = useState<{ text: string; type: 'info' | 'error' | 'success' } | null>(null);
+  const [rdwMessage, setRdwMessage] = useState<{
+    text: string;
+    type: 'info' | 'error' | 'success';
+  } | null>(null);
   const [rdwStats, setRdwStats] = useState<RdwP80Stats | null>(null);
+  const [scrappedList, setScrappedList] = useState<SloopMelding[]>([]);
   const [heroPhotos, setHeroPhotos] = useState<P80HeroPhoto[]>(CURATED_P80_HERO_PHOTOS);
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
 
+  const timelineTypeLabel: Record<TimelineEvent['type'], string> = {
+    levering: tr('Levering', 'Delivery'),
+    eigenaar: tr('Eigenaar', 'Owner'),
+    onderhoud: tr('Onderhoud', 'Maintenance'),
+    modificatie: tr('Modificatie', 'Modification'),
+    schade: tr('Schade', 'Damage'),
+    verhaal: tr('Verhaal', 'Story'),
+    foto: tr('Foto', 'Photo'),
+    sloop: tr('Gesloopt', 'Scrapped'),
+  };
+
+  const numLocale = lang === 'en' ? 'en-GB' : 'nl-NL';
+
   useEffect(() => {
-    // Kies direct een willekeurige startfoto op de client en ververs met willekeurige P80 internetfoto's
     setActivePhotoIndex(Math.floor(Math.random() * CURATED_P80_HERO_PHOTOS.length));
 
     fetch(`/api/p80-photos?seed=${Date.now()}`)
@@ -71,15 +76,8 @@ export default function HomePage() {
     const load = () => {
       const allCars = VolvoStore.getCars();
       setCars(allCars);
-      setPhotosMap(VolvoStore.getAllPhotosMap());
+      setScrappedList(VolvoStore.getAllScrapped());
 
-      const profile = VolvoStore.getUserProfile();
-      const followed = allCars.filter((c) =>
-        profile.gevolgdeKentekens.some((k) => cleanKenteken(k) === c.cleanKenteken)
-      );
-      setFollowedCars(followed);
-
-      // Verzamel recente tijdlijn items
       const events: TimelineEvent[] = [];
       allCars.forEach((c) => {
         const tl = VolvoStore.getTimeline(c.kenteken);
@@ -103,7 +101,6 @@ export default function HomePage() {
 
     const clean = cleanKenteken(query);
 
-    // Als het lijkt op een kenteken (5-8 tekens)
     if (clean.length >= 5 && clean.length <= 8) {
       const existing = cars.find((c) => c.cleanKenteken === clean);
       if (existing) {
@@ -111,9 +108,14 @@ export default function HomePage() {
         return;
       }
 
-      // Probeer via RDW live API
       setIsSearchingRdw(true);
-      setRdwMessage({ text: `RDW voertuigregister bevragen voor ${formatKenteken(clean)}...`, type: 'info' });
+      setRdwMessage({
+        text: tr(
+          `RDW voertuigregister bevragen voor ${formatKenteken(clean)}...`,
+          `Querying Dutch RDW vehicle register for ${formatKenteken(clean)}...`
+        ),
+        type: 'info',
+      });
 
       try {
         const res = await fetch(`/api/rdw/${clean}`);
@@ -121,23 +123,39 @@ export default function HomePage() {
 
         if (res.ok && data.car) {
           VolvoStore.saveCar(data.car);
-          setRdwMessage({ text: `Gevonden in RDW! Volvo ${data.car.model} wordt geopend...`, type: 'success' });
+          setRdwMessage({
+            text: tr(
+              `Gevonden in RDW: Volvo ${data.car.model} wordt geopend...`,
+              `Found in RDW: opening Volvo ${data.car.model}...`
+            ),
+            type: 'success',
+          });
           setTimeout(() => {
             router.push(`/auto/${clean}`);
-          }, 800);
+          }, 600);
           return;
         } else {
-          setRdwMessage({ text: data.error || 'Geen geldige klassieke Volvo gevonden.', type: 'error' });
+          setRdwMessage({
+            text:
+              data.error ||
+              tr('Geen geldige klassieke Volvo gevonden.', 'No valid classic P80 Volvo found.'),
+            type: 'error',
+          });
           setIsSearchingRdw(false);
         }
       } catch {
-        setRdwMessage({ text: 'Kon RDW niet bereiken. Probeer de zoekpagina.', type: 'error' });
+        setRdwMessage({
+          text: tr(
+            'Kon RDW niet bereiken. Probeer de zoekpagina.',
+            'Could not reach RDW. Please try the search page.'
+          ),
+          type: 'error',
+        });
         setIsSearchingRdw(false);
       }
       return;
     }
 
-    // Anders reguliere zoektocht naar model / kleur / tekst
     router.push(`/zoeken?q=${encodeURIComponent(query)}`);
   };
 
@@ -177,11 +195,17 @@ export default function HomePage() {
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16 pt-32">
           <div className="max-w-3xl space-y-5">
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight text-white leading-[1.08]">
-              Het digitale levensverhaal van iedere klassieke Volvo.
+              {tr(
+                'Het digitale levensverhaal van iedere klassieke Volvo.',
+                'The digital life story of every classic Volvo.'
+              )}
             </h1>
 
             <p className="text-base sm:text-lg text-neutral-200 max-w-xl font-light leading-relaxed">
-              Iedere auto krijgt een eigen pagina. Iedere eigenaar kan een hoofdstuk toevoegen. De auto blijft bestaan, ook wanneer eigenaren veranderen.
+              {tr(
+                'Iedere auto krijgt een eigen pagina. Iedere eigenaar kan een hoofdstuk toevoegen. De auto blijft bestaan, ook wanneer eigenaren veranderen.',
+                'Every car gets its own dedicated page. Every owner can add a chapter. The car endures, even as owners change.'
+              )}
             </p>
 
             <form onSubmit={handleSearchSubmit} className="pt-3 max-w-xl">
@@ -194,7 +218,10 @@ export default function HomePage() {
                     setSearchQuery(e.target.value);
                     if (rdwMessage) setRdwMessage(null);
                   }}
-                  placeholder="Kenteken of model (850, V70, S70, C70)"
+                  placeholder={tr(
+                    'Kenteken of model (850, V70, S70, C70)',
+                    'Dutch plate or model (850, V70, S70, C70)'
+                  )}
                   className="w-full bg-transparent border-none text-white placeholder-neutral-400 text-base px-3 py-3.5 focus:outline-none"
                 />
                 <button
@@ -202,26 +229,19 @@ export default function HomePage() {
                   disabled={isSearchingRdw || !searchQuery.trim()}
                   className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 text-sm transition-colors disabled:opacity-40 shrink-0"
                 >
-                  {isSearchingRdw ? 'Zoeken...' : 'Zoeken'}
+                  {isSearchingRdw ? tr('Zoeken...', 'Searching...') : tr('Zoeken', 'Search')}
                 </button>
               </div>
 
               {rdwMessage && (
                 <div
-                  className={`mt-3 p-3 rounded-sm text-xs flex items-center gap-2 border text-left ${
+                  className={`mt-3 px-3.5 py-2.5 rounded-sm text-xs border text-left ${
                     rdwMessage.type === 'error'
-                      ? 'bg-rose-950/80 border-rose-800 text-rose-200'
-                      : rdwMessage.type === 'success'
-                      ? 'bg-emerald-950/80 border-emerald-800 text-emerald-200'
-                      : 'bg-neutral-900/90 border-neutral-700 text-neutral-200'
+                      ? 'bg-neutral-950/90 border-rose-900 text-rose-200'
+                      : 'bg-neutral-950/90 border-neutral-700 text-neutral-200'
                   }`}
                 >
-                  {rdwMessage.type === 'error' ? (
-                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                  ) : (
-                    <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
-                  )}
-                  <span>{rdwMessage.text}</span>
+                  {rdwMessage.text}
                 </div>
               )}
             </form>
@@ -231,45 +251,77 @@ export default function HomePage() {
                 href="/register"
                 className="inline-flex items-center gap-2 text-sm text-white border-b border-white/60 hover:border-white pb-0.5 transition-colors"
               >
-                <span>Naar het P80 Overlevingsregister</span>
+                <span>
+                  {tr('Naar het P80 Overlevingsregister', 'Explore the P80 Survival Register')}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>
         </div>
+
+        {heroPhotos[activePhotoIndex] && (
+          <div className="absolute right-4 bottom-4 sm:right-6 sm:bottom-6 z-20 pointer-events-none hidden sm:flex items-center gap-1.5 bg-neutral-950/75 px-3 py-1.5 rounded-sm border border-neutral-800 text-xs text-neutral-300">
+            <span className="text-white">{heroPhotos[activePhotoIndex].label}</span>
+            {heroPhotos[activePhotoIndex].locatie && (
+              <span className="text-neutral-500 hidden md:inline">
+                ·{' '}
+                {lang === 'en'
+                  ? heroPhotos[activePhotoIndex].locatie.replace('Nederland', 'Netherlands')
+                  : heroPhotos[activePhotoIndex].locatie}
+              </span>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Hoofdsecties Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16 flex-1 w-full">
-        {/* 0. P80 Overlevingsregister */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-16 flex-1 w-full">
+        {/* Nederlands P80 Overlevingsregister */}
         <section className="space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2">
-              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">RDW Open Data</div>
+              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+                RDW Open Data
+              </div>
               <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
-                Nederlands P80 Overlevingsregister
+                {tr('Nederlands P80 Overlevingsregister', 'Dutch P80 Survival Register')}
               </h2>
               <p className="text-sm text-neutral-400 max-w-2xl leading-relaxed">
-                Alle geregistreerde P80 Volvo&apos;s in Nederland, doorzoekbaar op model, bouwjaar, carrosserie, kleur, motor en APK-status. Heeft een gebruiker foto&apos;s toegevoegd, dan open je die direct vanuit de lijst.
+                {tr(
+                  "Alle geregistreerde P80 Volvo's in Nederland, doorzoekbaar op model, bouwjaar, carrosserie, kleur, motor en APK-status.",
+                  'Every registered P80 Volvo in the Netherlands, searchable by model, build year, body style, color, engine and MOT status.'
+                )}
               </p>
             </div>
 
             <Link
               href="/register"
-              className="inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 py-3 rounded-sm text-sm transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 py-3 rounded-sm text-sm transition-colors shrink-0 self-start md:self-auto"
             >
-              <span>Register openen</span>
+              <span>{tr('Register openen', 'Open register')}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-neutral-800">
-            {(rdwStats?.modellen || [
-              { model: '850', totaal: 2940, metApk: 1852, zonderApk: 1088, percentage: 63 },
-              { model: 'S70', totaal: 1052, metApk: 708, zonderApk: 344, percentage: 67 },
-              { model: 'V70', totaal: 4618, metApk: 3140, zonderApk: 1478, percentage: 68 },
-              { model: 'C70', totaal: 1938, metApk: 1190, zonderApk: 748, percentage: 61 },
-            ]).map((m) => (
+            {applyScrappedDeductionsToStats(
+              rdwStats || {
+                peildatum: 'Vandaag',
+                totaalGeregistreerd: 10607,
+                totaalMetApk: 6910,
+                totaalZonderApk: 3697,
+                overlevingsPercentage: 65,
+                modellen: [
+                  { model: '850', totaal: 2940, metApk: 1852, zonderApk: 1088, percentage: 63 },
+                  { model: 'S70', totaal: 1052, metApk: 708, zonderApk: 344, percentage: 67 },
+                  { model: 'V70', totaal: 4677, metApk: 3160, zonderApk: 1517, percentage: 68 },
+                  { model: 'C70', totaal: 1938, metApk: 1190, zonderApk: 748, percentage: 61 },
+                ],
+                specialeVersies: [],
+              },
+              scrappedList
+            ).modellen.map((m) => (
               <Link
                 key={m.model}
                 href={`/register?model=${m.model}`}
@@ -283,10 +335,13 @@ export default function HomePage() {
                 </div>
                 <div>
                   <div className="text-3xl sm:text-4xl font-light tracking-tight text-white tabular-nums">
-                    {m.totaal.toLocaleString('nl-NL')}
+                    {m.totaal.toLocaleString(numLocale)}
                   </div>
                   <div className="text-xs text-neutral-500 mt-1">
-                    {m.metApk.toLocaleString('nl-NL')} met geldige APK ({m.percentage}%)
+                    {tr(
+                      `${m.metApk.toLocaleString(numLocale)} met geldige APK (${m.percentage}%)`,
+                      `${m.metApk.toLocaleString(numLocale)} with valid MOT (${m.percentage}%)`
+                    )}
                   </div>
                 </div>
               </Link>
@@ -294,182 +349,55 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 1. Recent bijgewerkte Volvo's */}
-        <section className="space-y-8">
-          <div className="flex items-end justify-between gap-4 border-b border-neutral-800 pb-4">
-            <div className="space-y-1">
-              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">Archief</div>
+        {/* Nieuwe bijdragen uit het archief */}
+        {recentTimeline.length > 0 && (
+          <section className="space-y-2">
+            <div className="border-b border-neutral-800 pb-4 space-y-1">
+              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+                {tr('Activiteit', 'Activity')}
+              </div>
               <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
-                Recent bijgewerkte Volvo&apos;s
+                {tr('Nieuwe bijdragen uit het archief', 'Recent archive contributions')}
               </h2>
             </div>
-            <Link
-              href="/zoeken"
-              className="inline-flex items-center gap-1.5 text-sm text-neutral-300 hover:text-white transition-colors shrink-0"
-            >
-              <span>Alle bekijken</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
-            {cars.filter((c) => !c.isRdwRegisterOnly).slice(0, 3).map((car) => {
-              const photo = photosMap[car.cleanKenteken];
-              return (
-                <Link
-                  key={car.cleanKenteken}
-                  href={`/auto/${car.cleanKenteken}`}
-                  className="group block"
-                >
-                  <div className="relative aspect-[16/10] w-full bg-neutral-900 overflow-hidden">
-                    {photo ? (
-                      <Image
-                        src={photo.coverUrl}
-                        alt={`Volvo ${car.model} ${car.uitvoering}`}
-                        fill
-                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                        className="object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center text-xs text-neutral-600">
-                        Nog geen foto
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-4 space-y-4">
-                    <div>
-                      <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-                        {car.model} · {car.bouwjaar}
-                      </div>
-                      <h3 className="mt-1 text-lg text-white underline-offset-4 decoration-neutral-600 group-hover:underline">
-                        {car.uitvoering}
-                      </h3>
-                      <p className="mt-1 text-sm text-neutral-400 line-clamp-1">
-                        {car.motor} · {car.kleur}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-neutral-500">
-                      <KentekenBadge kenteken={car.kenteken} size="sm" />
-                      <span>Bijgewerkt {car.laatstBijgewerkt.toLowerCase()}</span>
-                    </div>
-
-                    <HistorieScoreMeter score={car.historieScore} size="sm" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 2. Volvo's die de gebruiker volgt */}
-        <section className="space-y-2">
-          <div className="flex items-end justify-between gap-4 border-b border-neutral-800 pb-4">
-            <div className="space-y-1">
-              <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">Volglijst</div>
-              <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
-                Volvo&apos;s die jij volgt
-              </h2>
-            </div>
-            <span className="text-sm text-neutral-500 shrink-0">
-              {followedCars.length} {followedCars.length === 1 ? 'auto' : "auto's"}
-            </span>
-          </div>
-
-          {followedCars.length === 0 ? (
-            <p className="py-6 text-sm text-neutral-500 max-w-xl leading-relaxed">
-              Je volgt nog geen Volvo&apos;s. Open een Volvo-pagina en kies &ldquo;Volgen&rdquo; om nieuwe eigenaren, foto&apos;s en onderhoud te volgen.
-            </p>
-          ) : (
             <ul className="divide-y divide-neutral-800">
-              {followedCars.map((car) => (
-                <li key={car.cleanKenteken}>
-                  <Link
-                    href={`/auto/${car.cleanKenteken}`}
-                    className="group grid grid-cols-3 md:grid-cols-12 gap-x-4 gap-y-2 py-4 items-center hover:bg-neutral-900/50 transition-colors"
+              {recentTimeline.map((item) => {
+                const car = cars.find((c) => c.kenteken === item.carKenteken);
+                return (
+                  <li
+                    key={item.id}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-x-6 gap-y-2 py-5"
                   >
-                    <span className="col-span-3 md:col-span-2">
-                      <KentekenBadge kenteken={car.kenteken} size="sm" />
-                    </span>
-                    <span className="col-span-3 md:col-span-5 text-sm text-white underline-offset-4 decoration-neutral-600 group-hover:underline">
-                      Volvo {car.model} {car.uitvoering}
-                    </span>
-                    <span className="md:col-span-2 text-sm text-neutral-400">{car.bouwjaar}</span>
-                    <span className="md:col-span-2 text-sm text-neutral-400">
-                      {car.statistieken.aantalFotos} foto&apos;s
-                    </span>
-                    <span className="md:col-span-1 text-sm text-neutral-200 tabular-nums md:text-right">
-                      {car.historieScore}%
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {/* 3. Nieuwe bijdragen uit het archief */}
-        <section className="space-y-2">
-          <div className="border-b border-neutral-800 pb-4 space-y-1">
-            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">Activiteit</div>
-            <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
-              Nieuwe bijdragen uit het archief
-            </h2>
-          </div>
-
-          <ul className="divide-y divide-neutral-800">
-            {recentTimeline.map((item) => {
-              const car = cars.find((c) => c.kenteken === item.carKenteken);
-              return (
-                <li key={item.id} className="grid grid-cols-1 md:grid-cols-12 gap-x-6 gap-y-2 py-5">
-                  <div className="md:col-span-2 text-xs text-neutral-500">
-                    <div>{item.datum}</div>
-                    <div className="mt-1 uppercase tracking-[0.14em]">{TIMELINE_TYPE_LABEL[item.type]}</div>
-                  </div>
-
-                  <div className="md:col-span-10 space-y-1.5">
-                    <h3 className="text-base text-white">{item.titel}</h3>
-                    <p className="text-sm text-neutral-400 leading-relaxed line-clamp-2 max-w-3xl">
-                      {item.omschrijving}
-                    </p>
-                    <div className="text-xs text-neutral-500">
-                      Door {item.auteur} ·{' '}
-                      <Link
-                        href={`/auto/${cleanKenteken(item.carKenteken)}`}
-                        className="text-neutral-300 hover:text-white underline underline-offset-4 decoration-neutral-700"
-                      >
-                        {item.carKenteken}
-                        {car ? ` · Volvo ${car.model} ${car.uitvoering}` : ''}
-                      </Link>
+                    <div className="md:col-span-2 text-xs text-neutral-500">
+                      <div>{item.datum}</div>
+                      <div className="mt-1 uppercase tracking-[0.14em]">
+                        {timelineTypeLabel[item.type]}
+                      </div>
                     </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
 
-        {/* 4. Filosofie */}
-        <section className="border-t border-neutral-800 pt-12 grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="space-y-3">
-            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">De kern van P80 Legacy</div>
-            <h3 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
-              Geen sociaal netwerk. Een digitaal archief.
-            </h3>
-          </div>
-
-          <div className="space-y-5">
-            <p className="text-sm text-neutral-400 leading-relaxed">
-              Alles is gekoppeld aan een Volvo. Niet aan een gebruiker, forum, club of marktplaats. Iedere eigenaar voegt een hoofdstuk toe en de auto blijft bewaard voor de volgende generatie.
-            </p>
-            <ul className="text-sm text-neutral-300 divide-y divide-neutral-800 border-y border-neutral-800">
-              <li className="py-3">Officiële RDW koppeling</li>
-              <li className="py-3">Eigendomsverificatie (niveau 1 t/m 3)</li>
-              <li className="py-3">Geen likes, geen algoritmes</li>
+                    <div className="md:col-span-10 space-y-1.5">
+                      <h3 className="text-base text-white">{item.titel}</h3>
+                      <p className="text-sm text-neutral-400 leading-relaxed line-clamp-2 max-w-3xl">
+                        {item.omschrijving}
+                      </p>
+                      <div className="text-xs text-neutral-500">
+                        {tr('Door', 'By')} {item.auteur} ·{' '}
+                        <Link
+                          href={`/auto/${cleanKenteken(item.carKenteken)}`}
+                          className="text-neutral-300 hover:text-white underline underline-offset-4 decoration-neutral-700"
+                        >
+                          {item.carKenteken}
+                          {car ? ` · Volvo ${car.model} ${car.uitvoering}` : ''}
+                        </Link>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
-          </div>
-        </section>
+          </section>
+        )}
       </div>
     </div>
   );

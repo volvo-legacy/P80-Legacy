@@ -1,10 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyScrappedDeductionsToStats,
   buildRdwRegisterWhereClause,
+  mapFullRdwVehicleToVolvoCar,
+  mapLocalCarToRegisterVehicle,
   mapRdwRowToRegisterVehicle,
   matchesRegisterFilters,
+  queryRegisterVehiclesInMemory,
 } from '../src/utils/rdwRegister.ts';
+import { getCompleteSurvivalRegister } from '../src/data/rdwSurvivalRegister.ts';
+import type { RdwP80Stats, SloopMelding } from '../src/types/volvo.ts';
 
 describe('P80 Overlevingsregister RDW Query & Mapping', () => {
   it('builds safe SoQL where clauses for models, colors, APK and origin', () => {
@@ -63,5 +69,677 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
 
     assert.equal(matchesRegisterFilters(mapped, { model: '850', q: 'T-5R', herkomst: 'IMPORT' }), true);
     assert.equal(matchesRegisterFilters(mapped, { model: 'V70' }), false);
+
+    // C70 in het Overlevingsregister met RDW-kleur GEEL en variant NK5306 -> Saffron Pearl (ORANJE) + Automaat
+    const c70Mapped = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'STRD76',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        variant: 'NK53',
+        uitvoering: 'NK5306',
+        inrichting: 'coupe',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: undefined,
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19980115',
+        datum_eerste_tenaamstelling_in_nederland: '19980115',
+        vervaldatum_apk: '20270601',
+      },
+      '20261201'
+    );
+
+    assert.equal(c70Mapped.model, 'C70');
+    assert.equal(c70Mapped.handelsbenaming, 'C70 2.3 T5 Aut.');
+    assert.equal(c70Mapped.motorLabel, '2.3 T5 (240 pk)');
+    assert.equal(c70Mapped.transmissie, 'AUTOMAAT');
+    assert.equal(c70Mapped.eersteKleur, 'SAFFRAAN');
+    assert.equal(c70Mapped.kleurLabel, 'Saffron Pearl (435)');
+    assert.equal(c70Mapped.cilinderinhoud, 2319);
+    assert.equal(
+      matchesRegisterFilters(c70Mapped, {
+        model: 'C70',
+        motor: '2.3',
+        kleur: 'SAFFRAAN',
+        transmissie: 'AUTOMAAT',
+      }),
+      true
+    );
+    assert.equal(matchesRegisterFilters(c70Mapped, { kleur: 'GEEL' }), false);
+    assert.equal(matchesRegisterFilters(c70Mapped, { kleur: 'ORANJE' }), false);
+    assert.equal(matchesRegisterFilters(c70Mapped, { transmissie: 'HANDGESCHAKELD' }), false);
+  });
+
+  it('excludes scrapped vehicles from RDW SoQL queries and local fallback filters', () => {
+    const clause = buildRdwRegisterWhereClause(
+      {
+        model: '850',
+        excludePlates: ['LS-NB-44', '19-hnd-3', 'LSNB44'],
+      },
+      '20261201'
+    );
+
+    assert.ok(clause.includes("kenteken not in ('LSNB44','19HND3')"));
+
+    const mapped = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'LSNB44',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T-5R',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GEEL',
+        datum_eerste_toelating: '19950414',
+        datum_eerste_tenaamstelling_in_nederland: '19950414',
+        vervaldatum_apk: '20270518',
+      },
+      '20261201'
+    );
+
+    assert.equal(matchesRegisterFilters(mapped, {}), true);
+    assert.equal(matchesRegisterFilters(mapped, { excludePlates: ['LS-NB-44'] }), false);
+  });
+
+  it('subtracts scrapped vehicles accurately from survival stats per model and APK bucket', () => {
+    const baseStats: RdwP80Stats = {
+      peildatum: 'Vandaag',
+      totaalGeregistreerd: 100,
+      totaalMetApk: 60,
+      totaalZonderApk: 40,
+      overlevingsPercentage: 60,
+      modellen: [
+        { model: '850', totaal: 50, metApk: 30, zonderApk: 20, percentage: 60 },
+        { model: 'S70', totaal: 10, metApk: 6, zonderApk: 4, percentage: 60 },
+        { model: 'V70', totaal: 30, metApk: 18, zonderApk: 12, percentage: 60 },
+        { model: 'C70', totaal: 10, metApk: 6, zonderApk: 4, percentage: 60 },
+      ],
+      specialeVersies: [],
+    };
+
+    const scrapped: SloopMelding[] = [
+      {
+        id: 's1',
+        kenteken: 'LS-NB-44',
+        cleanKenteken: 'LSNB44',
+        model: '850',
+        wasApkGeldig: false,
+        reden: 'Gedemonteerd / donorauto',
+        jaar: 2026,
+        datum: '10 december 2026',
+        gemeldDoor: 'Test',
+        verificatieStatus: 'gemeld',
+      },
+      {
+        id: 's2',
+        kenteken: 'TJ-FD-82',
+        cleanKenteken: 'TJFD82',
+        model: 'V70',
+        wasApkGeldig: true,
+        reden: 'Total loss na schade',
+        jaar: 2026,
+        datum: '10 december 2026',
+        gemeldDoor: 'Test',
+        verificatieStatus: 'geverifieerd',
+      },
+    ];
+
+    const adjusted = applyScrappedDeductionsToStats(baseStats, scrapped);
+    assert.equal(adjusted.totaalGeregistreerd, 98);
+    assert.equal(adjusted.totaalMetApk, 59);
+    assert.equal(adjusted.totaalZonderApk, 39);
+
+    const m850 = adjusted.modellen.find((m) => m.model === '850')!;
+    assert.equal(m850.totaal, 49);
+    assert.equal(m850.metApk, 30);
+    assert.equal(m850.zonderApk, 19);
+
+    const mV70 = adjusted.modellen.find((m) => m.model === 'V70')!;
+    assert.equal(mV70.totaal, 29);
+    assert.equal(mV70.metApk, 17);
+    assert.equal(mV70.zonderApk, 12);
+  });
+
+  it('filters, counts, and sorts cached register vehicles in memory instantaneously', () => {
+    const dataset = getCompleteSurvivalRegister().map(mapLocalCarToRegisterVehicle);
+
+    const resAsc = queryRegisterVehiclesInMemory(dataset, {
+      model: '850',
+      sort: 'bouwjaar_asc',
+    });
+    assert.ok(resAsc.totaal >= 4);
+    assert.equal(resAsc.metApk + resAsc.zonderApk, resAsc.totaal);
+    assert.ok(resAsc.matched[0].bouwjaar <= resAsc.matched[resAsc.matched.length - 1].bouwjaar);
+
+    const resDesc = queryRegisterVehiclesInMemory(dataset, {
+      model: '850',
+      sort: 'bouwjaar_desc',
+    });
+    assert.ok(resDesc.matched[0].bouwjaar >= resDesc.matched[resDesc.matched.length - 1].bouwjaar);
+
+    const excludedPlate = resAsc.matched[0].kenteken;
+    const resAfterScrap = queryRegisterVehiclesInMemory(dataset, {
+      model: '850',
+      excludePlates: [excludedPlate],
+    });
+    assert.equal(resAfterScrap.totaal, resAsc.totaal - 1);
+  });
+
+  it('maps full RDW vehicle + fuel rows without duplicate model names, fake 136 pk, or wrong colors', () => {
+    // 1. 850 2.0 I 20V AUT. in BLAUW (105 kW = 143 pk)
+    const r1 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '07XJS3',
+        merk: 'VOLVO',
+        handelsbenaming: '850 2.0 I 20V AUT.',
+        inrichting: 'sedan',
+        eerste_kleur: 'BLAUW',
+        cilinderinhoud: '1984',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19950612',
+        datum_eerste_tenaamstelling_in_nederland: '20120801',
+        datum_tenaamstelling: '20240510',
+        vervaldatum_apk: '20270801',
+        tellerstandoordeel: 'Geen oordeel',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '105.00' }],
+      '20261211'
+    );
+    assert.equal(r1.ok, true);
+    if (!r1.ok) return;
+    assert.equal(r1.car.model, '850');
+    assert.equal(r1.car.uitvoering, '2.0i 20V AUT');
+    assert.ok(!r1.car.uitvoering.startsWith('850'), 'Uitvoering must not repeat 850');
+    assert.equal(r1.car.rdwGegevens.vermogenKw, 105);
+    assert.equal(r1.car.rdwGegevens.vermogenPk, 143);
+    assert.equal(r1.car.motor, '2.0 5-cilinder (143 pk)');
+    assert.equal(r1.car.transmissie, 'Automaat (4-traps)');
+    assert.equal(r1.car.kleur, 'Nautic Blue / Midnight Blue (417 / 604)');
+    assert.equal(r1.car.tellerstandOordeel, 'Geen oordeel');
+
+    // 2. V70 met enkel "V70" als handelsbenaming (184 kW = 250 pk, 2319 cc)
+    const r2 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'XBJD69',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: '2319',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19980923',
+        datum_eerste_tenaamstelling_in_nederland: '19980923',
+        vervaldatum_apk: '20271218',
+        tellerstandoordeel: 'Logisch',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '184.00' }],
+      '20261211'
+    );
+    assert.equal(r2.ok, true);
+    if (!r2.ok) return;
+    assert.equal(r2.car.model, 'V70');
+    assert.notEqual(r2.car.uitvoering.toUpperCase(), 'V70', 'Must not repeat V70 as uitvoering');
+    assert.equal(r2.car.uitvoering, '2.3 R Stationwagen');
+    assert.equal(r2.car.specialeEditie, 'R');
+    assert.equal(r2.car.motor, '2.3 B5234T4 5-cilinder Turbo (250 pk)');
+    assert.equal(r2.car.kleur, 'Saffron Pearl (435)');
+
+    // 3. SP-HF-72: C70 waarbij RDW cilinderinhoud & vermogen leeglaat, maar variant NK53 + uitvoering NK5302 meegeeft
+    const r3 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'SPHF72',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        variant: 'NK53',
+        uitvoering: 'NK5302',
+        inrichting: 'coupe',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: undefined,
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19980102',
+        datum_eerste_tenaamstelling_in_nederland: '19980102',
+        datum_tenaamstelling: '20240414',
+        vervaldatum_apk: '20180424',
+        tellerstandoordeel: 'Logisch',
+      },
+      [{ brandstof_omschrijving: 'Benzine' }],
+      '20261211'
+    );
+    assert.equal(r3.ok, true);
+    if (!r3.ok) return;
+    assert.equal(r3.car.model, 'C70');
+    assert.equal(r3.car.uitvoering, '2.3 T5 Coupé');
+    assert.equal(r3.car.motorcode, 'B5234T3');
+    assert.equal(r3.car.rdwGegevens.cilinderinhoud, '2319 cc');
+    assert.equal(r3.car.rdwGegevens.vermogenKw, 176);
+    assert.equal(r3.car.rdwGegevens.vermogenPk, 240);
+    assert.equal(r3.car.motor, '2.3 B5234T3 5-cilinder Turbo (240 pk)');
+    assert.equal(r3.car.transmissie, 'Handgeschakeld (5-bak)');
+    assert.equal(r3.car.specialeEditie, 'T5');
+    assert.equal(r3.car.rdwKleur, 'SAFFRAAN');
+    assert.equal(r3.car.p80KleurCode, '435');
+    assert.equal(r3.car.kleur, 'Saffron Pearl (435)');
+
+    // 4. PP-RZ-97: 1996 850 2.5T in ORANJE + tweede_kleur GROEN wordt tweekleurig Oranje (nooit Saffron!),
+    //    en enkelkleurig 45-LRV-7 valt onder BRUIN / Autumn Gold Pearl (423)
+    const r4 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'PPRZ97',
+        merk: 'VOLVO',
+        handelsbenaming: '850 2.5 T AUT.',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ORANJE',
+        tweede_kleur: 'GROEN',
+        cilinderinhoud: '2435',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19960923',
+        datum_eerste_tenaamstelling_in_nederland: '19960923',
+        vervaldatum_apk: '20270501',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '142.00' }],
+      '20261211'
+    );
+    assert.equal(r4.ok, true);
+    if (!r4.ok) return;
+    assert.equal(r4.car.model, '850');
+    assert.equal(r4.car.rdwKleur, 'ORANJE');
+    assert.equal(r4.car.kleur, 'Oranje (tweekleurig / bedrijfskleur)');
+
+    // 5. SX-JJ-98: 1998 V70 met variant LZ56 + uitvoering LZ5603 wordt herkend als V70 XC AWD Handgeschakeld in Sandstone Pearl (437)
+    const r5 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'SXJJ98',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        variant: 'LZ56',
+        uitvoering: 'LZ5603',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'BRUIN',
+        cilinderinhoud: '2435',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19980205',
+        datum_eerste_tenaamstelling_in_nederland: '19980205',
+        vervaldatum_apk: '20270205',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '142.00' }],
+      '20261211'
+    );
+    assert.equal(r5.ok, true);
+    if (!r5.ok) return;
+    assert.equal(r5.car.aandrijving, 'AWD');
+    assert.equal(r5.car.specialeEditie, 'AWD / Cross Country');
+    assert.equal(r5.car.transmissie, 'Handgeschakeld (5-bak)');
+    assert.equal(r5.car.p80KleurCode, '437');
+    assert.equal(r5.car.kleur, 'Sandstone Pearl (437)');
+
+    // 6. 77-PZN-3: Geïmporteerde MY1998 S70 R Automaat (handelsbenaming enkel "S70", variant LS53, uitvoering LS5306, eerste_kleur BRUIN)
+    //    wordt zowel in het Overlevingsregister (S70 + Oranje/Saffraan) als op de kentekenpagina herkend als S70 2.3 R in Saffron Pearl (435)!
+    const reg77 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '77PZN3',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        variant: 'LS53',
+        uitvoering: 'LS5306',
+        inrichting: 'sedan',
+        eerste_kleur: 'BRUIN',
+        cilinderinhoud: '2319',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19980211',
+        datum_eerste_tenaamstelling_in_nederland: '20110427',
+        vervaldatum_apk: '20261220',
+      },
+      '20261211'
+    );
+    assert.equal(reg77.kenteken, '77-PZN-3');
+    assert.equal(reg77.model, 'S70');
+    assert.equal(reg77.handelsbenaming, 'S70 2.3 R Aut.');
+    assert.equal(reg77.motorLabel, '2.3 R (240 pk)');
+    assert.equal(reg77.eersteKleur, 'SAFFRAAN');
+    assert.equal(reg77.kleurLabel, 'Saffron Pearl (435)');
+
+    // 66-DJ-SR: Origineel Nederlandse 1999 S70 2.4 140pk Aut. met RDW eerste_kleur ORANJE
+    // mag NOOIT onder SAFFRAAN verschijnen, maar staat onder afwijkend ORANJE!
+    const reg66 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '66DJSR',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        variant: 'LS65',
+        uitvoering: 'LS65F9',
+        inrichting: 'sedan',
+        eerste_kleur: 'ORANJE',
+        tweede_kleur: 'Niet geregistreerd',
+        cilinderinhoud: '2435',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19990907',
+        datum_eerste_tenaamstelling_in_nederland: '19990907',
+        vervaldatum_apk: '20270907',
+      },
+      '20261211'
+    );
+    assert.equal(reg66.eersteKleur, 'ORANJE');
+    assert.equal(reg66.kleurLabel, 'Oranje (afwijkend / bedrijfskleur)');
+
+    // MY1999 ME7 T5 (LW53C6) in BRUIN mag daarentegen NIET op Saffron komen, maar blijft BRUIN / Sandstone Pearl (437)
+    const regMe7T5 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'XGPD44',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        variant: 'LW53',
+        uitvoering: 'LW53C6',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'BRUIN',
+        cilinderinhoud: '2319',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19981104',
+        datum_eerste_tenaamstelling_in_nederland: '19981104',
+        vervaldatum_apk: '20271104',
+      },
+      '20261211'
+    );
+    assert.equal(regMe7T5.eersteKleur, 'BRUIN');
+    assert.equal(regMe7T5.kleurLabel, 'Sandstone Pearl (437)');
+
+    const filteredS70Saffron = queryRegisterVehiclesInMemory([reg77, reg66, regMe7T5], {
+      model: 'S70',
+      kleur: 'SAFFRAAN',
+    });
+    assert.equal(filteredS70Saffron.totaal, 1);
+    assert.equal(filteredS70Saffron.matched[0].kenteken, '77-PZN-3');
+
+    const r6 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '77PZN3',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        variant: 'LS53',
+        uitvoering: 'LS5306',
+        inrichting: 'sedan',
+        eerste_kleur: 'BRUIN',
+        cilinderinhoud: '2319',
+        aantal_cilinders: '5',
+        datum_eerste_toelating: '19980211',
+        datum_eerste_tenaamstelling_in_nederland: '20110427',
+        vervaldatum_apk: '20261220',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '176.00' }],
+      '20261211'
+    );
+    assert.equal(r6.ok, true);
+    if (!r6.ok) return;
+    assert.equal(r6.car.uitvoering, '2.3 R Sedan');
+    assert.equal(r6.car.specialeEditie, 'R');
+    assert.equal(r6.car.rdwKleur, 'SAFFRAAN');
+    assert.equal(r6.car.p80KleurCode, '435');
+    assert.equal(r6.car.kleur, 'Saffron Pearl (435)');
+
+    // 7. Eigenaar-geverifieerde specificaties (bv. handbak-ombouw of gecorrigeerde lakcode/uitvoering)
+    //    overschrijven de ruwe RDW-gegevens ook voor het Overlevingsregister
+    const ownerVerified = mapLocalCarToRegisterVehicle({
+      ...r6.car,
+      uitvoering: '2.3 R Handgeschakeld (M59)',
+      transmissie: 'Handgeschakeld (5-bak)',
+      kleur: 'Laser Blue Metallic (441)',
+      p80KleurCode: '441',
+      rdwKleur: 'BLAUW',
+      specsGeverifieerdDoorEigenaar: true,
+      isRdwRegisterOnly: false,
+    });
+    assert.equal(ownerVerified.handelsbenaming, 'S70 2.3 R Handgeschakeld (M59)');
+    assert.equal(ownerVerified.transmissie, 'HANDGESCHAKELD');
+    assert.equal(ownerVerified.eersteKleur, 'BLAUW');
+    assert.equal(ownerVerified.kleurLabel, 'Laser Blue Metallic (441)');
+    assert.equal(
+      matchesRegisterFilters(ownerVerified, {
+        model: 'S70',
+        kleur: 'BLAUW',
+        transmissie: 'HANDGESCHAKELD',
+      }),
+      true
+    );
+    assert.equal(matchesRegisterFilters(ownerVerified, { kleur: 'SAFFRAAN' }), false);
+    assert.equal(matchesRegisterFilters(ownerVerified, { kleur: 'CODE:435' }), false);
+
+    // 8. Specifieke Volvo-lakken filter (CODE:435, CODE:607, etc.) scheidt echte fabriekslakken van bedrijfskleuren
+    assert.equal(matchesRegisterFilters(reg77, { kleur: 'CODE:435' }), true);
+    assert.equal(matchesRegisterFilters(reg66, { kleur: 'CODE:435' }), false);
+    assert.equal(matchesRegisterFilters(reg66, { kleur: 'ORANJE' }), true);
+
+    const regGul = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '19HND3',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T5 R 2.3',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: '2319',
+        datum_eerste_toelating: '19950310',
+        datum_eerste_tenaamstelling_in_nederland: '19950310',
+      },
+      '20261211'
+    );
+    const regServiceGeel = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'SRNN31',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        variant: 'LS51',
+        uitvoering: 'LS5102',
+        inrichting: 'sedan',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: '2435',
+        datum_eerste_toelating: '19980105',
+        datum_eerste_tenaamstelling_in_nederland: '19980105',
+      },
+      '20261211'
+    );
+    assert.equal(matchesRegisterFilters(regGul, { kleur: 'CODE:607' }), true);
+    assert.equal(matchesRegisterFilters(regServiceGeel, { kleur: 'CODE:607' }), false);
+    assert.equal(matchesRegisterFilters(regGul, { kleur: 'GEEL' }), true);
+    assert.equal(matchesRegisterFilters(regServiceGeel, { kleur: 'GEEL' }), true);
+
+    // 9. Italiaanse 2.0-liter T-5R import waarbij RDW alleen "850 T5 2.0" heeft opgeslagen (01-TK-JX)
+    const regItT5r = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '01TKJX',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T5 2.0',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: '1984',
+        datum_eerste_toelating: '19950512',
+        datum_eerste_tenaamstelling_in_nederland: '20061017',
+      },
+      '20261211'
+    );
+    assert.equal(regItT5r.handelsbenaming, '850 2.0 T-5R');
+    assert.equal(regItT5r.motorLabel, '2.0 T-5R (211 pk)');
+    assert.equal(regItT5r.p80KleurCode, '607');
+    assert.equal(regItT5r.kleurLabel, 'Cream Yellow (607)');
+    assert.equal(matchesRegisterFilters(regItT5r, { motor: '2.0', q: 'T5R', kleur: 'CODE:607' }), true);
+    assert.equal(matchesRegisterFilters(regItT5r, { motor: '2.3' }), false);
+
+    const fullItT5r = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '01TKJX',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T5 2.0',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: '1984',
+        datum_eerste_toelating: '19950512',
+        datum_eerste_tenaamstelling_in_nederland: '20061017',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '155.00' }],
+      '20261211'
+    );
+    assert.equal(fullItT5r.ok, true);
+    if (!fullItT5r.ok) return;
+    assert.equal(fullItT5r.car.uitvoering, '2.0 T-5R Stationwagen');
+    assert.equal(fullItT5r.car.specialeEditie, 'T-5R');
+    assert.equal(fullItT5r.car.motorcode, 'B5204T');
+    assert.equal(fullItT5r.car.rdwGegevens.vermogenPk, 211);
+    assert.equal(fullItT5r.car.p80KleurCode, '607');
+
+    // 10. Italiaanse 2.0 V70 R AWD (LW4303) & Italiaanse 2.0 V70 XC AWD (LZ4303)
+    const regItV70R = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '72ZSR8',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        variant: 'LW43',
+        uitvoering: 'LW4303',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GRIJS',
+        cilinderinhoud: '1984',
+        datum_eerste_toelating: '19971015',
+        datum_eerste_tenaamstelling_in_nederland: '20130131',
+      },
+      '20261211'
+    );
+    assert.equal(regItV70R.handelsbenaming, 'V70 2.0 R AWD');
+    assert.equal(regItV70R.motorLabel, '2.0 R AWD (226 pk)');
+    assert.equal(regItV70R.transmissie, 'HANDGESCHAKELD');
+
+    const regItV70Xc = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '86KFP7',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        variant: 'LZ43',
+        uitvoering: 'LZ4303',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'GRIJS',
+        cilinderinhoud: '1984',
+        datum_eerste_toelating: '19980410',
+        datum_eerste_tenaamstelling_in_nederland: '20091027',
+      },
+      '20261211'
+    );
+    assert.equal(regItV70Xc.handelsbenaming, 'V70 2.0T XC AWD');
+    assert.equal(regItV70Xc.motorLabel, '2.0T XC AWD (226 pk)');
+
+    // 11. 1996 850 LW5806 in ROOD is 850 R Automaat (240 pk, Bright Red 609), NIET T-5R!
+    const reg850RAuto = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'TF756G',
+        merk: 'VOLVO',
+        handelsbenaming: '850',
+        variant: 'LW58',
+        uitvoering: 'LW5806',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ROOD',
+        cilinderinhoud: '2319',
+        datum_eerste_toelating: '19960601',
+        datum_eerste_tenaamstelling_in_nederland: '20180901',
+      },
+      '20261211'
+    );
+    assert.equal(reg850RAuto.handelsbenaming, '850 2.3 R Aut.');
+    assert.equal(reg850RAuto.motorLabel, '2.3 R (240 pk)');
+    assert.equal(reg850RAuto.p80KleurCode, '609');
+    assert.equal(reg850RAuto.kleurLabel, 'Bright Red (609)');
+
+    // 12. Variantloze MY2000 V70 R AWD (195 kW = 265 pk, wb 265, BLAUW) -> 2.4 R AWD + Laser Blue / Nautic Blue
+    const regNoVarV70R = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '81DDDT',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'BLAUW',
+        cilinderinhoud: '2435',
+        wielbasis: '265',
+        nettomaximumvermogen: '195.00',
+        datum_eerste_toelating: '19991005',
+        datum_eerste_tenaamstelling_in_nederland: '19991005',
+      },
+      '20261211'
+    );
+    assert.equal(regNoVarV70R.handelsbenaming, 'V70 2.4 R AWD');
+    assert.equal(regNoVarV70R.motorLabel, '2.4 R AWD (265 pk)');
+    assert.equal(regNoVarV70R.kleurLabel, 'Laser Blue / Nautic Blue (441 / 417)');
+
+    // 13. 47-TX-FX: Zwarte Italiaanse 2.0 T-5R import (15-03-1995, ZWART, 1984 cc, 155 kW, bruto_bpm 11239)
+    //     wordt herkend als 850 2.0 T-5R (211 pk, Black Stone 019), terwijl een standaard zwarte 850 T-5 2.0 (14-SX-RX, bpm 8992) gewoon T-5 2.0 blijft!
+    const reg47 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '47TXFX',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T5 2.0',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ZWART',
+        cilinderinhoud: '1984',
+        bruto_bpm: '11239',
+        nettomaximumvermogen: '155.00',
+        datum_eerste_toelating: '19950315',
+        datum_eerste_tenaamstelling_in_nederland: '20070223',
+      },
+      '20261211'
+    );
+    assert.equal(reg47.kenteken, '47-TX-FX');
+    assert.equal(reg47.handelsbenaming, '850 2.0 T-5R');
+    assert.equal(reg47.motorLabel, '2.0 T-5R (211 pk)');
+    assert.equal(reg47.p80KleurCode, '019');
+
+    const full47 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '47TXFX',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T5 2.0',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ZWART',
+        cilinderinhoud: '1984',
+        bruto_bpm: '11239',
+        datum_eerste_toelating: '19950315',
+        datum_eerste_tenaamstelling_in_nederland: '20070223',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '155.00' }],
+      '20261211'
+    );
+    assert.equal(full47.ok, true);
+    if (!full47.ok) return;
+    assert.equal(full47.car.uitvoering, '2.0 T-5R Stationwagen');
+    assert.equal(full47.car.specialeEditie, 'T-5R');
+    assert.equal(full47.car.motorcode, 'B5204T');
+    assert.equal(full47.car.rdwGegevens.vermogenPk, 211);
+    assert.equal(full47.car.p80KleurCode, '019');
+
+    const regRegular20T5 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '14SXRX',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T-5 2.0',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ZWART',
+        cilinderinhoud: '1984',
+        bruto_bpm: '8992',
+        nettomaximumvermogen: '155.00',
+        datum_eerste_toelating: '19950118',
+        datum_eerste_tenaamstelling_in_nederland: '20060201',
+      },
+      '20261211'
+    );
+    assert.equal(regRegular20T5.handelsbenaming, '850 T-5 2.0');
+    assert.equal(regRegular20T5.motorLabel, '2.0 T-5 (211 pk)');
+
+    // 14. MY1996 Italiaanse 850 2.0 R import (05-03-1996, ZWART, 1984 cc, 155 kW, bruto_bpm 11415) -> 850 2.0 R
+    const regIt850R = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: '80PGTK',
+        merk: 'VOLVO',
+        handelsbenaming: '850 T-5 2.0',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ZWART',
+        cilinderinhoud: '1984',
+        bruto_bpm: '11415',
+        nettomaximumvermogen: '155.00',
+        datum_eerste_toelating: '19960305',
+        datum_eerste_tenaamstelling_in_nederland: '20040510',
+      },
+      '20261211'
+    );
+    assert.equal(regIt850R.handelsbenaming, '850 2.0 R');
+    assert.equal(regIt850R.motorLabel, '2.0 R (211 pk)');
   });
 });

@@ -1,0 +1,181 @@
+import { getTodayYyyyMmDd } from '@/utils/kenteken';
+import {
+  buildRdwRegisterWhereClause,
+  mapRdwRowToRegisterVehicle,
+  RawSocrataVehicleRow,
+} from '@/utils/rdwRegister';
+import { RdwRegisterVehicle } from '@/types/volvo';
+
+const RDW_ENDPOINT = 'https://opendata.rdw.nl/resource/m9d7-ebf2.json';
+const RDW_FUEL_ENDPOINT = 'https://opendata.rdw.nl/resource/8ys7-d773.json';
+
+const SELECT_FIELDS = [
+  'kenteken',
+  'merk',
+  'handelsbenaming',
+  'variant',
+  'uitvoering',
+  'inrichting',
+  'eerste_kleur',
+  'tweede_kleur',
+  'cilinderinhoud',
+  'aantal_cilinders',
+  'wielbasis',
+  'bruto_bpm',
+  'datum_eerste_toelating',
+  'datum_eerste_tenaamstelling_in_nederland',
+  'vervaldatum_apk',
+].join(',');
+
+// RDW Open Data wordt één keer per etmaal ververst; 1 uur TTL met stale-while-revalidate op de achtergrond
+const CACHE_TTL_MS = 60 * 60 * 1000;
+
+interface RdwP80CacheState {
+  vehicles: RdwRegisterVehicle[] | null;
+  fetchedAt: number;
+  todayStr: string;
+  inFlight: Promise<RdwRegisterVehicle[]> | null;
+}
+
+const globalForRdw = globalThis as unknown as {
+  __p80RdwRegisterCacheV11?: RdwP80CacheState;
+};
+
+if (!globalForRdw.__p80RdwRegisterCacheV11) {
+  globalForRdw.__p80RdwRegisterCacheV11 = {
+    vehicles: null,
+    fetchedAt: 0,
+    todayStr: '',
+    inFlight: null,
+  };
+}
+
+/**
+ * Verrijkt variantloze importauto's (bijv. kale handelsbenaming "850", "V70", "S70", "C70"
+ * of "850 TURBO"/"850 T5") met `nettomaximumvermogen` uit de RDW-brandstoftabel (8ys7-d773),
+ * zodat ook verborgen 850 R (184 kW), V70 R AWD (184 / 195 kW) en Italiaanse 2.0 T-5R/R imports
+ * direct in het Overlevingsregister herkend worden.
+ */
+async function enrichAmbiguousNoVariantRowsWithPower(
+  rawRows: RawSocrataVehicleRow[],
+  headers: Record<string, string>
+): Promise<void> {
+  const candidates = rawRows.filter((r) => {
+    if (r.variant && r.variant.trim()) return false;
+    const hb = (r.handelsbenaming || '').trim().toUpperCase();
+    const isBareModel =
+      hb === '850' ||
+      hb === 'VOLVO 850' ||
+      hb === 'S70' ||
+      hb === 'VOLVO S70' ||
+      hb === 'V70' ||
+      hb === 'VOLVO V70' ||
+      hb === 'C70' ||
+      hb === 'VOLVO C70';
+    const isPotentialSpecialImport =
+      isBareModel ||
+      r.eerste_kleur === 'GEEL' ||
+      /\b(TURBO|T5|T-5|R|AWD)\b/.test(hb);
+    return Boolean(r.kenteken && isPotentialSpecialImport);
+  });
+
+  if (candidates.length === 0) return;
+
+  const plates = candidates.map((c) => c.kenteken as string);
+  const chunkSize = 180;
+  const chunks: string[][] = [];
+  for (let i = 0; i < plates.length; i += chunkSize) {
+    chunks.push(plates.slice(i, i + chunkSize));
+  }
+
+  const kwByPlate = new Map<string, string>();
+
+  await Promise.allSettled(
+    chunks.map(async (chunk) => {
+      const where = `kenteken in (${chunk.map((p) => `'${p}'`).join(',')})`;
+      const fuelUrl = `${RDW_FUEL_ENDPOINT}?$select=kenteken,nettomaximumvermogen&$where=${encodeURIComponent(
+        where
+      )}&$limit=1000`;
+      const fRes = await fetch(fuelUrl, { headers, cache: 'no-store' });
+      if (!fRes.ok) return;
+      const fRows = (await fRes.json()) as {
+        kenteken?: string;
+        nettomaximumvermogen?: string;
+      }[];
+      for (const f of fRows) {
+        if (!f.kenteken || !f.nettomaximumvermogen) continue;
+        const prev = parseFloat(kwByPlate.get(f.kenteken) || '0');
+        const curr = parseFloat(f.nettomaximumvermogen);
+        if (!Number.isNaN(curr) && curr > prev) {
+          kwByPlate.set(f.kenteken, f.nettomaximumvermogen);
+        }
+      }
+    })
+  );
+
+  for (const row of candidates) {
+    const kw = row.kenteken ? kwByPlate.get(row.kenteken) : undefined;
+    if (kw) {
+      row.nettomaximumvermogen = kw;
+    }
+  }
+}
+
+async function fetchFullRdwP80Dataset(todayStr: string): Promise<RdwRegisterVehicle[]> {
+  const headers: Record<string, string> = {};
+  if (process.env.RDW_APP_TOKEN) {
+    headers['X-App-Token'] = process.env.RDW_APP_TOKEN;
+  }
+
+  const baseWhere = buildRdwRegisterWhereClause({}, todayStr);
+  const url = `${RDW_ENDPOINT}?$select=${encodeURIComponent(
+    SELECT_FIELDS
+  )}&$where=${encodeURIComponent(
+    baseWhere
+  )}&$order=datum_eerste_toelating ASC, kenteken ASC&$limit=50000`;
+
+  const res = await fetch(url, { headers, cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`RDW Socrata foutstatus ${res.status}`);
+  }
+
+  const rawRows = (await res.json()) as RawSocrataVehicleRow[];
+  await enrichAmbiguousNoVariantRowsWithPower(rawRows, headers);
+  return rawRows.map((row) => mapRdwRowToRegisterVehicle(row, todayStr));
+}
+
+function triggerRefresh(state: RdwP80CacheState, todayStr: string): Promise<RdwRegisterVehicle[]> {
+  if (state.inFlight) return state.inFlight;
+
+  const p = fetchFullRdwP80Dataset(todayStr)
+    .then((vehicles) => {
+      state.vehicles = vehicles;
+      state.fetchedAt = Date.now();
+      state.todayStr = todayStr;
+      state.inFlight = null;
+      return vehicles;
+    })
+    .catch((err) => {
+      state.inFlight = null;
+      throw err;
+    });
+
+  state.inFlight = p;
+  return p;
+}
+
+export async function getCachedRdwP80Vehicles(): Promise<RdwRegisterVehicle[]> {
+  const state = globalForRdw.__p80RdwRegisterCacheV11!;
+  const todayStr = getTodayYyyyMmDd();
+  const now = Date.now();
+
+  if (state.vehicles && state.vehicles.length > 0) {
+    const isExpired = now - state.fetchedAt >= CACHE_TTL_MS || state.todayStr !== todayStr;
+    if (isExpired && !state.inFlight) {
+      triggerRefresh(state, todayStr).catch(() => {});
+    }
+    return state.vehicles;
+  }
+
+  return triggerRefresh(state, todayStr);
+}

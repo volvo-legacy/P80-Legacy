@@ -1,20 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  X,
-  Camera,
-  Wrench,
-  Sliders,
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  Upload,
-  Loader2
-} from 'lucide-react';
+import { X } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { OnderhoudRecord, ModificatieRecord, SchadeRecord } from '@/types/volvo';
 import { uploadVehicleMedia } from '@/lib/supabase';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 interface AddContributionModalProps {
   kenteken: string;
@@ -29,17 +20,17 @@ export function AddContributionModal({
   kenteken,
   isOpen,
   onClose,
-  onSuccess
+  onSuccess,
 }: AddContributionModalProps) {
+  const { tr } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabType>('foto');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Gedeelde velden
-  const [jaar, setJaar] = useState<number>(2026);
+  const [jaar, setJaar] = useState<number>(new Date().getFullYear());
   const [datum, setDatum] = useState<string>('Vandaag');
 
-  // Foto velden
+  // Foto
   const [fotoTitel, setFotoTitel] = useState('');
   const [fotoOmschrijving, setFotoOmschrijving] = useState('');
   const [fotoUrl, setFotoUrl] = useState('');
@@ -57,30 +48,32 @@ export function AddContributionModal({
       if (res.url) {
         setFotoUrl(res.url);
       }
-    } catch (err) {
-      console.error('Upload fout:', err);
+    } catch {
+      // ignore
     } finally {
       setIsUploading(false);
     }
   };
 
-  // Onderhoud velden
+  // Onderhoud
   const [onderhoudKm, setOnderhoudKm] = useState<string>('245000');
-  const [onderhoudOnderdeel, setOnderhoudOnderdeel] = useState<OnderhoudRecord['onderdeel']>('Distributieriem');
+  const [onderhoudOnderdeel, setOnderhoudOnderdeel] =
+    useState<OnderhoudRecord['onderdeel']>('Distributieriem');
   const [onderhoudOmschrijving, setOnderhoudOmschrijving] = useState('');
   const [heeftFactuur, setHeeftFactuur] = useState(true);
   const [factuurRef, setFactuurRef] = useState('');
 
-  // Modificatie velden
+  // Modificatie
   const [modCategorie, setModCategorie] = useState<ModificatieRecord['categorie']>('Motor');
   const [modTitel, setModTitel] = useState('');
   const [modOmschrijving, setModOmschrijving] = useState('');
 
-  // Schade velden
+  // Schade
   const [schadeOmschrijving, setSchadeOmschrijving] = useState('');
-  const [herstelstatus, setHerstelstatus] = useState<SchadeRecord['herstelstatus']>('Volledig hersteld');
+  const [herstelstatus, setHerstelstatus] =
+    useState<SchadeRecord['herstelstatus']>('Volledig hersteld');
 
-  // Verhaal velden
+  // Verhaal
   const [verhaalTitel, setVerhaalTitel] = useState('');
   const [verhaalTekst, setVerhaalTekst] = useState('');
   const [verhaalPeriode, setVerhaalPeriode] = useState('');
@@ -92,20 +85,24 @@ export function AddContributionModal({
     setIsSubmitting(true);
 
     const userProfile = VolvoStore.getUserProfile();
-    const auteur = userProfile.naam || 'Anonieme Volvo-liefhebber';
+    const auteur = userProfile.naam || tr('Deelnemer', 'Contributor');
 
     try {
       if (activeTab === 'foto') {
+        if (!fotoUrl.trim()) {
+          setIsSubmitting(false);
+          return;
+        }
         VolvoStore.addPhotoContribution({
           kenteken,
           datum,
           jaar: Number(jaar),
-          titel: fotoTitel || 'Volvo archieffoto',
-          omschrijving: fotoOmschrijving || 'Geverifieerde foto van de auto.',
-          url: fotoUrl || 'https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=1200&q=80',
-          auteur
+          titel: fotoTitel || tr('Archieffoto', 'Archive photo'),
+          omschrijving: fotoOmschrijving || '',
+          url: fotoUrl.trim(),
+          auteur,
         });
-        setSuccessMessage('Foto succesvol toegevoegd aan de tijdlijn en galerij!');
+        setSuccessMessage(tr('Foto toegevoegd aan het archief.', 'Photo added to the archive.'));
       } else if (activeTab === 'onderhoud') {
         VolvoStore.addMaintenanceContribution({
           kenteken,
@@ -115,10 +112,11 @@ export function AddContributionModal({
           onderdeel: onderhoudOnderdeel,
           omschrijving: onderhoudOmschrijving,
           heeftFactuur,
-          factuurReferentie: factuurRef || (heeftFactuur ? 'Factuur geverifieerd' : undefined),
-          auteur
+          factuurReferentie:
+            factuurRef || (heeftFactuur ? tr('Factuur aanwezig', 'Invoice available') : undefined),
+          auteur,
         });
-        setSuccessMessage('Onderhoudsactie vastgelegd en historie-score bijgewerkt!');
+        setSuccessMessage(tr('Onderhoud opgeslagen.', 'Maintenance record saved.'));
       } else if (activeTab === 'modificatie') {
         VolvoStore.addModContribution({
           kenteken,
@@ -127,9 +125,9 @@ export function AddContributionModal({
           categorie: modCategorie,
           titel: modTitel,
           omschrijving: modOmschrijving,
-          auteur
+          auteur,
         });
-        setSuccessMessage('Modificatie geregistreerd op de vaste auto-pagina!');
+        setSuccessMessage(tr('Modificatie opgeslagen.', 'Modification saved.'));
       } else if (activeTab === 'schade') {
         VolvoStore.addDamageContribution({
           kenteken,
@@ -137,9 +135,9 @@ export function AddContributionModal({
           jaar: Number(jaar),
           omschrijving: schadeOmschrijving,
           herstelstatus,
-          auteur
+          auteur,
         });
-        setSuccessMessage('Schaderegistratie opgeslagen in de historie.');
+        setSuccessMessage(tr('Schaderegistratie opgeslagen.', 'Damage record saved.'));
       } else if (activeTab === 'verhaal') {
         VolvoStore.addStoryContribution({
           kenteken,
@@ -148,9 +146,9 @@ export function AddContributionModal({
           titel: verhaalTitel,
           tekst: verhaalTekst,
           periode: verhaalPeriode || `${jaar}`,
-          auteur
+          auteur,
         });
-        setSuccessMessage('Persoonlijk verhaal vereeuwigd in het levensverhaal van deze Volvo!');
+        setSuccessMessage(tr('Verhaal toegevoegd aan het archief.', 'Story added to the archive.'));
       }
 
       setTimeout(() => {
@@ -158,118 +156,109 @@ export function AddContributionModal({
         setSuccessMessage(null);
         onSuccess();
         onClose();
-      }, 1200);
-    } catch (err) {
-      console.error(err);
+      }, 1000);
+    } catch {
       setIsSubmitting(false);
     }
   };
 
-  const tabs: { id: TabType; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'foto', label: '1. Foto', icon: Camera },
-    { id: 'onderhoud', label: '2. Onderhoud', icon: Wrench },
-    { id: 'modificatie', label: '3. Modificatie', icon: Sliders },
-    { id: 'schade', label: '4. Schade', icon: AlertTriangle },
-    { id: 'verhaal', label: '5. Verhaal', icon: BookOpen }
+  const tabs: { id: TabType; label: string }[] = [
+    { id: 'foto', label: tr('Foto', 'Photo') },
+    { id: 'onderhoud', label: tr('Onderhoud', 'Maintenance') },
+    { id: 'modificatie', label: tr('Modificatie', 'Modification') },
+    { id: 'schade', label: tr('Schade', 'Damage') },
+    { id: 'verhaal', label: tr('Verhaal', 'Story') },
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-sm w-full max-w-xl max-h-[90vh] overflow-y-auto flex flex-col text-neutral-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 overflow-y-auto">
+      <div className="bg-neutral-950 border border-neutral-800 w-full max-w-xl max-h-[90vh] overflow-y-auto flex flex-col text-neutral-100 my-8">
         {/* Header */}
-        <div className="p-5 border-b border-neutral-800 flex items-center justify-between sticky top-0 bg-neutral-900/95 backdrop-blur-md z-10">
-          <div>
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <span>Bijdrage toevoegen aan {kenteken}</span>
+        <div className="p-6 border-b border-neutral-800 flex items-start justify-between gap-4 sticky top-0 bg-neutral-950 z-10">
+          <div className="space-y-1">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+              {tr('Archief', 'Archive')} · {kenteken}
+            </div>
+            <h3 className="text-xl font-light tracking-tight text-white">
+              {tr('Bijdrage toevoegen', 'Add contribution')}
             </h3>
-            <p className="text-xs text-neutral-400">
-              Voeg een nieuw hoofdstuk toe aan het digitale levensverhaal.
-            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-sm text-neutral-400 hover:text-white hover:bg-neutral-800"
+            className="p-1 text-neutral-500 hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Categorie Tabs */}
-        <div className="grid grid-cols-5 border-b border-neutral-800 bg-neutral-950 text-xs">
+        {/* Categorie-tabs */}
+        <div className="px-6 border-b border-neutral-800 flex gap-6 overflow-x-auto text-xs">
           {tabs.map((tab) => {
-            const Icon = tab.icon;
             const isSelected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => {
                   setActiveTab(tab.id);
                   setSuccessMessage(null);
                 }}
-                className={`py-3 px-1 flex flex-col items-center gap-1.5 font-medium transition-colors border-b-2 ${
-                  isSelected
-                    ? 'border-sky-400 text-sky-300 bg-neutral-900/60 font-semibold'
-                    : 'border-transparent text-neutral-400 hover:text-neutral-200'
+                className={`relative py-3.5 shrink-0 transition-colors ${
+                  isSelected ? 'text-white' : 'text-neutral-500 hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span className="truncate text-[11px]">{tab.label}</span>
+                <span>{tab.label}</span>
+                {isSelected && <span className="absolute left-0 right-0 bottom-0 h-px bg-white" />}
               </button>
             );
           })}
         </div>
 
-        {/* Inhoud */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        {/* Formulier */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {successMessage ? (
-            <div className="py-8 text-center space-y-3 bg-emerald-950/40 border border-emerald-800/80 rounded-sm p-6">
-              <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto animate-bounce" />
-              <h4 className="text-base font-bold text-emerald-200">{successMessage}</h4>
-              <p className="text-xs text-emerald-400/80">De auto-pagina wordt direct bijgewerkt...</p>
+            <div className="py-10 text-center space-y-2 border border-neutral-800 p-6">
+              <div className="text-base text-white">{successMessage}</div>
+              <p className="text-xs text-neutral-400">
+                {tr('De pagina wordt bijgewerkt.', 'Updating page...')}
+              </p>
             </div>
           ) : (
             <>
-              {/* Algemene datum velden */}
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                    Jaartal van gebeurtenis
-                  </label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs text-neutral-400">{tr('Jaartal', 'Year')}</label>
                   <input
                     type="number"
                     min={1970}
-                    max={2030}
+                    max={2035}
                     value={jaar}
                     onChange={(e) => setJaar(Number(e.target.value))}
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                     required
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                    Datum weergave
-                  </label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs text-neutral-400">{tr('Datum', 'Date')}</label>
                   <input
                     type="text"
                     value={datum}
                     onChange={(e) => setDatum(e.target.value)}
-                    placeholder="bv. 14 april 1995"
-                    className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                    placeholder={tr('Bijv. 14 april 1995', 'E.g. 14 April 1995')}
+                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                     required
                   />
                 </div>
               </div>
 
-              {/* 1. Foto Formulier */}
               {activeTab === 'foto' && (
-                <div className="space-y-4 pt-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1.5">
-                      Foto uploaden of URL opgeven
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Afbeelding van deze Volvo', 'Photo of this Volvo')}
                     </label>
-
-                    {/* Bestandskiezer / Dropzone */}
-                    <div className="border border-dashed border-neutral-700 hover:border-sky-400/80 rounded-sm p-4 text-center bg-neutral-950/60 transition-colors">
+                    <div className="border border-dashed border-neutral-800 hover:border-neutral-600 p-5 text-center transition-colors">
                       <input
                         type="file"
                         id="photo-upload-input"
@@ -277,311 +266,311 @@ export function AddContributionModal({
                         onChange={handlePhotoUpload}
                         className="hidden"
                       />
-                      <label
-                        htmlFor="photo-upload-input"
-                        className="cursor-pointer flex flex-col items-center justify-center gap-2"
-                      >
+                      <label htmlFor="photo-upload-input" className="cursor-pointer block space-y-2">
                         {isUploading ? (
-                          <div className="flex items-center gap-2 text-sky-300 py-3">
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            <span className="text-xs font-medium">Foto verwerken...</span>
-                          </div>
+                          <span className="text-xs text-neutral-400">
+                            {tr('Afbeelding verwerken...', 'Processing image...')}
+                          </span>
                         ) : fotoUrl ? (
                           <div className="space-y-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={fotoUrl}
-                              alt="Voorvertoning"
-                              className="max-h-36 mx-auto rounded-sm object-cover border border-neutral-800 shadow"
+                              alt="Preview"
+                              className="max-h-36 mx-auto object-cover border border-neutral-800"
                             />
-                            <div className="text-xs text-emerald-400 flex items-center justify-center gap-1.5 font-medium">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              {uploadedFileName ? `Geüpload: ${uploadedFileName}` : 'Afbeelding geselecteerd'}
+                            <div className="text-xs text-neutral-300">
+                              {uploadedFileName || tr('Afbeelding geselecteerd', 'Image selected')}{' '}
+                              · {tr('Klik om te wijzigen', 'Click to change')}
                             </div>
-                            <span className="text-[11px] text-neutral-400 underline hover:text-white">
-                              Klik om een andere foto te kiezen
-                            </span>
                           </div>
                         ) : (
-                          <>
-                            <div className="p-2.5 rounded-full bg-neutral-900 text-sky-300 border border-neutral-800">
-                              <Upload className="w-5 h-5" />
+                          <div className="space-y-1 py-2">
+                            <div className="text-xs text-white">
+                              {tr('Klik om een foto te kiezen', 'Click to select a photo')}
                             </div>
-                            <div className="text-xs font-medium text-neutral-200">
-                              Klik hier om een foto vanaf je apparaat te uploaden
+                            <div className="text-[11px] text-neutral-500">
+                              {tr('JPG, PNG of WEBP', 'JPG, PNG or WEBP')}
                             </div>
-                            <p className="text-[11px] text-neutral-500">
-                              PNG, JPG of WEBP (wordt opgeslagen in p80-legacy-media bucket)
-                            </p>
-                          </>
+                          </div>
                         )}
                       </label>
                     </div>
 
-                    {/* Of handmatige URL invoeren */}
-                    <div className="mt-3">
-                      <span className="text-[11px] text-neutral-500 block mb-1">
-                        Of plak een directe afbeeldings-URL:
-                      </span>
-                      <input
-                        type="url"
-                        value={fotoUrl}
-                        onChange={(e) => {
-                          setFotoUrl(e.target.value);
-                          setUploadedFileName(null);
-                        }}
-                        placeholder="https://... (bijv. Unsplash of externe afbeeldingslink)"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-600 focus:outline-none focus:border-white"
-                      />
-                    </div>
+                    <input
+                      type="url"
+                      value={fotoUrl}
+                      onChange={(e) => {
+                        setFotoUrl(e.target.value);
+                        setUploadedFileName(null);
+                      }}
+                      placeholder={tr(
+                        'Of plak een directe afbeeldings-URL (https://...)',
+                        'Or paste a direct image URL (https://...)'
+                      )}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
+                    />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Titel van de foto
-                    </label>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">{tr('Titel', 'Title')}</label>
                     <input
                       type="text"
                       value={fotoTitel}
                       onChange={(e) => setFotoTitel(e.target.value)}
-                      placeholder="bv. Zomervakantie Noorwegen 2004"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      placeholder={tr('Bijv. Voorjaarsrit 2024', 'E.g. Spring drive 2024')}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       required
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Toelichting / Omschrijving
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Toelichting (optioneel)', 'Notes (optional)')}
                     </label>
                     <textarea
-                      rows={3}
+                      rows={2}
                       value={fotoOmschrijving}
                       onChange={(e) => setFotoOmschrijving(e.target.value)}
-                      placeholder="Beschrijf de staat van de auto, velgen, locatie..."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      placeholder={tr('Locatie of bijzonderheden...', 'Location or details...')}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                     />
                   </div>
                 </div>
               )}
 
-              {/* 2. Onderhoud Formulier */}
               {activeTab === 'onderhoud' && (
-                <div className="space-y-3 pt-2">
+                <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                        Onderdeel
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-400">
+                        {tr('Onderdeel', 'Component')}
                       </label>
                       <select
                         value={onderhoudOnderdeel}
-                        onChange={(e) => setOnderhoudOnderdeel(e.target.value as any)}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                        onChange={(e) =>
+                          setOnderhoudOnderdeel(e.target.value as OnderhoudRecord['onderdeel'])
+                        }
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       >
-                        <option value="Distributieriem">Distributieriem</option>
-                        <option value="Remmen">Remmen</option>
-                        <option value="Olie">Olie & Filters</option>
-                        <option value="Automaat">Automaat / Bak</option>
-                        <option value="Airco">Airco</option>
-                        <option value="Elektronica">Elektronica</option>
-                        <option value="Onderstel">Onderstel</option>
-                        <option value="Overig">Overig</option>
+                        <option value="Distributieriem">
+                          {tr('Distributieriem', 'Timing belt')}
+                        </option>
+                        <option value="Remmen">{tr('Remmen', 'Brakes')}</option>
+                        <option value="Olie">{tr('Olie & Filters', 'Oil & Filters')}</option>
+                        <option value="Automaat">{tr('Automaat / Bak', 'Gearbox')}</option>
+                        <option value="Airco">{tr('Airco', 'Air conditioning')}</option>
+                        <option value="Elektronica">{tr('Elektronica', 'Electronics')}</option>
+                        <option value="Onderstel">{tr('Onderstel', 'Suspension')}</option>
+                        <option value="Overig">{tr('Overig', 'Other')}</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                        Kilometerstand (km)
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-400">
+                        {tr('Kilometerstand (km)', 'Mileage (km)')}
                       </label>
                       <input
                         type="number"
                         value={onderhoudKm}
                         onChange={(e) => setOnderhoudKm(e.target.value)}
-                        placeholder="bv. 248000"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                         required
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Omschrijving van de werkzaamheden
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Werkzaamheden', 'Work performed')}
                     </label>
                     <textarea
                       rows={3}
                       value={onderhoudOmschrijving}
                       onChange={(e) => setOnderhoudOmschrijving(e.target.value)}
-                      placeholder="bv. Nieuwe OEM distributieset met waterpomp en spanrol vervangen..."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      placeholder={tr(
+                        'Omschrijving van het uitgevoerde onderhoud...',
+                        'Description of the maintenance work performed...'
+                      )}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       required
                     />
                   </div>
 
-                  <div className="p-3 bg-neutral-950 border border-neutral-800 rounded-sm space-y-2">
-                    <label className="flex items-center gap-2 text-xs font-medium text-neutral-300 cursor-pointer">
+                  <div className="border border-neutral-800 p-3.5 space-y-2.5 text-xs">
+                    <label className="flex items-center gap-2 text-neutral-300 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={heeftFactuur}
                         onChange={(e) => setHeeftFactuur(e.target.checked)}
-                        className="rounded border-neutral-700 text-sky-300 focus:ring-white"
+                        className="accent-white"
                       />
-                      <span>Factuur of werkorder aanwezig (Verhoogt Historie-Score)</span>
+                      <span>
+                        {tr('Factuur of werkorder aanwezig', 'Invoice or work order available')}
+                      </span>
                     </label>
                     {heeftFactuur && (
                       <input
                         type="text"
                         value={factuurRef}
                         onChange={(e) => setFactuurRef(e.target.value)}
-                        placeholder="Factuurnummer / Dealer / Bedrag (bv. Broekhuis #2024-918)"
-                        className="w-full bg-neutral-900 border border-neutral-700 rounded-sm px-3 py-1.5 text-xs text-white"
+                        placeholder={tr(
+                          'Referentie of specialist (optioneel)',
+                          'Reference or specialist (optional)'
+                        )}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white focus:outline-none"
                       />
                     )}
                   </div>
                 </div>
               )}
 
-              {/* 3. Modificatie Formulier */}
               {activeTab === 'modificatie' && (
-                <div className="space-y-3 pt-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Categorie
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Categorie', 'Category')}
                     </label>
                     <select
                       value={modCategorie}
-                      onChange={(e) => setModCategorie(e.target.value as any)}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      onChange={(e) =>
+                        setModCategorie(e.target.value as ModificatieRecord['categorie'])
+                      }
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                     >
-                      <option value="Motor">Motor (Turbo, ECU, inlaat, uitlaat)</option>
-                      <option value="Onderstel">Onderstel (Veren, schokdempers, bussen)</option>
-                      <option value="Remmen">Remmen (302mm upgrade, klauwen)</option>
-                      <option value="Interieur">Interieur (Stoelen, stuurwiel, meters)</option>
-                      <option value="Exterieur">Exterieur (Velgen, spoiler, lampen)</option>
-                      <option value="Audio">Audio (SC-901 Dolby, Bluetooth retrofit)</option>
-                      <option value="Elektronica">Elektronica</option>
+                      <option value="Motor">{tr('Motor', 'Engine')}</option>
+                      <option value="Onderstel">{tr('Onderstel', 'Suspension')}</option>
+                      <option value="Remmen">{tr('Remmen', 'Brakes')}</option>
+                      <option value="Interieur">{tr('Interieur', 'Interior')}</option>
+                      <option value="Exterieur">{tr('Exterieur', 'Exterior')}</option>
+                      <option value="Audio">Audio</option>
+                      <option value="Elektronica">{tr('Elektronica', 'Electronics')}</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Titel van de modificatie
-                    </label>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">{tr('Titel', 'Title')}</label>
                     <input
                       type="text"
                       value={modTitel}
                       onChange={(e) => setModTitel(e.target.value)}
-                      placeholder="bv. 17-inch Volans velgen gemonteerd"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      placeholder={tr('Bijv. 17-inch Volans velgen', 'E.g. 17-inch Volans wheels')}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       required
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Toelichting & Specificaties
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Toelichting', 'Details')}
                     </label>
                     <textarea
                       rows={3}
                       value={modOmschrijving}
                       onChange={(e) => setModOmschrijving(e.target.value)}
-                      placeholder="Specificaties van de upgrade, merk van de onderdelen..."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       required
                     />
                   </div>
                 </div>
               )}
 
-              {/* 4. Schade Formulier */}
               {activeTab === 'schade' && (
-                <div className="space-y-3 pt-2">
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Herstelstatus
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Herstelstatus', 'Repair status')}
                     </label>
                     <select
                       value={herstelstatus}
-                      onChange={(e) => setHerstelstatus(e.target.value as any)}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      onChange={(e) =>
+                        setHerstelstatus(e.target.value as SchadeRecord['herstelstatus'])
+                      }
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                     >
-                      <option value="Volledig hersteld">Volledig hersteld (Onzichtbaar / professioneel spuitwerk)</option>
-                      <option value="Deels hersteld">Deels hersteld</option>
-                      <option value="Onhersteld">Onhersteld (Lakschade of deukje nog aanwezig)</option>
+                      <option value="Volledig hersteld">
+                        {tr('Volledig hersteld', 'Fully repaired')}
+                      </option>
+                      <option value="Deels hersteld">
+                        {tr('Deels hersteld', 'Partially repaired')}
+                      </option>
+                      <option value="Onhersteld">{tr('Onhersteld', 'Unrepaired')}</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Omschrijving van de schade / gebeurtenis
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Omschrijving', 'Description')}
                     </label>
                     <textarea
                       rows={3}
                       value={schadeOmschrijving}
                       onChange={(e) => setSchadeOmschrijving(e.target.value)}
-                      placeholder="bv. Lichte deuk in rechter voorspatbord door fietser. Uitgedeukt zonder spuiten."
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       required
                     />
                   </div>
                 </div>
               )}
 
-              {/* 5. Verhaal Formulier */}
               {activeTab === 'verhaal' && (
-                <div className="space-y-3 pt-2">
+                <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                        Titel van het verhaal
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-400">
+                        {tr('Titel', 'Title')}
                       </label>
                       <input
                         type="text"
                         value={verhaalTitel}
                         onChange={(e) => setVerhaalTitel(e.target.value)}
-                        placeholder="bv. Met deze Volvo naar de Noordkaap"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                        placeholder={tr('Bijv. Reis naar Zweden', 'E.g. Road trip to Sweden')}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                         required
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                        Betreft periode
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-neutral-400">
+                        {tr('Periode', 'Period')}
                       </label>
                       <input
                         type="text"
                         value={verhaalPeriode}
                         onChange={(e) => setVerhaalPeriode(e.target.value)}
-                        placeholder="bv. Zomer 2011"
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white"
+                        placeholder={tr('Bijv. Zomer 2018', 'E.g. Summer 2018')}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-400 mb-1">
-                      Het persoonlijke verhaal
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('Verhaal', 'Story')}
                     </label>
                     <textarea
                       rows={4}
                       value={verhaalTekst}
                       onChange={(e) => setVerhaalTekst(e.target.value)}
-                      placeholder="“Deze auto was van mijn vader... We reden er ieder jaar mee naar Zweden...”"
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-3 py-2 text-sm text-white focus:outline-none focus:border-white leading-relaxed"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none leading-relaxed"
                       required
                     />
                   </div>
                 </div>
               )}
 
-              {/* Knoppen */}
-              <div className="pt-4 border-t border-neutral-800 flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-neutral-800 flex items-center justify-end gap-3 text-xs">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-sm text-xs font-semibold text-neutral-400 hover:text-white"
+                  className="px-4 py-2 text-neutral-400 hover:text-white transition-colors"
                 >
-                  Annuleren
+                  {tr('Annuleren', 'Cancel')}
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-bold px-5 py-2.5 rounded-sm text-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                  disabled={
+                    isSubmitting || isUploading || (activeTab === 'foto' && !fotoUrl.trim())
+                  }
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm transition-colors disabled:opacity-40"
                 >
-                  {isSubmitting ? 'Toevoegen aan archief...' : 'Bijdrage Opslaan'}
+                  {isSubmitting
+                    ? tr('Opslaan...', 'Saving...')
+                    : tr('Bijdrage opslaan', 'Save contribution')}
                 </button>
               </div>
             </>

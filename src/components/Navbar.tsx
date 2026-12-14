@@ -6,17 +6,26 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Home, Search, Bell, User, ArrowRight, Database } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { cleanKenteken } from '@/utils/kenteken';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { tr } = useLanguage();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [quickKenteken, setQuickKenteken] = useState('');
 
   useEffect(() => {
     const update = () => {
-      const notifs = VolvoStore.getNotifications();
-      setUnreadCount(notifs.filter((n) => !n.gelezen).length);
+      const user = VolvoStore.getCurrentUser();
+      setIsLoggedIn(Boolean(user));
+      if (user) {
+        const notifs = VolvoStore.getNotifications();
+        setUnreadCount(notifs.filter((n) => !n.gelezen).length);
+      } else {
+        setUnreadCount(0);
+      }
     };
 
     update();
@@ -33,13 +42,37 @@ export function Navbar() {
   };
 
   const navItems = [
-    { label: 'Overlevingsregister', mobileLabel: 'Register', href: '/register', icon: Database },
-    { label: 'Zoeken', mobileLabel: 'Zoeken', href: '/zoeken', icon: Search },
-    { label: 'Meldingen', mobileLabel: 'Meldingen', href: '/meldingen', icon: Bell, badge: unreadCount },
-    { label: 'Profiel', mobileLabel: 'Profiel', href: '/profiel', icon: User }
+    {
+      label: tr('Overlevingsregister', 'Survival Register'),
+      mobileLabel: tr('Register', 'Register'),
+      href: '/register',
+      icon: Database,
+    },
+    {
+      label: tr('Zoeken', 'Search'),
+      mobileLabel: tr('Zoeken', 'Search'),
+      href: '/zoeken',
+      icon: Search,
+    },
+    {
+      label: tr('Meldingen', 'Notifications'),
+      mobileLabel: tr('Meldingen', 'Alerts'),
+      href: '/meldingen',
+      icon: Bell,
+      badge: unreadCount,
+    },
+    {
+      label: isLoggedIn ? tr('Profiel', 'Profile') : tr('Inloggen', 'Sign in'),
+      mobileLabel: isLoggedIn ? tr('Profiel', 'Profile') : tr('Inloggen', 'Sign in'),
+      href: '/profiel',
+      icon: User,
+    },
   ];
 
-  const mobileItems = [{ label: 'Home', mobileLabel: 'Home', href: '/', icon: Home, badge: 0 }, ...navItems];
+  const mobileItems = [
+    { label: 'Home', mobileLabel: 'Home', href: '/', icon: Home, badge: 0 },
+    ...navItems,
+  ];
 
   const isActiveHref = (href: string) =>
     pathname === href || (href !== '/' && pathname.startsWith(href));
@@ -67,7 +100,9 @@ export function Navbar() {
                 >
                   <span>{item.label}</span>
                   {Boolean(item.badge && item.badge > 0) && (
-                    <span className="ml-1.5 text-[11px] text-sky-300">({item.badge})</span>
+                    <span className="ml-1.5 text-[11px] text-neutral-300 tabular-nums">
+                      ({item.badge})
+                    </span>
                   )}
                   {active && <span className="absolute left-0 right-0 bottom-0 h-px bg-white" />}
                 </Link>
@@ -81,15 +116,15 @@ export function Navbar() {
                 type="text"
                 value={quickKenteken}
                 onChange={(e) => setQuickKenteken(e.target.value)}
-                placeholder="Kenteken"
-                aria-label="Kenteken direct openen"
+                placeholder={tr('Kenteken', 'License plate')}
+                aria-label={tr('Kenteken direct openen', 'Open license plate directly')}
                 className="w-full bg-transparent border-b border-neutral-700 focus:border-white text-sm pl-0 pr-7 py-1.5 text-neutral-100 placeholder-neutral-500 font-mono tracking-wider uppercase transition-colors focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!quickKenteken.trim()}
                 className="absolute right-0 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white disabled:opacity-30 transition-colors"
-                title="Direct openen"
+                title={tr('Direct openen', 'Open directly')}
               >
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -113,7 +148,7 @@ export function Navbar() {
               <div className="relative">
                 <Icon className="w-5 h-5" />
                 {Boolean(item.badge && item.badge > 0) && (
-                  <span className="absolute -top-1 -right-2 bg-sky-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">
+                  <span className="absolute -top-1 -right-2 bg-white text-neutral-950 text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">
                     {item.badge}
                   </span>
                 )}

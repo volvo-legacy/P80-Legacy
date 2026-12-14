@@ -4,60 +4,64 @@ import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import {
-  Search,
-  CheckCircle,
-  AlertCircle,
-  Camera,
-  ArrowRight,
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Database,
-  RefreshCw,
-} from 'lucide-react';
+import { Search, ArrowRight, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { KentekenBadge } from '@/components/KentekenBadge';
+import {
+  ReportScrappedModal,
+  ScrappedInitialVehicle,
+} from '@/components/ReportScrappedModal';
 import {
   RdwRegisterFilters,
   RdwRegisterResponse,
   RdwRegisterVehicle,
+  SloopMelding,
   VolvoModel,
 } from '@/types/volvo';
 import {
   mapLocalCarToRegisterVehicle,
   matchesRegisterFilters,
 } from '@/utils/rdwRegister';
+import { useLanguage } from '@/i18n/LanguageContext';
 
-const MODELS: { value: 'ALL' | VolvoModel; label: string }[] = [
-  { value: 'ALL', label: 'Alle P80' },
-  { value: '850', label: 'Volvo 850' },
-  { value: 'S70', label: 'Volvo S70' },
-  { value: 'V70', label: 'Volvo V70 Classic' },
-  { value: 'C70', label: 'Volvo C70 (1e gen)' },
+const MODELS: { value: 'ALL' | VolvoModel; nl: string; en: string }[] = [
+  { value: 'ALL', nl: 'Alle P80', en: 'All P80' },
+  { value: '850', nl: 'Volvo 850', en: 'Volvo 850' },
+  { value: 'S70', nl: 'Volvo S70', en: 'Volvo S70' },
+  { value: 'V70', nl: 'Volvo V70', en: 'Volvo V70' },
+  { value: 'C70', nl: 'Volvo C70', en: 'Volvo C70' },
 ];
 
-const RDW_COLOR_OPTIONS = [
-  { value: 'ALL', label: 'Alle kleuren' },
-  { value: 'GRIJS', label: 'Grijs / Zilver' },
-  { value: 'BLAUW', label: 'Blauw' },
-  { value: 'ZWART', label: 'Zwart' },
-  { value: 'GROEN', label: 'Groen' },
-  { value: 'ROOD', label: 'Rood' },
-  { value: 'GEEL', label: 'Geel' },
-  { value: 'WIT', label: 'Wit' },
-  { value: 'BRUIN', label: 'Bruin / Goud' },
-  { value: 'BEIGE', label: 'Beige' },
-  { value: 'ORANJE', label: 'Oranje / Saffraan' },
-  { value: 'PAARS', label: 'Paars' },
+const BASE_COLOR_OPTIONS = [
+  { value: 'GRIJS', nl: 'Grijs', en: 'Grey' },
+  { value: 'BLAUW', nl: 'Blauw', en: 'Blue' },
+  { value: 'ZWART', nl: 'Zwart', en: 'Black' },
+  { value: 'GROEN', nl: 'Groen', en: 'Green' },
+  { value: 'ROOD', nl: 'Rood', en: 'Red' },
+  { value: 'WIT', nl: 'Wit', en: 'White' },
+  { value: 'GEEL', nl: 'Geel', en: 'Yellow' },
+  { value: 'BRUIN', nl: 'Bruin', en: 'Brown' },
+  { value: 'BEIGE', nl: 'Beige', en: 'Beige' },
+  { value: 'PAARS', nl: 'Paars', en: 'Purple' },
+  { value: 'ORANJE', nl: 'Oranje', en: 'Orange' },
+];
+
+const OEM_COLOR_OPTIONS = [
+  { value: 'CODE:435', label: '435 · Saffron Pearl' },
+  { value: 'CODE:607', label: '607 · Cream Yellow' },
+  { value: 'CODE:423', label: '423 · Autumn Gold Pearl' },
+  { value: 'CODE:451', label: '451 · Maya Yellow Pearl' },
+  { value: 'CODE:436', label: '436 · Cassis Pearl' },
+  { value: 'CODE:420', label: '420 · Amethyst Pearl' },
 ];
 
 const YEARS = Array.from({ length: 15 }, (_, i) => String(1991 + i));
 
 function RegisterContent() {
   const searchParams = useSearchParams();
+  const { lang, tr, tVal } = useLanguage();
+  const numLocale = lang === 'en' ? 'en-GB' : 'nl-NL';
 
-  // Zoekfilters (gesynchroniseerd met eventuele start-URL zoals ?model=850)
   const [searchInput, setSearchInput] = useState(searchParams.get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') || '');
   const [model, setModel] = useState<string>(searchParams.get('model')?.toUpperCase() || 'ALL');
@@ -67,6 +71,9 @@ function RegisterContent() {
   const [apk, setApk] = useState<string>(searchParams.get('apk')?.toUpperCase() || 'ALL');
   const [kleur, setKleur] = useState<string>(searchParams.get('kleur')?.toUpperCase() || 'ALL');
   const [motor, setMotor] = useState<string>(searchParams.get('motor')?.toUpperCase() || 'ALL');
+  const [transmissie, setTransmissie] = useState<string>(
+    searchParams.get('transmissie')?.toUpperCase() || 'ALL'
+  );
   const [bouwjaarVan, setBouwjaarVan] = useState<string>(searchParams.get('van') || '');
   const [bouwjaarTot, setBouwjaarTot] = useState<string>(searchParams.get('tot') || '');
   const [herkomst, setHerkomst] = useState<string>(
@@ -78,24 +85,28 @@ function RegisterContent() {
   );
   const [page, setPage] = useState<number>(1);
 
-  // Data state
   const [data, setData] = useState<RdwRegisterResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [photosMap, setPhotosMap] = useState<Record<string, { count: number; coverUrl: string }>>(
     {}
   );
-  const [localCarsWithPhotos, setLocalCarsWithPhotos] = useState<RdwRegisterVehicle[]>([]);
+  const [localClaimedCars, setLocalClaimedCars] = useState<RdwRegisterVehicle[]>([]);
+  const [scrappedList, setScrappedList] = useState<SloopMelding[]>([]);
+  const [isScrapModalOpen, setIsScrapModalOpen] = useState<boolean>(false);
+  const [scrapModalVehicle, setScrapModalVehicle] = useState<ScrappedInitialVehicle | null>(null);
 
-  // Debounce tekstzoekveld
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedQuery(searchInput);
-      setPage(1);
-    }, 300);
+      setDebouncedQuery((prev) => {
+        if (prev !== searchInput) {
+          setPage(1);
+        }
+        return searchInput;
+      });
+    }, 100);
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Update bij directe URL wijziging (bv. vanuit homepage snelknop)
   useEffect(() => {
     const m = searchParams.get('model');
     if (m) setModel(m.toUpperCase());
@@ -111,25 +122,36 @@ function RegisterContent() {
     setPage(1);
   }, [searchParams]);
 
-  // Laad webapp-foto's om auto's met gebruikersfoto's te herkennen en te linken
   useEffect(() => {
-    const syncLocalPhotos = () => {
+    const syncLocalData = () => {
       const pMap = VolvoStore.getAllPhotosMap();
       setPhotosMap(pMap);
 
+      const scrapped = VolvoStore.getAllScrapped();
+      setScrappedList(scrapped);
+      const scrappedPlates = new Set(scrapped.map((s) => s.cleanKenteken));
+
       const allLocal = VolvoStore.getCars();
-      const withPhotos = allLocal
-        .filter((c) => Boolean(pMap[c.cleanKenteken]?.count))
+      const claimedOrEnriched = allLocal
+        .filter(
+          (c) =>
+            (!c.isRdwRegisterOnly || Boolean(pMap[c.cleanKenteken]?.count)) &&
+            !scrappedPlates.has(c.cleanKenteken)
+        )
         .map(mapLocalCarToRegisterVehicle);
-      setLocalCarsWithPhotos(withPhotos);
+      setLocalClaimedCars(claimedOrEnriched);
     };
 
-    syncLocalPhotos();
-    window.addEventListener('p80legacy_storage_updated', syncLocalPhotos);
-    return () => window.removeEventListener('p80legacy_storage_updated', syncLocalPhotos);
+    syncLocalData();
+    window.addEventListener('p80legacy_storage_updated', syncLocalData);
+    return () => window.removeEventListener('p80legacy_storage_updated', syncLocalData);
   }, []);
 
-  // Actieve filter-set
+  const excludedPlates = useMemo(
+    () => scrappedList.map((s) => s.cleanKenteken),
+    [scrappedList]
+  );
+
   const activeFilters: RdwRegisterFilters = useMemo(
     () => ({
       q: debouncedQuery,
@@ -138,15 +160,29 @@ function RegisterContent() {
       apk,
       kleur,
       motor,
+      transmissie,
       bouwjaarVan,
       bouwjaarTot,
       herkomst,
       sort,
+      excludePlates: excludedPlates,
     }),
-    [debouncedQuery, model, carrosserie, apk, kleur, motor, bouwjaarVan, bouwjaarTot, herkomst, sort]
+    [
+      debouncedQuery,
+      model,
+      carrosserie,
+      apk,
+      kleur,
+      motor,
+      transmissie,
+      bouwjaarVan,
+      bouwjaarTot,
+      herkomst,
+      sort,
+      excludedPlates,
+    ]
   );
 
-  // Haal live RDW register op
   useEffect(() => {
     let cancelled = false;
 
@@ -164,11 +200,16 @@ function RegisterContent() {
           params.set('kleur', activeFilters.kleur);
         if (activeFilters.motor && activeFilters.motor !== 'ALL')
           params.set('motor', activeFilters.motor);
+        if (activeFilters.transmissie && activeFilters.transmissie !== 'ALL')
+          params.set('transmissie', activeFilters.transmissie);
         if (activeFilters.bouwjaarVan) params.set('bouwjaarVan', activeFilters.bouwjaarVan);
         if (activeFilters.bouwjaarTot) params.set('bouwjaarTot', activeFilters.bouwjaarTot);
         if (activeFilters.herkomst && activeFilters.herkomst !== 'ALL')
           params.set('herkomst', activeFilters.herkomst);
         if (activeFilters.sort) params.set('sort', activeFilters.sort);
+        if (activeFilters.excludePlates && activeFilters.excludePlates.length > 0) {
+          params.set('exclude', activeFilters.excludePlates.join(','));
+        }
         params.set('page', String(page));
         params.set('limit', '50');
 
@@ -195,31 +236,87 @@ function RegisterContent() {
     };
   }, [activeFilters, page]);
 
-  // Combineer RDW-resultaten met eventuele webapp-auto's met gebruikersfoto's
-  const displayedVehicles = useMemo(() => {
-    const matchingPhotoCars = localCarsWithPhotos.filter((v) =>
-      matchesRegisterFilters(v, activeFilters)
-    );
+  const { displayedVehicles, countDelta, apkDelta, noApkDelta } = useMemo(() => {
+    const scrappedSet = new Set(excludedPlates);
+    const localOverrideMap = new Map<string, RdwRegisterVehicle>();
+    for (const lv of localClaimedCars) {
+      if (!scrappedSet.has(lv.cleanKenteken)) {
+        localOverrideMap.set(lv.cleanKenteken, lv);
+      }
+    }
 
     if (onlyWithPhotos) {
-      const rdwWithPhotos = (data?.vehicles || []).filter((v) =>
-        Boolean(photosMap[v.cleanKenteken]?.count)
+      const matchingPhotoCars = localClaimedCars.filter(
+        (v) =>
+          !scrappedSet.has(v.cleanKenteken) &&
+          Boolean(photosMap[v.cleanKenteken]?.count) &&
+          matchesRegisterFilters(v, activeFilters)
       );
+      const rdwWithPhotos = (data?.vehicles || [])
+        .filter(
+          (v) =>
+            !scrappedSet.has(v.cleanKenteken) && Boolean(photosMap[v.cleanKenteken]?.count)
+        )
+        .map((v) => localOverrideMap.get(v.cleanKenteken) || v)
+        .filter((v) => matchesRegisterFilters(v, activeFilters));
+
       const map = new Map<string, RdwRegisterVehicle>();
       for (const v of matchingPhotoCars) map.set(v.cleanKenteken, v);
       for (const v of rdwWithPhotos) map.set(v.cleanKenteken, v);
-      return Array.from(map.values());
+      return {
+        displayedVehicles: Array.from(map.values()),
+        countDelta: 0,
+        apkDelta: 0,
+        noApkDelta: 0,
+      };
     }
 
-    const rdwList = data?.vehicles || [];
-    if (page === 1 && matchingPhotoCars.length > 0) {
-      const rdwPlates = new Set(rdwList.map((v) => v.cleanKenteken));
-      const extraFromWebapp = matchingPhotoCars.filter((v) => !rdwPlates.has(v.cleanKenteken));
-      return [...extraFromWebapp, ...rdwList];
+    let cDelta = 0;
+    let aDelta = 0;
+    let nDelta = 0;
+
+    // Vervang ruwe RDW-regels door de door de eigenaar bevestigde/gecorrigeerde voertuiggegevens
+    const rdwList: RdwRegisterVehicle[] = [];
+    for (const rawV of data?.vehicles || []) {
+      if (scrappedSet.has(rawV.cleanKenteken)) continue;
+      const override = localOverrideMap.get(rawV.cleanKenteken);
+      if (override) {
+        if (matchesRegisterFilters(override, activeFilters)) {
+          rdwList.push(override);
+        } else {
+          // Auto viel onder dit filter volgens ruwe RDW, maar niet meer na eigenaar-correctie
+          cDelta -= 1;
+          if (rawV.apkIsGeldig) aDelta -= 1;
+          else nDelta -= 1;
+        }
+      } else {
+        rdwList.push(rawV);
+      }
     }
 
-    return rdwList;
-  }, [data, localCarsWithPhotos, activeFilters, onlyWithPhotos, photosMap, page]);
+    const rdwPlates = new Set((data?.vehicles || []).map((v) => v.cleanKenteken));
+    const newlyMatchingOverrides = localClaimedCars.filter(
+      (lv) =>
+        !scrappedSet.has(lv.cleanKenteken) &&
+        !rdwPlates.has(lv.cleanKenteken) &&
+        matchesRegisterFilters(lv, activeFilters)
+    );
+
+    for (const added of newlyMatchingOverrides) {
+      cDelta += 1;
+      if (added.apkIsGeldig) aDelta += 1;
+      else nDelta += 1;
+    }
+
+    const combined = page === 1 ? [...newlyMatchingOverrides, ...rdwList] : rdwList;
+
+    return {
+      displayedVehicles: combined,
+      countDelta: cDelta,
+      apkDelta: aDelta,
+      noApkDelta: nDelta,
+    };
+  }, [data, localClaimedCars, activeFilters, onlyWithPhotos, photosMap, page, excludedPlates]);
 
   const hasActiveFilters =
     Boolean(searchInput.trim()) ||
@@ -228,6 +325,7 @@ function RegisterContent() {
     apk !== 'ALL' ||
     kleur !== 'ALL' ||
     motor !== 'ALL' ||
+    transmissie !== 'ALL' ||
     Boolean(bouwjaarVan) ||
     Boolean(bouwjaarTot) ||
     herkomst !== 'ALL' ||
@@ -241,6 +339,7 @@ function RegisterContent() {
     setApk('ALL');
     setKleur('ALL');
     setMotor('ALL');
+    setTransmissie('ALL');
     setBouwjaarVan('');
     setBouwjaarTot('');
     setHerkomst('ALL');
@@ -248,70 +347,86 @@ function RegisterContent() {
     setPage(1);
   };
 
-  const totalCount = onlyWithPhotos ? displayedVehicles.length : data?.totaal ?? 0;
+  const isInitialLoad = isLoading && !data;
+  const totalCount = onlyWithPhotos
+    ? displayedVehicles.length
+    : Math.max(0, (data?.totaal ?? 0) + countDelta);
   const apkCount = onlyWithPhotos
     ? displayedVehicles.filter((v) => v.apkIsGeldig).length
-    : data?.metApk ?? 0;
+    : Math.max(0, (data?.metApk ?? 0) + apkDelta);
   const noApkCount = onlyWithPhotos
     ? displayedVehicles.filter((v) => !v.apkIsGeldig).length
-    : data?.zonderApk ?? 0;
+    : Math.max(0, (data?.zonderApk ?? 0) + noApkDelta);
   const totalPages = onlyWithPhotos ? 1 : data?.totalPages ?? 1;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 flex-1 w-full">
-      {/* 1. Compacte Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-sky-300">
-            <Database className="w-4 h-4" />
-            <span>Officiële RDW Open Data • Compleet Nederlands Register</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-            P80 Overlevingsregister
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-10 flex-1 w-full">
+      {/* 1. Kopsectie */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+        <div className="space-y-2">
+          <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">RDW Open Data</div>
+          <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-white">
+            {tr('P80 Overlevingsregister', 'P80 Survival Register')}
           </h1>
-          <p className="text-sm text-neutral-400 max-w-2xl">
-            Doorzoek alle geregistreerde Volvo 850, S70, V70 Classic en C70 modellen in Nederland.
-            Heeft een gebruiker foto&apos;s toegevoegd op P80 Legacy? Dan kun je die direct openen vanuit de lijst.
+          <p className="text-sm text-neutral-400 max-w-2xl leading-relaxed">
+            {tr(
+              "Alle geregistreerde Volvo 850, S70, V70 en C70 modellen in Nederland. Gesloopte auto's worden afgestreept tegen de RDW-data.",
+              'All registered Volvo 850, S70, V70 and C70 models in the Netherlands. Scrapped cars are deducted from RDW figures.'
+            )}
+            {scrappedList.length > 0 && (
+              <span className="text-neutral-300">
+                {' '}
+                · {scrappedList.length}{' '}
+                {tr(
+                  scrappedList.length === 1
+                    ? 'auto afgestreept als gesloopt.'
+                    : "auto's afgestreept als gesloopt.",
+                  scrappedList.length === 1
+                    ? 'car deducted as scrapped.'
+                    : 'cars deducted as scrapped.'
+                )}
+              </span>
+            )}
           </p>
         </div>
 
-        {/* Live Tellers van huidige selectie */}
-        <div className="flex items-center gap-2 sm:gap-3 bg-neutral-900 border border-neutral-800 rounded-sm px-4 py-2.5 text-xs shrink-0">
-          <div>
-            <span className="text-neutral-400 block text-[11px]">Gevonden</span>
-            <strong className="text-white font-mono text-sm sm:text-base">
-              {isLoading ? '...' : totalCount.toLocaleString('nl-NL')}
-            </strong>
+        {/* Tellers */}
+        <div className="grid grid-cols-3 border border-neutral-800 divide-x divide-neutral-800 text-xs shrink-0">
+          <div className="px-5 py-3 space-y-0.5">
+            <span className="text-neutral-500 block">{tr('Gevonden', 'Found')}</span>
+            <span className="text-lg font-light text-white tabular-nums block">
+              {isInitialLoad ? '—' : totalCount.toLocaleString(numLocale)}
+            </span>
           </div>
-          <div className="h-7 w-px bg-neutral-800" />
-          <div>
-            <span className="text-emerald-400/80 block text-[11px]">Geldige APK</span>
-            <strong className="text-emerald-400 font-mono text-sm sm:text-base">
-              {isLoading ? '...' : apkCount.toLocaleString('nl-NL')}
-            </strong>
+          <div className="px-5 py-3 space-y-0.5">
+            <span className="text-neutral-500 block">{tr('Met APK', 'Valid MOT')}</span>
+            <span className="text-lg font-light text-white tabular-nums block">
+              {isInitialLoad ? '—' : apkCount.toLocaleString(numLocale)}
+            </span>
           </div>
-          <div className="h-7 w-px bg-neutral-800" />
-          <div>
-            <span className="text-amber-400/80 block text-[11px]">Zonder APK</span>
-            <strong className="text-amber-400 font-mono text-sm sm:text-base">
-              {isLoading ? '...' : noApkCount.toLocaleString('nl-NL')}
-            </strong>
+          <div className="px-5 py-3 space-y-0.5">
+            <span className="text-neutral-500 block">{tr('Zonder APK', 'No MOT')}</span>
+            <span className="text-lg font-light text-neutral-300 tabular-nums block">
+              {isInitialLoad ? '—' : noApkCount.toLocaleString(numLocale)}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* 2. Simpel & Compleet Zoekpaneel */}
-      <div className="bg-neutral-900/90 border border-neutral-800 rounded-sm p-4 sm:p-5 space-y-4">
-        {/* Rij A: Zoekbalk + Model knoppen */}
+      {/* 2. Filterpaneel */}
+      <div className="border border-neutral-800 p-5 space-y-5">
         <div className="flex flex-col lg:flex-row gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Zoek op kenteken (bijv. 19-HND-3) of uitvoering (T-5R, R, GLT, TDI, AWD)..."
-              className="w-full bg-neutral-950 border border-neutral-700 focus:border-white focus:outline-none text-white pl-10 pr-9 py-2.5 rounded-sm text-sm placeholder-neutral-500"
+              placeholder={tr(
+                'Kenteken of uitvoering (T-5R, R, GLT, TDI, AWD)',
+                'License plate or trim (T-5R, R, GLT, TDI, AWD)'
+              )}
+              className="w-full bg-neutral-950 border border-neutral-800 focus:border-white focus:outline-none text-white pl-10 pr-9 py-2.5 rounded-sm text-sm placeholder-neutral-500 transition-colors"
             />
             {searchInput && (
               <button
@@ -321,7 +436,7 @@ function RegisterContent() {
                   setDebouncedQuery('');
                   setPage(1);
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -339,98 +454,120 @@ function RegisterContent() {
                     setModel(m.value);
                     setPage(1);
                   }}
-                  className={`px-3 py-2 rounded-sm text-xs font-bold transition-colors ${
+                  className={`px-3.5 py-2.5 rounded-sm text-xs border transition-colors ${
                     active
-                      ? 'bg-white text-neutral-950'
-                      : 'bg-neutral-950 text-neutral-300 hover:text-white border border-neutral-800'
+                      ? 'bg-white text-neutral-950 border-white font-medium'
+                      : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-white hover:border-neutral-600'
                   }`}
                 >
-                  {m.label}
+                  {lang === 'en' ? m.en : m.nl}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Rij B: Alle RDW Filteropties */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs pt-1">
-          {/* Carrosserie */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
           <div className="space-y-1">
-            <label className="text-neutral-400 font-medium block">Carrosserie</label>
+            <label className="text-neutral-500 block">{tr('Carrosserie', 'Body style')}</label>
             <select
               value={carrosserie}
               onChange={(e) => {
                 setCarrosserie(e.target.value);
                 setPage(1);
               }}
-              className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
             >
-              <option value="ALL">Alle carrosserieën</option>
-              <option value="stationwagen">Stationwagen (Estate)</option>
-              <option value="sedan">Sedan</option>
+              <option value="ALL">{tr('Alle', 'All')}</option>
+              <option value="stationwagen">{tr('Stationwagen', 'Estate')}</option>
+              <option value="sedan">{tr('Sedan', 'Saloon / Sedan')}</option>
               <option value="coupe">Coupé</option>
-              <option value="cabriolet">Cabriolet</option>
+              <option value="cabriolet">{tr('Cabriolet', 'Convertible')}</option>
             </select>
           </div>
 
-          {/* APK Status */}
           <div className="space-y-1">
-            <label className="text-neutral-400 font-medium block">APK-status</label>
+            <label className="text-neutral-500 block">{tr('APK-status', 'MOT status')}</label>
             <select
               value={apk}
               onChange={(e) => {
                 setApk(e.target.value);
                 setPage(1);
               }}
-              className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
             >
-              <option value="ALL">Alle (Met &amp; zonder APK)</option>
-              <option value="MET_APK">Op de weg (Geldige APK)</option>
-              <option value="ZONDER_APK">Geen APK / Geschorst</option>
+              <option value="ALL">{tr('Alle', 'All')}</option>
+              <option value="MET_APK">{tr('Geldige APK', 'Valid MOT')}</option>
+              <option value="ZONDER_APK">{tr('Zonder APK', 'No MOT')}</option>
             </select>
           </div>
 
-          {/* Kleur */}
           <div className="space-y-1">
-            <label className="text-neutral-400 font-medium block">Kleur (RDW)</label>
+            <label className="text-neutral-500 block">{tr('Kleur', 'Color')}</label>
             <select
               value={kleur}
               onChange={(e) => {
                 setKleur(e.target.value);
                 setPage(1);
               }}
-              className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
             >
-              {RDW_COLOR_OPTIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
+              <option value="ALL">{tr('Alle kleuren', 'All colors')}</option>
+              <optgroup label={tr('Basiskleuren', 'Base colors')}>
+                {BASE_COLOR_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {lang === 'en' ? c.en : c.nl}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={tr('Specifieke Volvo-lakken', 'Specific Volvo paints')}>
+                {OEM_COLOR_OPTIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
-          {/* Motor / Cilinderinhoud */}
           <div className="space-y-1">
-            <label className="text-neutral-400 font-medium block">Motorisering</label>
+            <label className="text-neutral-500 block">{tr('Motor', 'Engine')}</label>
             <select
               value={motor}
               onChange={(e) => {
                 setMotor(e.target.value);
                 setPage(1);
               }}
-              className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
             >
-              <option value="ALL">Alle motoren</option>
+              <option value="ALL">{tr('Alle motoren', 'All engines')}</option>
               <option value="2.3">2.3 Turbo / T5 / R</option>
-              <option value="2.5">2.4 / 2.5 Benzine</option>
-              <option value="2.0">2.0 Benzine / Turbo</option>
+              <option value="2.5">{tr('2.4 / 2.5 Benzine', '2.4 / 2.5 Petrol')}</option>
+              <option value="2.0">{tr('2.0 Benzine / Turbo', '2.0 Petrol / Turbo')}</option>
               <option value="TDI">2.5 TDI Diesel</option>
             </select>
           </div>
 
-          {/* Bouwjaar Van - Tot */}
           <div className="space-y-1">
-            <label className="text-neutral-400 font-medium block">Bouwjaar (van – tot)</label>
+            <label className="text-neutral-500 block">
+              {tr('Versnellingsbak', 'Transmission')}
+            </label>
+            <select
+              value={transmissie}
+              onChange={(e) => {
+                setTransmissie(e.target.value);
+                setPage(1);
+              }}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
+            >
+              <option value="ALL">{tr('Alle bakken', 'All gearboxes')}</option>
+              <option value="HANDGESCHAKELD">{tr('Handgeschakeld', 'Manual')}</option>
+              <option value="AUTOMAAT">{tr('Automaat', 'Automatic')}</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-neutral-500 block">{tr('Bouwjaar', 'Build year')}</label>
             <div className="grid grid-cols-2 gap-1.5">
               <select
                 value={bouwjaarVan}
@@ -438,9 +575,9 @@ function RegisterContent() {
                   setBouwjaarVan(e.target.value);
                   setPage(1);
                 }}
-                className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
               >
-                <option value="">Van</option>
+                <option value="">{tr('Van', 'From')}</option>
                 {YEARS.map((y) => (
                   <option key={y} value={y}>
                     {y}
@@ -453,9 +590,9 @@ function RegisterContent() {
                   setBouwjaarTot(e.target.value);
                   setPage(1);
                 }}
-                className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
               >
-                <option value="">Tot</option>
+                <option value="">{tr('Tot', 'To')}</option>
                 {YEARS.map((y) => (
                   <option key={y} value={y}>
                     {y}
@@ -465,9 +602,10 @@ function RegisterContent() {
             </div>
           </div>
 
-          {/* Herkomst & Sortering */}
           <div className="space-y-1">
-            <label className="text-neutral-400 font-medium block">Herkomst &amp; Volgorde</label>
+            <label className="text-neutral-500 block">
+              {tr('Herkomst & sortering', 'Origin & sort')}
+            </label>
             <div className="grid grid-cols-2 gap-1.5">
               <select
                 value={herkomst}
@@ -475,7 +613,7 @@ function RegisterContent() {
                   setHerkomst(e.target.value);
                   setPage(1);
                 }}
-                className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
               >
                 <option value="ALL">NL &amp; Import</option>
                 <option value="NL">Orig. NL</option>
@@ -487,82 +625,94 @@ function RegisterContent() {
                   setSort(e.target.value);
                   setPage(1);
                 }}
-                className="w-full bg-neutral-950 border border-neutral-700 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2 py-2 text-white focus:outline-none focus:border-white"
               >
-                <option value="bouwjaar_asc">Oudste</option>
-                <option value="bouwjaar_desc">Nieuwste</option>
-                <option value="apk_desc">APK datum</option>
-                <option value="kenteken_asc">Kenteken</option>
+                <option value="bouwjaar_asc">{tr('Oudste', 'Oldest')}</option>
+                <option value="bouwjaar_desc">{tr('Nieuwste', 'Newest')}</option>
+                <option value="apk_desc">{tr('APK datum', 'MOT date')}</option>
+                <option value="kenteken_asc">{tr('Kenteken', 'Plate')}</option>
               </select>
             </div>
           </div>
         </div>
 
-        {/* Rij C: Snelle foto-toggle & Reset */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-800/80 text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setOnlyWithPhotos((prev) => !prev);
-              setPage(1);
-            }}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-sm font-semibold border transition-colors ${
-              onlyWithPhotos
-                ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                : 'bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-neutral-700'
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5 text-sky-400" />
-            <span>Alleen P80&apos;s met gebruikersfoto&apos;s op de webapp</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-neutral-800 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyWithPhotos((prev) => !prev);
+                setPage(1);
+              }}
+              className={`px-3.5 py-2 rounded-sm border transition-colors ${
+                onlyWithPhotos
+                  ? 'bg-white text-neutral-950 border-white font-medium'
+                  : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:text-white hover:border-neutral-600'
+              }`}
+            >
+              {tr("Alleen met foto's", 'With photos only')}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setScrapModalVehicle(null);
+                setIsScrapModalOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-400 hover:text-white transition-colors"
+            >
+              {tr('Sloopmelding doorgeven', 'Report scrapped car')}
+            </button>
+          </div>
 
           {hasActiveFilters && (
             <button
               type="button"
               onClick={resetAllFilters}
-              className="text-sky-300 hover:underline font-semibold inline-flex items-center gap-1"
+              className="text-neutral-400 hover:text-white transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
-              <span>Wis alle filters</span>
+              {tr('Wis filters', 'Clear filters')}
             </button>
           )}
         </div>
       </div>
 
       {/* 3. Resultatenlijst */}
-      <div className="space-y-3">
-        {isLoading ? (
-          <div className="bg-neutral-900/50 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
-            <RefreshCw className="w-6 h-6 text-sky-300 animate-spin mx-auto" />
-            <p className="text-sm text-neutral-400">RDW P80-register wordt geraadpleegd...</p>
+      <div className="space-y-6">
+        {isInitialLoad ? (
+          <div className="py-16 text-center text-sm text-neutral-500 border-y border-neutral-800">
+            {tr('RDW P80-register wordt geraadpleegd...', 'Querying RDW P80 register...')}
           </div>
         ) : displayedVehicles.length === 0 ? (
-          <div className="bg-neutral-900/40 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
-            <p className="text-base font-bold text-neutral-200">
-              Geen P80 Volvo&apos;s gevonden met deze zoekfilters.
-            </p>
-            <p className="text-xs text-neutral-500">
-              Pas een filter aan of wis de huidige selectie om alle geregistreerde P80&apos;s te zien.
+          <div className="py-16 text-center space-y-3 border-y border-neutral-800">
+            <p className="text-sm text-neutral-300">
+              {tr(
+                "Geen P80 Volvo's gevonden met deze filters.",
+                'No P80 Volvos found matching these filters.'
+              )}
             </p>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="text-xs text-sky-300 hover:underline font-bold"
+                className="text-xs text-white border-b border-white/60 hover:border-white pb-0.5"
               >
-                Wis alle filters
+                {tr('Wis alle filters', 'Clear all filters')}
               </button>
             )}
           </div>
         ) : (
-          <div className="bg-neutral-900/70 border border-neutral-800 rounded-sm overflow-hidden divide-y divide-neutral-800/80">
-            {/* Kolomkoppen (Desktop) */}
-            <div className="hidden md:grid md:grid-cols-12 gap-4 px-5 py-3 bg-neutral-950/70 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-              <div className="col-span-2">Kenteken</div>
-              <div className="col-span-3">Model &amp; Uitvoering</div>
-              <div className="col-span-2">Bouwjaar &amp; Kleur</div>
-              <div className="col-span-2">Motor &amp; Carrosserie</div>
-              <div className="col-span-3 text-right">APK &amp; Gebruikersfoto&apos;s</div>
+          <div
+            className={`border-y border-neutral-800 divide-y divide-neutral-800 transition-opacity duration-150 ${
+              isLoading ? 'opacity-65' : 'opacity-100'
+            }`}
+          >
+            <div className="hidden md:grid md:grid-cols-12 gap-4 py-3 text-[11px] uppercase tracking-[0.14em] text-neutral-500">
+              <div className="col-span-2">{tr('Kenteken', 'Plate')}</div>
+              <div className="col-span-3">{tr('Model & uitvoering', 'Model & trim')}</div>
+              <div className="col-span-2">{tr('Bouwjaar & kleur', 'Year & color')}</div>
+              <div className="col-span-2">{tr('Motor & carrosserie', 'Engine & body')}</div>
+              <div className="col-span-3 text-right">{tr('Status & acties', 'Status & actions')}</div>
             </div>
 
             {displayedVehicles.map((v) => {
@@ -572,89 +722,102 @@ function RegisterContent() {
               return (
                 <div
                   key={v.cleanKenteken}
-                  className={`px-4 sm:px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 items-center transition-colors ${
-                    hasUserPhotos ? 'bg-sky-950/15 hover:bg-sky-950/25' : 'hover:bg-neutral-900'
-                  }`}
+                  className="py-4 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 items-center hover:bg-neutral-900/40 transition-colors"
                 >
-                  {/* 1. Kenteken */}
                   <div className="md:col-span-2 flex items-center justify-between md:justify-start">
-                    <KentekenBadge kenteken={v.kenteken} size="sm" />
-                    <span className="md:hidden text-xs font-mono text-neutral-400">
-                      {v.bouwjaar} • {v.isOrigineelNL ? 'Orig. NL' : 'Import'}
+                    <Link href={`/auto/${v.cleanKenteken}`}>
+                      <KentekenBadge kenteken={v.kenteken} size="sm" />
+                    </Link>
+                    <span className="md:hidden text-xs text-neutral-500 tabular-nums">
+                      {v.bouwjaar} · {v.isOrigineelNL ? 'Orig. NL' : 'Import'}
                     </span>
                   </div>
 
-                  {/* 2. Model & Handelsbenaming */}
                   <div className="md:col-span-3 min-w-0">
-                    <div className="text-sm font-bold text-white truncate">
+                    <Link
+                      href={`/auto/${v.cleanKenteken}`}
+                      className="text-sm text-white hover:underline underline-offset-4 decoration-neutral-600 truncate block"
+                    >
                       {v.handelsbenaming}
-                    </div>
-                    <div className="text-xs text-neutral-400">
-                      Volvo {v.model} • Toelating {v.datumEersteToelating}
+                    </Link>
+                    <div className="text-xs text-neutral-500">
+                      Volvo {v.model} · {tr('Toelating', 'First reg.')} {v.datumEersteToelating}
                     </div>
                   </div>
 
-                  {/* 3. Bouwjaar & Kleur */}
                   <div className="md:col-span-2 flex items-center gap-3 md:block space-y-0.5 text-xs">
-                    <div className="hidden md:flex items-center gap-1.5 text-neutral-200 font-semibold">
-                      <span>{v.bouwjaar}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400 font-normal">
-                        {v.isOrigineelNL ? 'Orig. NL' : 'Import'}
+                    <div className="hidden md:block text-neutral-300 tabular-nums">
+                      {v.bouwjaar}{' '}
+                      <span className="text-neutral-500">
+                        · {v.isOrigineelNL ? 'Orig. NL' : 'Import'}
                       </span>
                     </div>
-                    <div className="inline-flex items-center gap-1.5 text-neutral-300">
+                    <div className="inline-flex items-center gap-1.5 text-neutral-400">
                       <span
-                        className="w-2.5 h-2.5 rounded-full border border-white/20 shrink-0"
+                        className="w-2 h-2 rounded-full border border-white/20 shrink-0"
                         style={{ backgroundColor: v.kleurHex }}
                       />
-                      <span>{v.kleurLabel}</span>
+                      <span>{tVal(v.kleurLabel)}</span>
                     </div>
                   </div>
 
-                  {/* 4. Motor & Carrosserie */}
-                  <div className="md:col-span-2 text-xs text-neutral-300 space-y-0.5">
-                    <div className="font-medium">{v.carrosserie}</div>
-                    <div className="text-neutral-400 font-mono text-[11px]">
-                      {v.cilinderinhoud ? `${v.cilinderinhoud.toLocaleString('nl-NL')} cc` : 'Onbekend'}
-                      {v.aantalCilinders ? ` • ${v.aantalCilinders} cil.` : ''}
+                  <div className="md:col-span-2 text-xs text-neutral-400 space-y-0.5">
+                    <div className="text-neutral-200">{tVal(v.motorLabel)}</div>
+                    <div className="text-neutral-500 tabular-nums">
+                      {tVal(v.carrosserie)}
+                      {v.transmissieLabel ? ` · ${tVal(v.transmissieLabel)}` : ''}
+                      {v.cilinderinhoud ? ` · ${v.cilinderinhoud.toLocaleString(numLocale)} cc` : ''}
                     </div>
                   </div>
 
-                  {/* 5. APK Status + Link ALLEEN indien er gebruikersfoto's zijn */}
-                  <div className="md:col-span-3 flex flex-wrap items-center justify-between md:justify-end gap-2.5">
-                    {v.apkIsGeldig ? (
-                      <span className="inline-flex items-center gap-1 bg-emerald-950/80 border border-emerald-800/80 text-emerald-300 text-[11px] font-semibold px-2.5 py-1 rounded-sm">
-                        <CheckCircle className="w-3 h-3 text-emerald-400 shrink-0" />
-                        <span>APK t/m {v.apkGeldigTot}</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 bg-amber-950/60 border border-amber-900/70 text-amber-300 text-[11px] font-medium px-2.5 py-1 rounded-sm">
-                        <AlertCircle className="w-3 h-3 text-amber-400 shrink-0" />
-                        <span>Geen geldige APK</span>
-                      </span>
-                    )}
+                  <div className="md:col-span-3 flex flex-wrap items-center justify-between md:justify-end gap-3 text-xs">
+                    <span className={v.apkIsGeldig ? 'text-neutral-200' : 'text-neutral-500'}>
+                      {v.apkIsGeldig
+                        ? tr(`APK t/m ${v.apkGeldigTot}`, `MOT until ${v.apkGeldigTot}`)
+                        : tr('Geen APK', 'No MOT')}
+                    </span>
 
                     {hasUserPhotos && photoInfo && (
                       <Link
                         href={`/auto/${v.cleanKenteken}?tab=fotos`}
-                        className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-bold text-xs pl-1.5 pr-3 py-1 rounded-sm transition-colors shadow-sm"
+                        className="inline-flex items-center gap-2 border border-neutral-700 hover:border-white text-white pl-1.5 pr-2.5 py-1 rounded-sm transition-colors"
                       >
-                        <span className="relative w-6 h-6 rounded overflow-hidden bg-neutral-900 shrink-0">
+                        <span className="relative w-5 h-5 overflow-hidden bg-neutral-900 shrink-0">
                           <Image
                             src={photoInfo.coverUrl}
                             alt={`Foto ${v.kenteken}`}
                             fill
-                            sizes="24px"
+                            unoptimized
+                            sizes="20px"
                             className="object-cover"
                           />
                         </span>
-                        <Camera className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          {photoInfo.count} {photoInfo.count === 1 ? 'foto' : "foto's"}
+                        <span className="tabular-nums">
+                          {photoInfo.count}{' '}
+                          {photoInfo.count === 1
+                            ? tr('foto', 'photo')
+                            : tr("foto's", 'photos')}
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        <ArrowRight className="w-3 h-3" />
                       </Link>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScrapModalVehicle({
+                          kenteken: v.kenteken,
+                          model: v.model,
+                          handelsbenaming: v.handelsbenaming,
+                          bouwjaar: v.bouwjaar,
+                          apkIsGeldig: v.apkIsGeldig,
+                        });
+                        setIsScrapModalOpen(true);
+                      }}
+                      className="text-neutral-500 hover:text-white transition-colors"
+                    >
+                      {tr('Gesloopt?', 'Scrapped?')}
+                    </button>
                   </div>
                 </div>
               );
@@ -663,11 +826,11 @@ function RegisterContent() {
         )}
 
         {/* 4. Paginering */}
-        {!isLoading && !onlyWithPhotos && totalPages > 1 && (
-          <div className="flex items-center justify-between pt-2 text-xs text-neutral-400">
-            <span>
-              Pagina <strong className="text-white">{page}</strong> van{' '}
-              <strong className="text-white">{totalPages.toLocaleString('nl-NL')}</strong> (50 per pagina)
+        {!isInitialLoad && !onlyWithPhotos && totalPages > 1 && (
+          <div className="flex items-center justify-between text-xs text-neutral-400">
+            <span className="tabular-nums">
+              {tr('Pagina', 'Page')} <span className="text-white">{page}</span> {tr('van', 'of')}{' '}
+              <span className="text-white">{totalPages.toLocaleString(numLocale)}</span>
             </span>
 
             <div className="flex items-center gap-2">
@@ -675,24 +838,30 @@ function RegisterContent() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-sm bg-neutral-900 border border-neutral-800 text-white hover:bg-neutral-800 disabled:opacity-40 transition-colors font-semibold"
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 text-white disabled:opacity-30 transition-colors"
               >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Vorige</span>
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>{tr('Vorige', 'Previous')}</span>
               </button>
               <button
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-sm bg-neutral-900 border border-neutral-800 text-white hover:bg-neutral-800 disabled:opacity-40 transition-colors font-semibold"
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 text-white disabled:opacity-30 transition-colors"
               >
-                <span>Volgende</span>
-                <ChevronRight className="w-4 h-4" />
+                <span>{tr('Volgende', 'Next')}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
         )}
       </div>
+
+      <ReportScrappedModal
+        isOpen={isScrapModalOpen}
+        onClose={() => setIsScrapModalOpen(false)}
+        initialVehicle={scrapModalVehicle}
+      />
     </div>
   );
 }
@@ -701,8 +870,8 @@ export default function OverlevingsregisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-12 text-center text-neutral-500">
-          Laden van het P80 Overlevingsregister...
+        <div className="p-16 text-center text-sm text-neutral-500">
+          P80 Overlevingsregister laden...
         </div>
       }
     >

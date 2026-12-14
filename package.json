@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "preinstall": "node scripts/macos-nosync.mjs preinstall",
+    "postinstall": "node scripts/macos-nosync.mjs postinstall",
+    "dev": "node scripts/macos-nosync.mjs prepare-dev && next dev",
+    "dev:clean": "rm -rf .next .next.nosync && node scripts/macos-nosync.mjs prepare-dev && next dev",
+    "build": "node scripts/macos-nosync.mjs prepare-dev && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test tests/*.test.ts"

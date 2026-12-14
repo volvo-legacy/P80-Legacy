@@ -10,7 +10,11 @@ export type Aandrijving = 'FWD' | 'AWD';
 
 export type SpecialeEditie = 'T-5R' | 'R' | 'T5' | 'AWD / Cross Country' | 'Classic';
 
-export type TransmissieType = 'Handgeschakeld (5-bak)' | 'Automaat (4-traps)' | 'Automaat (5-traps)';
+export type TransmissieType =
+  | 'Handgeschakeld (5-bak)'
+  | 'Automaat (4-traps)'
+  | 'Automaat (5-traps)'
+  | 'Niet geregistreerd';
 
 export type RdwColor =
   | 'BLAUW'
@@ -20,6 +24,7 @@ export type RdwColor =
   | 'GROEN'
   | 'WIT'
   | 'GEEL'
+  | 'SAFFRAAN'
   | 'ORANJE'
   | 'BRUIN'
   | 'PAARS'
@@ -33,6 +38,8 @@ export interface P80ColorInfo {
   rdwKleur: RdwColor;
   beschrijving: string;
   populairOp?: string;
+  modellen: VolvoModel[];
+  jaren: [number, number];
 }
 
 export interface RdwKleurStat {
@@ -75,9 +82,13 @@ export interface RdwRegisterVehicle {
   model: VolvoModel;
   handelsbenaming: string;
   carrosserie: string;
+  motorLabel: string;
+  transmissie: 'HANDGESCHAKELD' | 'AUTOMAAT' | 'ONBEKEND';
+  transmissieLabel: string;
   bouwjaar: number;
   datumEersteToelating: string;
   eersteKleur: string;
+  p80KleurCode?: string;
   kleurLabel: string;
   kleurHex: string;
   cilinderinhoud: number | null;
@@ -95,10 +106,12 @@ export interface RdwRegisterFilters {
   apk?: string;
   kleur?: string;
   motor?: string;
+  transmissie?: string;
   bouwjaarVan?: string;
   bouwjaarTot?: string;
   herkomst?: string;
   sort?: string;
+  excludePlates?: string[];
 }
 
 export interface RdwRegisterResponse {
@@ -115,6 +128,7 @@ export interface RdwRegisterResponse {
 export interface RDWVoertuigGegevens {
   datumEersteToelating: string;
   datumEersteTenaamstellingInNL: string;
+  datumTenaamstelling?: string;
   aantalCilinders: number;
   cilinderinhoud: string;
   massaRijklaar: number;
@@ -135,6 +149,26 @@ export interface Statistieken {
   aantalDocumenten: number;
 }
 
+export interface VehicleSpecsDraft {
+  model: VolvoModel;
+  carrosserie: 'Sedan' | 'Stationwagen' | 'Coupé' | 'Cabriolet';
+  bouwjaar: number;
+  uitvoering: string;
+  specialeEditie: SpecialeEditie;
+  motor: string;
+  motorcode?: string;
+  motorType: MotorType;
+  vermogenPk?: number;
+  cilinderinhoudCc?: number;
+  brandstof: string;
+  transmissie: TransmissieType;
+  aandrijving: Aandrijving;
+  colorMode: 'keep' | 'oem' | 'custom';
+  p80KleurCode?: string;
+  customKleurNaam?: string;
+  customRdwKleur?: RdwColor;
+}
+
 export interface VolvoCar {
   kenteken: string; // bv. "AB-12-CD"
   cleanKenteken: string; // bv. "AB12CD"
@@ -147,6 +181,7 @@ export interface VolvoCar {
   rdwKleur?: RdwColor | string;
   p80KleurCode?: string;
   isRdwRegisterOnly?: boolean;
+  specsGeverifieerdDoorEigenaar?: boolean;
   motor: string;
   motorcode?: string;
   motorType: MotorType;
@@ -171,7 +206,7 @@ export interface TimelineEvent {
   carKenteken: string;
   jaar: number;
   datum: string;
-  type: 'levering' | 'eigenaar' | 'onderhoud' | 'modificatie' | 'schade' | 'verhaal' | 'foto';
+  type: 'levering' | 'eigenaar' | 'onderhoud' | 'modificatie' | 'schade' | 'verhaal' | 'foto' | 'sloop';
   titel: string;
   omschrijving: string;
   auteur: string;
@@ -193,12 +228,17 @@ export interface FotoItem {
   tijdperk: string;
 }
 
+export type OwnerSlotType = 'eerste_nl' | 'tussenliggend' | 'huidig';
+
 export interface EigenaarRecord {
   id: string;
   carKenteken: string;
+  userId?: string;
+  userEmail?: string;
   naam: string;
   periode: string;
   isHuidig: boolean;
+  slotType?: OwnerSlotType;
   verificatieNiveau: VerificationLevel;
   verificatieLabel: 'Niet bevestigd' | 'Community bevestigd' | 'Geverifieerd';
   bijdragenAantal: number;
@@ -250,6 +290,30 @@ export interface VerhaalRecord {
   afbeeldingen?: string[];
 }
 
+export type SloopReden =
+  | 'Gedemonteerd / donorauto'
+  | 'Total loss na schade'
+  | 'Gesloopt (roest / technisch)'
+  | 'Geëxporteerd in onderdelen'
+  | 'Overig';
+
+export interface SloopMelding {
+  id: string;
+  kenteken: string;
+  cleanKenteken: string;
+  model: VolvoModel;
+  handelsbenaming?: string;
+  bouwjaar?: number;
+  wasApkGeldig: boolean;
+  reden: SloopReden;
+  toelichting?: string;
+  jaar: number;
+  datum: string;
+  gemeldDoor: string;
+  bewijsFotoUrl?: string;
+  verificatieStatus: 'gemeld' | 'geverifieerd';
+}
+
 export interface Melding {
   id: string;
   kenteken: string;
@@ -257,12 +321,13 @@ export interface Melding {
   titel: string;
   bericht: string;
   tijd: string;
-  type: 'eigenaar' | 'foto' | 'onderhoud' | 'bijdrage' | 'claim';
+  type: 'eigenaar' | 'foto' | 'onderhoud' | 'bijdrage' | 'claim' | 'sloop';
   gelezen: boolean;
 }
 
 export interface GebruikerProfiel {
   id: string;
+  email?: string;
   naam: string;
   rol: UserRole;
   lidSinds: string;

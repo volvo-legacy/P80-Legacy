@@ -1,9 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  /* .nosync voorkomt dat macOS iCloud Drive (in Documents/Desktop) build-bestanden lockt of leegmaakt */
+  distDir: ".next.nosync",
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    turbopackFileSystemCacheForDev: false,
+  },
   images: {
     remotePatterns: [
       {

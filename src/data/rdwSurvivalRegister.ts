@@ -33,7 +33,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 42,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '12-03-1996',
       datumEersteTenaamstellingInNL: '12-03-1996',
@@ -49,7 +49,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 1,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -84,7 +84,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 48,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1617814076367-b759c7d7e738?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '28-06-1995',
       datumEersteTenaamstellingInNL: '28-06-1995',
@@ -100,7 +100,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 2,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -135,7 +135,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 30,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '15-10-1993',
       datumEersteTenaamstellingInNL: '15-10-1993',
@@ -186,7 +186,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 35,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '04-04-1996',
       datumEersteTenaamstellingInNL: '04-04-1996',
@@ -237,7 +237,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 50,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '19-05-1995',
       datumEersteTenaamstellingInNL: '19-05-1995',
@@ -253,7 +253,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 1,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -273,7 +273,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     bouwjaar: 1998,
     kleur: 'Saffron Pearl (435)',
     kleurcode: '#C76E2A',
-    rdwKleur: 'ORANJE',
+    rdwKleur: 'SAFFRAAN',
     p80KleurCode: '435',
     motor: '2.3 B5234T4 20V Turbo (250 pk)',
     motorcode: 'B5234T4',
@@ -288,7 +288,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 56,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '14-08-1998',
       datumEersteTenaamstellingInNL: '14-08-1998',
@@ -304,7 +304,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 2,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -339,7 +339,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 38,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '19-02-1999',
       datumEersteTenaamstellingInNL: '19-02-1999',
@@ -373,10 +373,10 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     generatie: 'P80',
     uitvoering: '2.5 10V Sports Line Nautic Blue',
     bouwjaar: 1999,
-    kleur: 'Nautic Blue Metallic (414)',
+    kleur: 'Nautic Blue Pearl (417)',
     kleurcode: '#1E3A8A',
     rdwKleur: 'BLAUW',
-    p80KleurCode: '414',
+    p80KleurCode: '417',
     motor: '2.5 B5252S 10V (144 pk)',
     motorcode: 'B5252S',
     motorType: 'Atmosferisch',
@@ -390,7 +390,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 36,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '23-09-1999',
       datumEersteTenaamstellingInNL: '23-09-1999',
@@ -441,7 +441,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 32,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '18-02-2000',
       datumEersteTenaamstellingInNL: '18-02-2000',
@@ -467,7 +467,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     laatstBijgewerkt: 'RDW Register peildatum'
   },
 
-  // 10. Volvo S70 R - Passion Red
+  // 10. Volvo S70 R - Coral Red Metallic
   {
     kenteken: 'SB-ZX-73',
     cleanKenteken: 'SBZX73',
@@ -475,10 +475,10 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     generatie: 'P80',
     uitvoering: 'R Sedan 2.3 Turbo',
     bouwjaar: 1998,
-    kleur: 'Passion Red (612)',
-    kleurcode: '#DC2626',
+    kleur: 'Coral Red Metallic (428)',
+    kleurcode: '#BE123C',
     rdwKleur: 'ROOD',
-    p80KleurCode: '612',
+    p80KleurCode: '428',
     motor: '2.3 B5234T4 20V Turbo (250 pk)',
     motorcode: 'B5234T4',
     motorType: 'Turbo (HPT)',
@@ -492,7 +492,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 47,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '29-01-1998',
       datumEersteTenaamstellingInNL: '29-01-1998',
@@ -508,7 +508,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 1,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -543,7 +543,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 36,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '12-03-1999',
       datumEersteTenaamstellingInNL: '12-03-1999',
@@ -577,10 +577,10 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     generatie: 'P80',
     uitvoering: '2.0 10V Sedan Cassis',
     bouwjaar: 1999,
-    kleur: 'Cassis Pearl (423)',
+    kleur: 'Cassis Pearl (436)',
     kleurcode: '#581C87',
     rdwKleur: 'PAARS',
-    p80KleurCode: '423',
+    p80KleurCode: '436',
     motor: '2.0 B5202S 10V (126 pk)',
     motorcode: 'B5202S',
     motorType: 'Atmosferisch',
@@ -594,7 +594,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 40,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '28-04-1999',
       datumEersteTenaamstellingInNL: '28-04-1999',
@@ -645,7 +645,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 45,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '19-04-2000',
       datumEersteTenaamstellingInNL: '19-04-2000',
@@ -661,7 +661,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 1,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -671,7 +671,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     laatstBijgewerkt: 'RDW Register peildatum'
   },
 
-  // 14. Volvo C70 Coupé 2.5T - Tropic Green Metallic
+  // 14. Volvo C70 Coupé 2.5T - Turquoise Pearl
   {
     kenteken: 'SV-TF-28',
     cleanKenteken: 'SVTF28',
@@ -679,10 +679,10 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     generatie: 'P80',
     uitvoering: 'Coupé 2.5T LPT Handgeschakeld',
     bouwjaar: 1998,
-    kleur: 'Tropic Green Metallic (443)',
-    kleurcode: '#059669',
+    kleur: 'Turquoise Pearl (422)',
+    kleurcode: '#0F766E',
     rdwKleur: 'GROEN',
-    p80KleurCode: '443',
+    p80KleurCode: '422',
     motor: '2.4 B5254T LPT (193 pk)',
     motorcode: 'B5254T',
     motorType: 'Turbo (LPT)',
@@ -696,7 +696,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 39,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '29-01-1998',
       datumEersteTenaamstellingInNL: '29-01-1998',
@@ -747,7 +747,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 31,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '19-01-2001',
       datumEersteTenaamstellingInNL: '19-01-2001',
@@ -773,18 +773,18 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     laatstBijgewerkt: 'RDW Register peildatum'
   },
 
-  // 16. Volvo C70 Coupé 2.3 T5 - White Pearl Metallic
+  // 16. Volvo C70 Coupé 2.3 T5 - Polar White
   {
     kenteken: 'ZG-RX-14',
     cleanKenteken: 'ZGRX14',
     model: 'C70',
     generatie: 'P80',
-    uitvoering: 'Coupé 2.3 T5 GT White Pearl',
+    uitvoering: 'Coupé 2.3 T5 GT Polar White',
     bouwjaar: 1999,
-    kleur: 'White Pearl (239)',
-    kleurcode: '#F1F5F9',
+    kleur: 'Polar White (189)',
+    kleurcode: '#F8FAFC',
     rdwKleur: 'WIT',
-    p80KleurCode: '239',
+    p80KleurCode: '189',
     motor: '2.3 B5234T3 20V Turbo (240 pk)',
     motorcode: 'B5234T3',
     motorType: 'Turbo (HPT)',
@@ -798,7 +798,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 44,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '16-04-1999',
       datumEersteTenaamstellingInNL: '16-04-1999',
@@ -814,7 +814,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 1,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -832,10 +832,10 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     generatie: 'P80',
     uitvoering: 'R AWD Laser Blue 265 pk (MY2000)',
     bouwjaar: 2000,
-    kleur: 'Laser Blue Pearl (417)',
+    kleur: 'Laser Blue Metallic (441)',
     kleurcode: '#1D4ED8',
     rdwKleur: 'BLAUW',
-    p80KleurCode: '417',
+    p80KleurCode: '441',
     motor: '2.4 B5244T2 Turbo (265 pk)',
     motorcode: 'B5244T2',
     motorType: 'Turbo (HPT)',
@@ -849,7 +849,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 52,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '12-01-2000',
       datumEersteTenaamstellingInNL: '12-01-2000',
@@ -865,7 +865,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     },
     statistieken: {
       bekendeEigenaren: 1,
-      aantalFotos: 2,
+      aantalFotos: 0,
       aantalOnderhoud: 0,
       aantalModificaties: 0,
       aantalVerhalen: 0,
@@ -900,7 +900,7 @@ export const RDW_REGISTER_CARS: VolvoCar[] = [
     tellerstandOordeel: 'Logisch',
     historieScore: 37,
     isRdwRegisterOnly: true,
-    heroImage: 'https://images.unsplash.com/photo-1542282088-72c9c27ed0cd?auto=format&fit=crop&w=1600&q=80',
+    heroImage: '',
     rdwGegevens: {
       datumEersteToelating: '19-07-1996',
       datumEersteTenaamstellingInNL: '19-07-1996',

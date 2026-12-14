@@ -2,32 +2,39 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  Bell,
-  CheckCircle,
-  Camera,
-  Wrench,
-  UserCheck,
-  Sparkles,
-  ShieldCheck,
-  CheckCheck,
-  ArrowRight,
-  Car
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { Melding } from '@/types/volvo';
+import { GebruikerProfiel, Melding } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
+import { useLanguage } from '@/i18n/LanguageContext';
+
+type FilterType = 'alle' | 'ongelezen' | 'eigenaar' | 'foto' | 'onderhoud' | 'claim';
 
 export default function MeldingenPage() {
+  const { tr, tVal } = useLanguage();
+  const [mounted, setMounted] = useState(false);
+  const [currentUser, setCurrentUser] = useState<GebruikerProfiel | null>(null);
   const [notifications, setNotifications] = useState<Melding[]>([]);
-  const [activeFilter, setActiveFilter] = useState<'alle' | 'ongelezen' | 'eigenaar' | 'foto' | 'onderhoud' | 'claim'>('alle');
+  const [activeFilter, setActiveFilter] = useState<FilterType>('alle');
+
+  const typeLabel: Record<Melding['type'], string> = {
+    eigenaar: tr('Eigendom', 'Ownership'),
+    foto: tr('Foto', 'Photo'),
+    onderhoud: tr('Onderhoud', 'Maintenance'),
+    bijdrage: tr('Bijdrage', 'Contribution'),
+    claim: tr('Claim', 'Claim'),
+    sloop: tr('Sloopmelding', 'Scrapped'),
+  };
 
   const load = () => {
-    setNotifications(VolvoStore.getNotifications());
+    const user = VolvoStore.getCurrentUser();
+    setCurrentUser(user);
+    setNotifications(user ? VolvoStore.getNotifications() : []);
   };
 
   useEffect(() => {
+    setMounted(true);
     load();
     window.addEventListener('p80legacy_storage_updated', load);
     return () => window.removeEventListener('p80legacy_storage_updated', load);
@@ -43,6 +50,44 @@ export default function MeldingenPage() {
     load();
   };
 
+  if (!mounted) {
+    return (
+      <div className="flex-1 p-16 text-center text-sm text-neutral-500">
+        {tr('Laden...', 'Loading...')}
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="flex-1 flex items-center justify-center px-4 py-20">
+        <div className="max-w-md w-full border border-neutral-800 p-8 sm:p-10 space-y-6">
+          <div className="space-y-2">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+              {tr('Meldingen', 'Notifications')}
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+              {tr('Log in om meldingen te volgen', 'Sign in to follow updates')}
+            </h1>
+            <p className="text-sm text-neutral-400 leading-relaxed">
+              {tr(
+                "Met een account kun je P80 Volvo's volgen en updates ontvangen zodra er nieuwe foto's, onderhoud of eigenaren worden geregistreerd.",
+                'Create an account to follow P80 Volvos and receive updates whenever new photos, maintenance records or owners are added.'
+              )}
+            </p>
+          </div>
+          <Link
+            href="/profiel"
+            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm text-xs transition-colors"
+          >
+            <span>{tr('Inloggen of registreren', 'Sign in or register')}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const filteredNotifs = notifications.filter((n) => {
     if (activeFilter === 'ongelezen') return !n.gelezen;
     if (activeFilter === 'eigenaar') return n.type === 'eigenaar';
@@ -54,207 +99,124 @@ export default function MeldingenPage() {
 
   const unreadTotal = notifications.filter((n) => !n.gelezen).length;
 
-  const getTypeIcon = (type: Melding['type']) => {
-    switch (type) {
-      case 'eigenaar':
-        return <UserCheck className="w-5 h-5 text-emerald-400" />;
-      case 'foto':
-        return <Camera className="w-5 h-5 text-sky-400" />;
-      case 'onderhoud':
-        return <Wrench className="w-5 h-5 text-amber-400" />;
-      case 'claim':
-        return <ShieldCheck className="w-5 h-5 text-sky-300" />;
-      case 'bijdrage':
-      default:
-        return <Sparkles className="w-5 h-5 text-purple-400" />;
-    }
-  };
-
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8 flex-1 w-full">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-sm bg-blue-950/80 border border-blue-800/80 text-blue-300">
-              <Bell className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white flex items-center gap-2.5">
-                <span>Meldingen</span>
-                {unreadTotal > 0 && (
-                  <span className="text-xs bg-blue-600 text-white font-bold px-2 py-0.5 rounded-sm">
-                    {unreadTotal} nieuw
-                  </span>
-                )}
-              </h1>
-              <p className="text-xs sm:text-sm text-neutral-400 mt-0.5">
-                Alleen feitelijke gebeurtenissen van gevolgde Volvo’s. Geen likes, geen volgers, geen sociale druk.
-              </p>
-            </div>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-10 flex-1 w-full">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-neutral-800 pb-6">
+        <div className="space-y-1.5">
+          <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+            {tr('Activiteit', 'Activity')}
           </div>
+          <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-white">
+            {tr('Meldingen', 'Notifications')}
+            {unreadTotal > 0 && (
+              <span className="ml-3 text-base text-neutral-400 font-light tabular-nums">
+                ({unreadTotal} {tr('ongelezen', 'unread')})
+              </span>
+            )}
+          </h1>
+          <p className="text-sm text-neutral-400">
+            {tr(
+              "Feitelijke wijzigingen aan gevolgde Volvo's in het archief.",
+              'Updates on Volvos you follow in the archive.'
+            )}
+          </p>
         </div>
 
         {unreadTotal > 0 && (
           <button
+            type="button"
             onClick={handleMarkAllRead}
-            className="text-xs font-semibold text-neutral-300 hover:text-white bg-neutral-900 border border-neutral-700 hover:border-neutral-600 px-3.5 py-2 rounded-sm flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+            className="border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white px-4 py-2 rounded-sm text-xs self-start sm:self-auto transition-colors"
           >
-            <CheckCheck className="w-4 h-4 text-emerald-400" />
-            <span>Alles als gelezen markeren</span>
+            {tr('Alles als gelezen markeren', 'Mark all as read')}
           </button>
         )}
       </div>
 
-      {/* Filter Knoppen */}
-      <div className="flex flex-wrap gap-2 text-xs font-medium">
-        <button
-          onClick={() => setActiveFilter('alle')}
-          className={`px-3 py-1.5 rounded-sm transition-colors ${
-            activeFilter === 'alle'
-              ? 'bg-white text-neutral-950 font-bold'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-          }`}
-        >
-          Alle ({notifications.length})
-        </button>
-        <button
-          onClick={() => setActiveFilter('ongelezen')}
-          className={`px-3 py-1.5 rounded-sm transition-colors ${
-            activeFilter === 'ongelezen'
-              ? 'bg-white text-neutral-950 font-bold'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-          }`}
-        >
-          Ongelezen ({unreadTotal})
-        </button>
-        <button
-          onClick={() => setActiveFilter('eigenaar')}
-          className={`px-3 py-1.5 rounded-sm transition-colors ${
-            activeFilter === 'eigenaar'
-              ? 'bg-emerald-500 text-neutral-950 font-bold'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-          }`}
-        >
-          Eigenaren
-        </button>
-        <button
-          onClick={() => setActiveFilter('foto')}
-          className={`px-3 py-1.5 rounded-sm transition-colors ${
-            activeFilter === 'foto'
-              ? 'bg-sky-500 text-neutral-950 font-bold'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-          }`}
-        >
-          Nieuwe foto&apos;s
-        </button>
-        <button
-          onClick={() => setActiveFilter('onderhoud')}
-          className={`px-3 py-1.5 rounded-sm transition-colors ${
-            activeFilter === 'onderhoud'
-              ? 'bg-amber-500 text-neutral-950 font-bold'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-          }`}
-        >
-          Onderhoud
-        </button>
-        <button
-          onClick={() => setActiveFilter('claim')}
-          className={`px-3 py-1.5 rounded-sm transition-colors ${
-            activeFilter === 'claim'
-              ? 'bg-purple-500 text-neutral-950 font-bold'
-              : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-          }`}
-        >
-          Claims
-        </button>
+      <div className="flex flex-wrap gap-2 text-xs">
+        {(
+          [
+            { id: 'alle', label: `${tr('Alle', 'All')} (${notifications.length})` },
+            { id: 'ongelezen', label: `${tr('Ongelezen', 'Unread')} (${unreadTotal})` },
+            { id: 'eigenaar', label: tr('Eigenaren', 'Owners') },
+            { id: 'foto', label: tr("Foto's", 'Photos') },
+            { id: 'onderhoud', label: tr('Onderhoud', 'Maintenance') },
+            { id: 'claim', label: 'Claims' },
+          ] as const
+        ).map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => setActiveFilter(f.id)}
+            className={`px-3.5 py-2 rounded-sm border transition-colors ${
+              activeFilter === f.id
+                ? 'bg-white text-neutral-950 border-white font-medium'
+                : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-white hover:border-neutral-600'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
       </div>
 
-      {/* Meldingen Lijst */}
-      <div className="space-y-3">
-        {filteredNotifs.length === 0 ? (
-          <div className="bg-neutral-900/40 border border-neutral-800 rounded-sm p-12 text-center space-y-3">
-            <CheckCircle className="w-10 h-10 text-neutral-600 mx-auto" />
-            <h3 className="text-base font-bold text-neutral-200">
-              Geen meldingen gevonden
-            </h3>
-            <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-              Je bent helemaal bij! Zodra er een nieuwe foto, eigenaar of onderhoudsactie wordt toegevoegd aan een Volvo die je volgt, verschijnt die hier.
-            </p>
-          </div>
-        ) : (
-          filteredNotifs.map((n) => {
+      {filteredNotifs.length === 0 ? (
+        <p className="py-12 border-y border-neutral-800 text-sm text-neutral-500">
+          {tr('Geen meldingen voor dit filter.', 'No notifications for this filter.')}
+        </p>
+      ) : (
+        <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
+          {filteredNotifs.map((n) => {
             const clean = cleanKenteken(n.kenteken);
             return (
-              <div
+              <li
                 key={n.id}
-                className={`border rounded-sm p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
-                  n.gelezen
-                    ? 'bg-neutral-900/50 border-neutral-800 text-neutral-400'
-                    : 'bg-neutral-900 border-neutral-700/80 text-neutral-100 ring-1 ring-blue-500/20'
-                }`}
+                className="py-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-start md:items-center"
               >
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="p-2.5 rounded-sm bg-neutral-950 border border-neutral-800 shrink-0">
-                    {getTypeIcon(n.type)}
-                  </div>
-
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                <div className="md:col-span-3 space-y-1">
+                  <div className="flex items-center gap-2.5">
+                    {!n.gelezen && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                    )}
+                    <Link href={`/auto/${clean}`}>
                       <KentekenBadge kenteken={n.kenteken} size="sm" />
-                      <span className="text-xs font-semibold text-neutral-300">
-                        {n.autoModel}
-                      </span>
-                      <span className="text-[11px] text-neutral-500 font-mono">
-                        • {n.tijd}
-                      </span>
-                      {!n.gelezen && (
-                        <span className="w-2 h-2 rounded-full bg-blue-500" />
-                      )}
-                    </div>
-
-                    <h3 className="text-sm font-bold text-white truncate">
-                      {n.titel}
-                    </h3>
-
-                    <p className="text-xs text-neutral-300 leading-relaxed">
-                      {n.bericht}
-                    </p>
+                    </Link>
+                  </div>
+                  <div className="text-[11px] uppercase tracking-[0.14em] text-neutral-500">
+                    {typeLabel[n.type]} · {tVal(n.tijd)}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center pt-2 sm:pt-0 border-t sm:border-t-0 border-neutral-800/80 w-full sm:w-auto justify-between sm:justify-start">
+                <div className="md:col-span-6 space-y-1">
+                  <h3 className={`text-sm ${n.gelezen ? 'text-neutral-300' : 'text-white font-medium'}`}>
+                    {n.titel}
+                  </h3>
+                  <p className="text-xs text-neutral-400 leading-relaxed">{n.bericht}</p>
+                </div>
+
+                <div className="md:col-span-3 flex items-center md:justify-end gap-4 text-xs">
                   {!n.gelezen && (
                     <button
+                      type="button"
                       onClick={() => handleMarkAsRead(n.id)}
-                      className="text-xs text-neutral-400 hover:text-white px-2.5 py-1.5 rounded-sm hover:bg-neutral-800 transition-colors"
-                      title="Markeer als gelezen"
+                      className="text-neutral-500 hover:text-white transition-colors"
                     >
-                      Markeer gelezen
+                      {tr('Gelezen', 'Read')}
                     </button>
                   )}
-
                   <Link
                     href={`/auto/${clean}`}
-                    className="bg-neutral-800 hover:bg-neutral-700 text-sky-300 hover:text-sky-200 px-3.5 py-1.5 rounded-sm text-xs font-bold flex items-center gap-1.5 transition-colors border border-neutral-700"
+                    onClick={() => handleMarkAsRead(n.id)}
+                    className="inline-flex items-center gap-1 text-neutral-200 hover:text-white transition-colors"
                   >
-                    <span>Bekijk auto</span>
+                    <span>{tr('Openen', 'Open')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-              </div>
+              </li>
             );
-          })
-        )}
-      </div>
-
-      {/* Filosofie herinnering */}
-      <div className="bg-neutral-950 border border-neutral-800/80 rounded-sm p-5 text-xs text-neutral-400 flex items-center gap-3">
-        <Car className="w-5 h-5 text-neutral-500 shrink-0" />
-        <p>
-          In P80 Legacy ontvang je uitsluitend updates over de levensloop van de klassiekers zelf. Geen interactieve notificaties zoals likes of volgers-aantallen, want de auto is de hoofdpersoon.
-        </p>
-      </div>
+          })}
+        </ul>
+      )}
     </div>
   );
 }
