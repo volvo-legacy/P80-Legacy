@@ -121,13 +121,38 @@ grant execute on function public.delete_my_account(boolean) to authenticated;
 
 -- 5. Scherm kolom 'user_email' op publieke tabellen volledig af voor publieke & browser-queries
 --    (Alleen de beveiligde /api/admin/data server-route met service_role kan e-mailadressen lezen)
-revoke select (user_email) on public.owners from anon, authenticated;
-revoke select (user_email) on public.photos from anon, authenticated;
-revoke select (user_email) on public.maintenance from anon, authenticated;
-revoke select (user_email) on public.modifications from anon, authenticated;
-revoke select (user_email) on public.damages from anon, authenticated;
-revoke select (user_email) on public.stories from anon, authenticated;
-revoke select (user_email) on public.project_vehicles from anon, authenticated;
+revoke select on public.owners from anon, authenticated;
+grant select (id, car_kenteken, clean_kenteken, user_id, naam, periode, is_huidig, slot_type, verificatie_niveau, verificatie_label, bijdragen_aantal, opmerking, created_at)
+  on public.owners to anon, authenticated;
+
+revoke select on public.photos from anon, authenticated;
+grant select (id, car_kenteken, clean_kenteken, user_id, jaar, datum, titel, omschrijving, url, toegevoegd_door, tijdperk, created_at)
+  on public.photos to anon, authenticated;
+
+revoke select on public.maintenance from anon, authenticated;
+grant select (id, car_kenteken, clean_kenteken, user_id, datum, kilometerstand, onderdeel, omschrijving, heeft_factuur, factuur_referentie, afbeeldingen, toegevoegd_door, created_at)
+  on public.maintenance to anon, authenticated;
+
+revoke select on public.modifications from anon, authenticated;
+grant select (id, car_kenteken, clean_kenteken, user_id, datum, categorie, titel, omschrijving, afbeeldingen, toegevoegd_door, created_at)
+  on public.modifications to anon, authenticated;
+
+revoke select on public.damages from anon, authenticated;
+grant select (id, car_kenteken, clean_kenteken, user_id, datum, omschrijving, herstelstatus, afbeeldingen, toegevoegd_door, created_at)
+  on public.damages to anon, authenticated;
+
+revoke select on public.stories from anon, authenticated;
+grant select (id, car_kenteken, clean_kenteken, user_id, datum, titel, tekst, auteur, periode, afbeeldingen, created_at)
+  on public.stories to anon, authenticated;
+
+revoke select on public.project_vehicles from anon, authenticated;
+grant select (id, kenteken, clean_kenteken, user_id, model, handelsbenaming,bouwjaar, fase, streefjaar, toelichting, jaar, datum, gemeld_door, project_foto_url, verificatie_status, created_at)
+  on public.project_vehicles to anon, authenticated;
+
+-- Kort reeds bestaande volledige achternamen in publieke tabellen af naar "Voornaam A."
+update public.owners
+set naam = split_part(trim(naam), ' ', 1) || ' ' || upper(left(split_part(trim(naam), ' ', 2), 1)) || '.'
+where trim(naam) like '% %' and right(trim(naam), 1) <> '.';
 
 -- 6. Strikte Row Level Security (RLS) Policies
 
@@ -136,6 +161,10 @@ drop policy if exists "p80_cloud_select" on public.profiles;
 drop policy if exists "p80_cloud_insert" on public.profiles;
 drop policy if exists "p80_cloud_update" on public.profiles;
 drop policy if exists "p80_cloud_delete" on public.profiles;
+drop policy if exists "p80_profiles_own_select" on public.profiles;
+drop policy if exists "p80_profiles_own_insert" on public.profiles;
+drop policy if exists "p80_profiles_own_update" on public.profiles;
+drop policy if exists "p80_profiles_own_delete" on public.profiles;
 
 create policy "p80_profiles_own_select"
   on public.profiles for select
