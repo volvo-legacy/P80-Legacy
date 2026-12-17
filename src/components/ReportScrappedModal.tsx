@@ -112,6 +112,7 @@ export function ReportScrappedModal({
 
   const cleanPlate = cleanKenteken(kentekenInput);
   const isPlateLocked = Boolean(initialVehicle);
+  const isCurrentOwner = VolvoStore.isCurrentCarOwner(cleanPlate);
 
   const handleRdwCheck = async () => {
     if (cleanPlate.length < 4) {
@@ -291,6 +292,15 @@ export function ReportScrappedModal({
             </div>
           ) : (
             <>
+              {isCurrentOwner && (
+                <div className="border border-emerald-800/60 bg-emerald-950/20 px-3.5 py-2.5 rounded-sm text-xs text-emerald-300">
+                  {tr(
+                    'Als geregistreerde huidige eigenaar wordt jouw sloopafmelding direct gevalideerd.',
+                    'As the registered current owner, your scrapping report is verified immediately.'
+                  )}
+                </div>
+              )}
+
               {isPlateLocked && initialVehicle ? (
                 <div className="border border-neutral-800 p-3.5 flex items-center gap-3">
                   <KentekenBadge kenteken={initialVehicle.kenteken} size="sm" />

@@ -224,7 +224,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(resAfterScrap.totaal, resAsc.totaal - 1);
   });
 
-  it('maps full RDW vehicle + fuel rows without duplicate model names, fake 136 pk, or wrong colors', () => {
+  it('maps full RDW vehicle + fuel rows without duplicate model names, fake 136 pk, or wrong colors', async () => {
     // 1. 850 2.0 I 20V AUT. in BLAUW (105 kW = 143 pk)
     const r1 = mapFullRdwVehicleToVolvoCar(
       {
@@ -847,5 +847,46 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     VolvoStore.removeProject('TJ-FN-04');
     assert.equal(VolvoStore.getProjectRecord('TJ-FN-04'), null);
     assert.equal(VolvoStore.canReportScrapped('TJ-FN-04').allowed, true);
+
+    // 18. Huidige eigenaar meldingen worden direct geverifieerd zonder admin review
+    const ownerReg = await VolvoStore.registerUser({
+      naam: 'C70 Bezitter',
+      email: 'c70.bezitter@example.com',
+      password: 'veilig-wachtwoord',
+    });
+    assert.equal(ownerReg.ok, true);
+
+    VolvoStore.claimVolvo({
+      kenteken: 'TJ-FN-04',
+      naam: 'C70 Bezitter',
+      periode: '2022 - heden',
+      isHuidig: true,
+      slotType: 'huidig',
+      verificatieNiveau: 3,
+    });
+    assert.equal(VolvoStore.isCurrentCarOwner('TJ-FN-04'), true);
+
+    const autoVerifiedProject = VolvoStore.reportProject({
+      kenteken: 'TJ-FN-04',
+      model: 'C70',
+      fase: 'Technisch herstel (motor / bak / onderstel)',
+      gemeldDoor: 'C70 Bezitter',
+      jaar: 2026,
+      datum: '17 december 2026',
+    });
+    assert.equal(autoVerifiedProject.verificatieStatus, 'geverifieerd');
+
+    const autoVerifiedScrap = VolvoStore.reportScrapped({
+      kenteken: 'TJ-FN-04',
+      model: 'C70',
+      wasApkGeldig: false,
+      reden: 'Gedemonteerd / donorauto',
+      jaar: 2026,
+      datum: '17 december 2026',
+      gemeldDoor: 'C70 Bezitter',
+    });
+    assert.equal(autoVerifiedScrap.verificatieStatus, 'geverifieerd');
+
+    VolvoStore.restoreScrapped('TJ-FN-04');
   });
 });

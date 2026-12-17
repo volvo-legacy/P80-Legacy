@@ -2286,6 +2286,7 @@ export const VolvoStore = {
     const formatted = formatKenteken(clean);
     const existing = this.getAllScrapped();
     const existingRecord = existing.find((s) => s.cleanKenteken === clean);
+    const isCurrentOwner = this.isCurrentCarOwner(clean);
 
     const record: SloopMelding = {
       id: existingRecord?.id || `scrap-${Date.now()}`,
@@ -2301,7 +2302,7 @@ export const VolvoStore = {
       datum: data.datum,
       gemeldDoor: data.gemeldDoor.trim() || 'Community lid',
       bewijsFotoUrl: data.bewijsFotoUrl?.trim() || undefined,
-      verificatieStatus: 'gemeld',
+      verificatieStatus: isCurrentOwner ? 'geverifieerd' : 'gemeld',
     };
 
     const filtered = existing.filter((s) => s.cleanKenteken !== clean);
@@ -2414,6 +2415,18 @@ export const VolvoStore = {
     return this.getAllProjects().find((p) => p.cleanKenteken === clean) || null;
   },
 
+  isCurrentCarOwner(kenteken: string): boolean {
+    const clean = cleanKenteken(kenteken);
+    const current = this.getCurrentUser();
+    if (!current) return false;
+
+    const owners = this.getOwners(clean);
+    const curOwner = owners.find((o) => o.isHuidig);
+    if (!curOwner) return false;
+
+    return matchesUserIdentity(curOwner.userId, curOwner.userEmail, curOwner.naam, current);
+  },
+
   isProjectOwner(kenteken: string): boolean {
     const project = this.getProjectRecord(kenteken);
     if (!project) return false;
@@ -2449,6 +2462,7 @@ export const VolvoStore = {
     const existingRecord = existing.find((p) => p.cleanKenteken === clean);
     const currentUser = this.getCurrentUser();
     assertAuthenticatedInBrowser(currentUser);
+    const isCurrentOwner = this.isCurrentCarOwner(clean);
 
     const record: ProjectMelding = {
       id: existingRecord?.id || `proj-${Date.now()}`,
@@ -2468,7 +2482,10 @@ export const VolvoStore = {
       datum: data.datum,
       gemeldDoor: data.gemeldDoor.trim() || currentUser?.naam || 'Community lid',
       projectFotoUrl: data.projectFotoUrl?.trim() || existingRecord?.projectFotoUrl || undefined,
-      verificatieStatus: existingRecord?.verificatieStatus || 'gemeld',
+      verificatieStatus:
+        isCurrentOwner || existingRecord?.verificatieStatus === 'geverifieerd'
+          ? 'geverifieerd'
+          : 'gemeld',
     };
 
     const filtered = existing.filter((p) => p.cleanKenteken !== clean);
