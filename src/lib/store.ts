@@ -478,6 +478,40 @@ export const VolvoStore = {
           }
         }
 
+        // Filter bekende spook-tijdlijn/notificaties van mislukte uploads uit
+        const GHOST_TIMELINE_IDS = new Set([
+          'tl-1797531999520',
+          'tl-1797532024958',
+          'tl-1797532081754',
+          'tl-1797532416361',
+        ]);
+        const GHOST_NOTIF_IDS = new Set([
+          'notif-1797531999522',
+          'notif-1797532024960',
+          'notif-1797532081757',
+          'notif-1797532416365',
+        ]);
+
+        if (snap.timeline !== null) {
+          const hadGhosts = snap.timeline.some((e) => GHOST_TIMELINE_IDS.has(e.id));
+          snap.timeline = snap.timeline.filter((e) => !GHOST_TIMELINE_IDS.has(e.id));
+          if (hadGhosts) {
+            for (const id of GHOST_TIMELINE_IDS) {
+              deleteRecordFromSupabase('timeline_events', 'id', id).catch(() => {});
+            }
+          }
+        }
+
+        if (snap.notifications !== null) {
+          const hadGhostNotifs = snap.notifications.some((n) => GHOST_NOTIF_IDS.has(n.id));
+          snap.notifications = snap.notifications.filter((n) => !GHOST_NOTIF_IDS.has(n.id));
+          if (hadGhostNotifs) {
+            for (const id of GHOST_NOTIF_IDS) {
+              deleteRecordFromSupabase('notifications', 'id', id).catch(() => {});
+            }
+          }
+        }
+
         // 4. Herstel eventuele projectmeldingen die wel in timeline_events stonden maar nog niet in project_vehicles
         if (snap.timeline !== null && snap.projects !== null) {
           const existingProjectPlates = new Set(snap.projects.map((p) => p.cleanKenteken));
@@ -2560,6 +2594,15 @@ export const VolvoStore = {
       all.filter((e) => e.id !== eventId)
     );
     deleteRecordFromSupabase('timeline_events', 'id', eventId).catch(() => {});
+  },
+
+  deleteNotification(notificationId: string): void {
+    const all = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
+    safeSet(
+      STORAGE_KEYS.NOTIFICATIONS,
+      all.filter((n) => n.id !== notificationId)
+    );
+    deleteRecordFromSupabase('notifications', 'id', notificationId).catch(() => {});
   },
 
   updateCarDetails(
