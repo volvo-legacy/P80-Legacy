@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { CloudSyncProvider } from '@/components/CloudSyncProvider';
 import { LanguageProvider } from '@/i18n/LanguageContext';
 
 const geistSans = Geist({
@@ -33,6 +34,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100 selection:bg-white selection:text-neutral-950">
         <LanguageProvider>
+          <CloudSyncProvider />
           <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
             <Navbar />
           </Suspense>

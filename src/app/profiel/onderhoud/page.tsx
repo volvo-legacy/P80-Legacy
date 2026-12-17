@@ -34,6 +34,7 @@ export default function OnderhoudsRegistratiesPage() {
   useEffect(() => {
     setMounted(true);
     load();
+    VolvoStore.syncFromCloud().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', load);
     return () => window.removeEventListener('p80legacy_storage_updated', load);
   }, []);

@@ -275,6 +275,8 @@ export interface OnderhoudRecord {
 export interface ModificatieRecord {
   id: string;
   carKenteken: string;
+  userId?: string;
+  userEmail?: string;
   datum: string;
   categorie: 'Motor' | 'Onderstel' | 'Remmen' | 'Interieur' | 'Exterieur' | 'Audio' | 'Elektronica';
   titel: string;
@@ -286,6 +288,8 @@ export interface ModificatieRecord {
 export interface SchadeRecord {
   id: string;
   carKenteken: string;
+  userId?: string;
+  userEmail?: string;
   datum: string;
   omschrijving: string;
   herstelstatus: 'Volledig hersteld' | 'Deels hersteld' | 'Onhersteld';

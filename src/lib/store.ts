@@ -20,7 +20,7 @@ import type {
   Melding,
   GebruikerProfiel,
   UserRole,
-  VerificationLevel
+  VerificationLevel,
 } from '../types/volvo.ts';
 import {
   INITIAL_CARS,
@@ -32,16 +32,13 @@ import {
   INITIAL_DAMAGES,
   INITIAL_STORIES,
   INITIAL_NOTIFICATIONS,
-  INITIAL_USER_PROFILE
+  INITIAL_USER_PROFILE,
 } from '../data/mockVolvoData.ts';
 import { getCompleteSurvivalRegister } from '../data/rdwSurvivalRegister.ts';
 import { RDW_KLEUREN, getP80ColorByCode } from '../data/p80Colors.ts';
 import { cleanKenteken, formatKenteken } from '../utils/kenteken.ts';
 import { calculateHistorieScore } from '../utils/score.ts';
-import type {
-  ActiveUserSession,
-  StoredAccount,
-} from '../utils/userAuth.ts';
+import type { ActiveUserSession, StoredAccount } from '../utils/userAuth.ts';
 import {
   authenticateFromAccountList,
   normalizeEmail,
@@ -52,7 +49,13 @@ import {
   signUpWithSupabase,
   signInWithSupabase,
   signOutFromSupabase,
+  getActiveSupabaseAuthProfile,
+  fetchProfileFromSupabase,
+  syncProfileToSupabase,
+  fetchFullArchiveFromSupabase,
   syncCarToSupabase,
+  syncTimelineEventToSupabase,
+  deleteTimelineEventsByTypeFromSupabase,
   syncPhotoToSupabase,
   syncMaintenanceToSupabase,
   syncModToSupabase,
@@ -60,7 +63,9 @@ import {
   syncStoryToSupabase,
   syncOwnerToSupabase,
   syncScrappedToSupabase,
-  deleteRecordFromSupabase
+  syncProjectToSupabase,
+  syncNotificationToSupabase,
+  deleteRecordFromSupabase,
 } from './supabase.ts';
 
 export interface ArchiveBackupPayload {
@@ -82,6 +87,7 @@ export { calculateHistorieScore };
 
 const CLEAN_STORAGE_EPOCH_KEY = 'p80legacy_clean_epoch';
 const CLEAN_STORAGE_EPOCH_VALUE = '20261217_clean_v2';
+const CLOUD_MIGRATED_KEY = 'p80legacy_cloud_migrated_v1';
 
 const STORAGE_KEYS = {
   CARS: 'p80legacy_cars_v15',
@@ -95,12 +101,15 @@ const STORAGE_KEYS = {
   SCRAPPED: 'p80legacy_scrapped_v3',
   PROJECTS: 'p80legacy_projects_v1',
   NOTIFICATIONS: 'p80legacy_notifications_v5',
+  READ_NOTIF_IDS: 'p80legacy_read_notif_ids_v1',
   PROFILE: 'p80legacy_profile_v5',
+  CLOUD_PROFILE: 'p80legacy_cloud_profile_v1',
   ACCOUNTS: 'p80legacy_accounts_v2',
-  SESSION: 'p80legacy_session_v2'
+  SESSION: 'p80legacy_session_v2',
 };
 
 let epochChecked = false;
+let inFlightCloudSync: Promise<void> | null = null;
 
 function ensureCleanStorageEpoch(): void {
   if (epochChecked || typeof window === 'undefined') return;
@@ -140,23 +149,343 @@ function safeGet<T>(key: string, fallback: T): T {
   }
 }
 
-function safeSet<T>(key: string, val: T): void {
+function safeSetSilent<T>(key: string, val: T): boolean {
+  const serialized = JSON.stringify(val);
   if (typeof window === 'undefined') {
-    inMemoryNodeStore.set(key, JSON.stringify(val));
-    return;
+    const prev = inMemoryNodeStore.get(key);
+    inMemoryNodeStore.set(key, serialized);
+    return prev !== serialized;
   }
   ensureCleanStorageEpoch();
   try {
-    localStorage.setItem(key, JSON.stringify(val));
-    window.dispatchEvent(new Event('p80legacy_storage_updated'));
+    const prev = localStorage.getItem(key);
+    if (prev === serialized) return false;
+    localStorage.setItem(key, serialized);
+    return true;
   } catch (e) {
     console.error('LocalStorage write error:', e);
+    return false;
   }
 }
 
-// calculateHistorieScore is imported and re-exported from @/utils/score
+function safeSet<T>(key: string, val: T): void {
+  safeSetSilent(key, val);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('p80legacy_storage_updated'));
+  }
+}
+
+function matchesUserIdentity(
+  recordUserId: string | undefined,
+  recordEmail: string | undefined,
+  recordAuthorName: string | undefined,
+  current: GebruikerProfiel
+): boolean {
+  if (recordUserId && current.id && recordUserId === current.id) return true;
+  if (
+    recordEmail &&
+    current.email &&
+    normalizeEmail(recordEmail) === normalizeEmail(current.email)
+  ) {
+    return true;
+  }
+  const normName = current.naam.trim().toLowerCase();
+  if (
+    !recordUserId &&
+    !recordEmail &&
+    normName &&
+    (recordAuthorName || '').trim().toLowerCase() === normName
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export const VolvoStore = {
+  /**
+   * Synchroniseert alle collecties en het actieve gebruikersprofiel twee-richtings
+   * met Supabase Cloud. Bestaande lokale bijdragen op een apparaat worden eenmalig
+   * automatisch gemigreerd naar Supabase zodat geen enkele claim of foto verloren gaat.
+   */
+  async syncFromCloud(): Promise<void> {
+    if (!isSupabaseConfigured || typeof window === 'undefined') return;
+    if (inFlightCloudSync) return inFlightCloudSync;
+
+    inFlightCloudSync = (async () => {
+      try {
+        ensureCleanStorageEpoch();
+        let anyChanged = false;
+        const alreadyMigrated = localStorage.getItem(CLOUD_MIGRATED_KEY) === 'true';
+
+        // 1. Herstel of ververs het actieve gebruikersprofiel vanuit Supabase
+        const localSession = safeGet<ActiveUserSession | null>(STORAGE_KEYS.SESSION, null);
+        const localProfileBefore = this.getCurrentUser();
+
+        let cloudProfileData = await getActiveSupabaseAuthProfile();
+        if (!cloudProfileData && localSession) {
+          cloudProfileData = await fetchProfileFromSupabase(
+            localSession.accountId,
+            localSession.email
+          );
+        }
+
+        if (cloudProfileData) {
+          const mergedFollows = Array.from(
+            new Set([
+              ...cloudProfileData.profile.gevolgdeKentekens,
+              ...(!alreadyMigrated && localProfileBefore
+                ? localProfileBefore.gevolgdeKentekens
+                : []),
+            ])
+          );
+          const localReadIds = safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []);
+          const mergedReadIds = Array.from(
+            new Set([...cloudProfileData.gelezenMeldingIds, ...localReadIds])
+          );
+
+          const nextProfile: GebruikerProfiel = {
+            ...cloudProfileData.profile,
+            gevolgdeKentekens: mergedFollows,
+          };
+
+          if (safeSetSilent(STORAGE_KEYS.CLOUD_PROFILE, nextProfile)) anyChanged = true;
+          if (safeSetSilent(STORAGE_KEYS.READ_NOTIF_IDS, mergedReadIds)) anyChanged = true;
+          if (
+            safeSetSilent<ActiveUserSession>(STORAGE_KEYS.SESSION, {
+              accountId: nextProfile.id,
+              email: nextProfile.email || localSession?.email || '',
+            })
+          ) {
+            anyChanged = true;
+          }
+
+          if (
+            mergedFollows.length !== cloudProfileData.profile.gevolgdeKentekens.length ||
+            mergedReadIds.length !== cloudProfileData.gelezenMeldingIds.length
+          ) {
+            syncProfileToSupabase(nextProfile, mergedReadIds).catch(() => {});
+          }
+        }
+
+        // 2. Haal het volledige archief op vanuit Supabase
+        const snap = await fetchFullArchiveFromSupabase();
+        if (!snap) {
+          if (anyChanged) window.dispatchEvent(new Event('p80legacy_storage_updated'));
+          return;
+        }
+
+        // 3. Eenmalige automatische migratie van eventuele lokale browser-items naar Supabase
+        if (!alreadyMigrated && snap.schemaReady) {
+          const localCars = safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS);
+          const localOwners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+          const localTimeline = safeGet<TimelineEvent[]>(
+            STORAGE_KEYS.TIMELINE,
+            INITIAL_TIMELINE_EVENTS
+          );
+          const localPhotos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+          const localMaint = safeGet<OnderhoudRecord[]>(
+            STORAGE_KEYS.MAINTENANCE,
+            INITIAL_MAINTENANCE
+          );
+          const localMods = safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS);
+          const localDamages = safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES);
+          const localStories = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+          const localScrapped = safeGet<SloopMelding[]>(STORAGE_KEYS.SCRAPPED, []);
+          const localProjects = safeGet<ProjectMelding[]>(STORAGE_KEYS.PROJECTS, []);
+          const localNotifs = safeGet<Melding[]>(
+            STORAGE_KEYS.NOTIFICATIONS,
+            INITIAL_NOTIFICATIONS
+          );
+
+          const activeUser = this.getCurrentUser();
+          const referencedPlates = new Set<string>();
+          for (const o of localOwners) referencedPlates.add(cleanKenteken(o.carKenteken));
+          for (const p of localPhotos) referencedPlates.add(cleanKenteken(p.carKenteken));
+          for (const m of localMaint) referencedPlates.add(cleanKenteken(m.carKenteken));
+          for (const m of localMods) referencedPlates.add(cleanKenteken(m.carKenteken));
+          for (const d of localDamages) referencedPlates.add(cleanKenteken(d.carKenteken));
+          for (const s of localStories) referencedPlates.add(cleanKenteken(s.carKenteken));
+          for (const sc of localScrapped) referencedPlates.add(sc.cleanKenteken);
+          for (const pr of localProjects) referencedPlates.add(pr.cleanKenteken);
+
+          const pushTasks: Promise<void>[] = [];
+
+          const cloudCarPlates = new Set((snap.cars || []).map((c) => c.cleanKenteken));
+          for (const c of localCars) {
+            if (
+              !cloudCarPlates.has(c.cleanKenteken) &&
+              (!c.isRdwRegisterOnly || referencedPlates.has(c.cleanKenteken))
+            ) {
+              const normalizedCar = referencedPlates.has(c.cleanKenteken)
+                ? { ...c, isRdwRegisterOnly: false }
+                : c;
+              snap.cars = [normalizedCar, ...(snap.cars || [])];
+              pushTasks.push(syncCarToSupabase(normalizedCar));
+            }
+          }
+
+          const cloudOwnerIds = new Set((snap.owners || []).map((o) => o.id));
+          for (const o of localOwners) {
+            if (!cloudOwnerIds.has(o.id)) {
+              const enriched: EigenaarRecord = {
+                ...o,
+                userEmail:
+                  o.userEmail ||
+                  (activeUser &&
+                  o.naam.trim().toLowerCase() === activeUser.naam.trim().toLowerCase()
+                    ? activeUser.email
+                    : undefined),
+                userId:
+                  activeUser &&
+                  ((o.userEmail &&
+                    activeUser.email &&
+                    normalizeEmail(o.userEmail) === normalizeEmail(activeUser.email)) ||
+                    (!o.userEmail &&
+                      o.naam.trim().toLowerCase() === activeUser.naam.trim().toLowerCase()))
+                    ? activeUser.id
+                    : o.userId,
+              };
+              snap.owners = [enriched, ...(snap.owners || [])];
+              pushTasks.push(syncOwnerToSupabase(enriched));
+            }
+          }
+
+          const cloudTimelineIds = new Set((snap.timeline || []).map((e) => e.id));
+          for (const e of localTimeline) {
+            if (!cloudTimelineIds.has(e.id)) {
+              snap.timeline = [e, ...(snap.timeline || [])];
+              pushTasks.push(syncTimelineEventToSupabase(e));
+            }
+          }
+
+          const cloudPhotoIds = new Set((snap.photos || []).map((p) => p.id));
+          for (const p of localPhotos) {
+            if (!cloudPhotoIds.has(p.id)) {
+              snap.photos = [p, ...(snap.photos || [])];
+              pushTasks.push(syncPhotoToSupabase(p));
+            }
+          }
+
+          const cloudMaintIds = new Set((snap.maintenance || []).map((m) => m.id));
+          for (const m of localMaint) {
+            if (!cloudMaintIds.has(m.id)) {
+              snap.maintenance = [m, ...(snap.maintenance || [])];
+              pushTasks.push(syncMaintenanceToSupabase(m));
+            }
+          }
+
+          const cloudModIds = new Set((snap.mods || []).map((m) => m.id));
+          for (const m of localMods) {
+            if (!cloudModIds.has(m.id)) {
+              snap.mods = [m, ...(snap.mods || [])];
+              pushTasks.push(syncModToSupabase(m));
+            }
+          }
+
+          const cloudDamageIds = new Set((snap.damages || []).map((d) => d.id));
+          for (const d of localDamages) {
+            if (!cloudDamageIds.has(d.id)) {
+              snap.damages = [d, ...(snap.damages || [])];
+              pushTasks.push(syncDamageToSupabase(d));
+            }
+          }
+
+          const cloudStoryIds = new Set((snap.stories || []).map((s) => s.id));
+          for (const s of localStories) {
+            if (!cloudStoryIds.has(s.id)) {
+              snap.stories = [s, ...(snap.stories || [])];
+              pushTasks.push(syncStoryToSupabase(s));
+            }
+          }
+
+          const cloudScrappedPlates = new Set((snap.scrapped || []).map((s) => s.cleanKenteken));
+          for (const s of localScrapped) {
+            if (!cloudScrappedPlates.has(s.cleanKenteken)) {
+              snap.scrapped = [s, ...(snap.scrapped || [])];
+              pushTasks.push(syncScrappedToSupabase(s));
+            }
+          }
+
+          const cloudProjectPlates = new Set((snap.projects || []).map((p) => p.cleanKenteken));
+          for (const p of localProjects) {
+            if (!cloudProjectPlates.has(p.cleanKenteken)) {
+              snap.projects = [p, ...(snap.projects || [])];
+              pushTasks.push(syncProjectToSupabase(p));
+            }
+          }
+
+          const cloudNotifIds = new Set((snap.notifications || []).map((n) => n.id));
+          for (const n of localNotifs) {
+            if (!cloudNotifIds.has(n.id)) {
+              snap.notifications = [n, ...(snap.notifications || [])];
+              pushTasks.push(syncNotificationToSupabase(n));
+            }
+          }
+
+          if (pushTasks.length > 0) {
+            await Promise.allSettled(pushTasks);
+          }
+
+          try {
+            localStorage.setItem(CLOUD_MIGRATED_KEY, 'true');
+          } catch {
+            // ignore
+          }
+        }
+
+        // 4. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache
+        if (snap.cars !== null && safeSetSilent(STORAGE_KEYS.CARS, snap.cars)) anyChanged = true;
+        if (snap.owners !== null && safeSetSilent(STORAGE_KEYS.OWNERS, snap.owners)) {
+          anyChanged = true;
+        }
+        if (snap.timeline !== null && safeSetSilent(STORAGE_KEYS.TIMELINE, snap.timeline)) {
+          anyChanged = true;
+        }
+        if (snap.photos !== null && safeSetSilent(STORAGE_KEYS.PHOTOS, snap.photos)) {
+          anyChanged = true;
+        }
+        if (
+          snap.maintenance !== null &&
+          safeSetSilent(STORAGE_KEYS.MAINTENANCE, snap.maintenance)
+        ) {
+          anyChanged = true;
+        }
+        if (snap.mods !== null && safeSetSilent(STORAGE_KEYS.MODS, snap.mods)) anyChanged = true;
+        if (snap.damages !== null && safeSetSilent(STORAGE_KEYS.DAMAGES, snap.damages)) {
+          anyChanged = true;
+        }
+        if (snap.stories !== null && safeSetSilent(STORAGE_KEYS.STORIES, snap.stories)) {
+          anyChanged = true;
+        }
+        if (snap.scrapped !== null && safeSetSilent(STORAGE_KEYS.SCRAPPED, snap.scrapped)) {
+          anyChanged = true;
+        }
+        if (snap.projects !== null && safeSetSilent(STORAGE_KEYS.PROJECTS, snap.projects)) {
+          anyChanged = true;
+        }
+
+        if (snap.notifications !== null) {
+          const readSet = new Set(safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []));
+          const hydratedNotifs = snap.notifications.map((n) => ({
+            ...n,
+            gelezen: readSet.has(n.id),
+          }));
+          if (safeSetSilent(STORAGE_KEYS.NOTIFICATIONS, hydratedNotifs)) {
+            anyChanged = true;
+          }
+        }
+
+        if (anyChanged) {
+          window.dispatchEvent(new Event('p80legacy_storage_updated'));
+        }
+      } finally {
+        inFlightCloudSync = null;
+      }
+    })();
+
+    return inFlightCloudSync;
+  },
+
   getCars(): VolvoCar[] {
     return safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS);
   },
@@ -170,15 +499,29 @@ export const VolvoStore = {
   saveCar(car: VolvoCar): void {
     const cars = this.getCars();
     const existingIdx = cars.findIndex((c) => c.cleanKenteken === car.cleanKenteken);
+    let carToPersist = car;
     let updated: VolvoCar[];
+
     if (existingIdx >= 0) {
+      const existing = cars[existingIdx];
+      if (
+        car.isRdwRegisterOnly &&
+        (!existing.isRdwRegisterOnly || existing.specsGeverifieerdDoorEigenaar)
+      ) {
+        carToPersist = {
+          ...existing,
+          apkStatus: car.apkStatus,
+          apkGeldigTot: car.apkGeldigTot,
+          apkIsGeldig: car.apkIsGeldig,
+        };
+      }
       updated = [...cars];
-      updated[existingIdx] = car;
+      updated[existingIdx] = carToPersist;
     } else {
-      updated = [car, ...cars];
+      updated = [carToPersist, ...cars];
     }
     safeSet(STORAGE_KEYS.CARS, updated);
-    syncCarToSupabase(car).catch(() => {});
+    syncCarToSupabase(carToPersist).catch(() => {});
   },
 
   getTimeline(kenteken: string): TimelineEvent[] {
@@ -241,18 +584,63 @@ export const VolvoStore = {
   },
 
   getNotifications(): Melding[] {
-    return safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
+    const raw = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
+    const readIds = new Set(safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []));
+    return raw.map((n) => (readIds.has(n.id) ? { ...n, gelezen: true } : n));
   },
 
   getCurrentUser(): GebruikerProfiel | null {
     const session = safeGet<ActiveUserSession | null>(STORAGE_KEYS.SESSION, null);
     if (!session) return null;
 
-    const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
-    const found =
-      accounts.find((a) => a.id === session.accountId) ||
-      accounts.find((a) => a.email === session.email);
-    return found ? found.profile : null;
+    let baseProfile: GebruikerProfiel | null = null;
+    const cloudProfile = safeGet<GebruikerProfiel | null>(STORAGE_KEYS.CLOUD_PROFILE, null);
+    if (
+      cloudProfile &&
+      (cloudProfile.id === session.accountId ||
+        (cloudProfile.email &&
+          session.email &&
+          normalizeEmail(cloudProfile.email) === normalizeEmail(session.email)))
+    ) {
+      baseProfile = cloudProfile;
+    }
+
+    if (!baseProfile) {
+      const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+      const found =
+        accounts.find((a) => a.id === session.accountId) ||
+        accounts.find((a) => normalizeEmail(a.email) === normalizeEmail(session.email));
+      baseProfile = found ? found.profile : null;
+    }
+
+    if (!baseProfile) return null;
+
+    // Bereken actuele tellers altijd live op basis van de gesynchroniseerde records
+    const allOwners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+    const allPhotos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+    const allStories = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+    const allMaint = safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
+
+    const claimsCount = allOwners.filter((o) =>
+      matchesUserIdentity(o.userId, o.userEmail, o.naam, baseProfile!)
+    ).length;
+    const photosCount = allPhotos.filter((p) =>
+      matchesUserIdentity(p.userId, p.userEmail, p.toegevoegdDoor, baseProfile!)
+    ).length;
+    const storiesCount = allStories.filter((s) =>
+      matchesUserIdentity(s.userId, s.userEmail, s.auteur, baseProfile!)
+    ).length;
+    const maintCount = allMaint.filter((m) =>
+      matchesUserIdentity(m.userId, m.userEmail, m.toegevoegdDoor, baseProfile!)
+    ).length;
+
+    return {
+      ...baseProfile,
+      volvosGehad: claimsCount,
+      fotosToegevoegd: photosCount,
+      verhalenGeschreven: storiesCount,
+      onderhoudsActies: maintCount,
+    };
   },
 
   getUserProfile(): GebruikerProfiel {
@@ -263,19 +651,29 @@ export const VolvoStore = {
     const session = safeGet<ActiveUserSession | null>(STORAGE_KEYS.SESSION, null);
     if (!session) return null;
 
-    const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
-    let updatedProfile: GebruikerProfiel | null = null;
+    const current = this.getCurrentUser();
+    let updatedProfile: GebruikerProfiel | null = current ? { ...current, ...profile } : null;
 
-    const nextAccounts = accounts.map((acc) => {
-      if (acc.id === session.accountId || acc.email === session.email) {
-        updatedProfile = { ...acc.profile, ...profile };
-        return { ...acc, profile: updatedProfile };
-      }
-      return acc;
-    });
+    const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+    if (accounts.length > 0) {
+      const nextAccounts = accounts.map((acc) => {
+        if (
+          acc.id === session.accountId ||
+          normalizeEmail(acc.email) === normalizeEmail(session.email)
+        ) {
+          const merged = { ...acc.profile, ...profile };
+          if (!updatedProfile) updatedProfile = merged;
+          return { ...acc, profile: merged };
+        }
+        return acc;
+      });
+      safeSetSilent(STORAGE_KEYS.ACCOUNTS, nextAccounts);
+    }
 
     if (updatedProfile) {
-      safeSet(STORAGE_KEYS.ACCOUNTS, nextAccounts);
+      safeSet(STORAGE_KEYS.CLOUD_PROFILE, updatedProfile);
+      const readIds = safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []);
+      syncProfileToSupabase(updatedProfile, readIds).catch(() => {});
     }
     return updatedProfile;
   },
@@ -285,24 +683,54 @@ export const VolvoStore = {
     email: string;
     password: string;
   }): Promise<{ ok: boolean; error?: string; user?: GebruikerProfiel }> {
+    const naam = input.naam.trim();
+    const email = normalizeEmail(input.email);
+    const password = input.password;
+
+    if (!naam) return { ok: false, error: 'Vul een naam in.' };
+    if (!email || !email.includes('@') || !email.includes('.')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+    if (!password || password.length < 6) {
+      return { ok: false, error: 'Kies een wachtwoord van minimaal 6 tekens.' };
+    }
+
+    if (isSupabaseConfigured) {
+      const sbRes = await signUpWithSupabase(email, password, naam);
+      if (sbRes.error) {
+        return { ok: false, error: sbRes.error };
+      }
+
+      const cloudProfile: GebruikerProfiel = sbRes.profile || {
+        id: sbRes.userId || `usr-${Date.now()}`,
+        email,
+        naam,
+        rol: 'Lid',
+        lidSinds: String(new Date().getFullYear()),
+        volvosGehad: 0,
+        fotosToegevoegd: 0,
+        verhalenGeschreven: 0,
+        onderhoudsActies: 0,
+        gevolgdeKentekens: [],
+      };
+
+      safeSetSilent(STORAGE_KEYS.CLOUD_PROFILE, cloudProfile);
+      safeSet<ActiveUserSession>(STORAGE_KEYS.SESSION, {
+        accountId: cloudProfile.id,
+        email,
+      });
+
+      await this.syncFromCloud().catch(() => {});
+      return { ok: true, user: this.getCurrentUser() || cloudProfile };
+    }
+
     const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
     const localRes = await registerInAccountList(accounts, input);
     if (!localRes.ok) {
       return { ok: false, error: localRes.error };
     }
 
-    if (isSupabaseConfigured) {
-      const { error } = await signUpWithSupabase(
-        localRes.account.email,
-        input.password,
-        localRes.account.profile.naam
-      );
-      if (error) {
-        return { ok: false, error };
-      }
-    }
-
-    safeSet(STORAGE_KEYS.ACCOUNTS, localRes.nextAccounts);
+    safeSetSilent(STORAGE_KEYS.ACCOUNTS, localRes.nextAccounts);
     safeSet<ActiveUserSession>(STORAGE_KEYS.SESSION, {
       accountId: localRes.account.id,
       email: localRes.account.email,
@@ -323,27 +751,31 @@ export const VolvoStore = {
         return { ok: false, error: sbRes.error || 'Onjuist e-mailadres of wachtwoord.' };
       }
 
-      const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
-      let account = accounts.find((a) => a.email === email);
-      if (!account) {
-        const created = await registerInAccountList(accounts, {
-          naam: sbRes.naam || email.split('@')[0],
-          email,
-          password: input.password,
-        });
-        if (created.ok) {
-          account = created.account;
-          safeSet(STORAGE_KEYS.ACCOUNTS, created.nextAccounts);
-        }
-      }
+      const resolvedProfile: GebruikerProfiel = sbRes.profile || {
+        id: sbRes.userId || `usr-${Date.now()}`,
+        email,
+        naam: sbRes.naam || email.split('@')[0],
+        rol: 'Lid',
+        lidSinds: String(new Date().getFullYear()),
+        volvosGehad: 0,
+        fotosToegevoegd: 0,
+        verhalenGeschreven: 0,
+        onderhoudsActies: 0,
+        gevolgdeKentekens: [],
+      };
 
-      if (account) {
-        safeSet<ActiveUserSession>(STORAGE_KEYS.SESSION, {
-          accountId: account.id,
-          email: account.email,
-        });
-        return { ok: true, user: account.profile };
+      if (sbRes.gelezenMeldingIds) {
+        safeSetSilent(STORAGE_KEYS.READ_NOTIF_IDS, sbRes.gelezenMeldingIds);
       }
+      safeSetSilent(STORAGE_KEYS.CLOUD_PROFILE, resolvedProfile);
+      safeSet<ActiveUserSession>(STORAGE_KEYS.SESSION, {
+        accountId: resolvedProfile.id,
+        email,
+      });
+
+      // Haal direct alle geclaimde auto's, foto's, verhalen en gevolgde auto's op uit Supabase
+      await this.syncFromCloud().catch(() => {});
+      return { ok: true, user: this.getCurrentUser() || resolvedProfile };
     }
 
     const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
@@ -366,6 +798,7 @@ export const VolvoStore = {
     }
     if (typeof window !== 'undefined') {
       localStorage.removeItem(STORAGE_KEYS.SESSION);
+      localStorage.removeItem(STORAGE_KEYS.CLOUD_PROFILE);
       window.dispatchEvent(new Event('p80legacy_storage_updated'));
     }
   },
@@ -391,16 +824,10 @@ export const VolvoStore = {
 
     const allOwners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
     const allCars = this.getCars();
-    const normName = current.naam.trim().toLowerCase();
 
-    const myClaims = allOwners.filter((o) => {
-      if (o.userId && o.userId === current.id) return true;
-      if (o.userEmail && current.email && o.userEmail === current.email) return true;
-      if (!o.userId && !o.userEmail && normName && o.naam.trim().toLowerCase() === normName) {
-        return true;
-      }
-      return false;
-    });
+    const myClaims = allOwners.filter((o) =>
+      matchesUserIdentity(o.userId, o.userEmail, o.naam, current)
+    );
 
     return myClaims.map((claim) => {
       const clean = cleanKenteken(claim.carKenteken);
@@ -419,21 +846,10 @@ export const VolvoStore = {
 
     const allPhotos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
     const allCars = this.getCars();
-    const normName = current.naam.trim().toLowerCase();
 
-    const myPhotos = allPhotos.filter((p) => {
-      if (p.userId && p.userId === current.id) return true;
-      if (p.userEmail && current.email && p.userEmail === current.email) return true;
-      if (
-        !p.userId &&
-        !p.userEmail &&
-        normName &&
-        p.toegevoegdDoor.trim().toLowerCase() === normName
-      ) {
-        return true;
-      }
-      return false;
-    });
+    const myPhotos = allPhotos.filter((p) =>
+      matchesUserIdentity(p.userId, p.userEmail, p.toegevoegdDoor, current)
+    );
 
     return myPhotos.map((photo) => {
       const clean = cleanKenteken(photo.carKenteken);
@@ -452,16 +868,10 @@ export const VolvoStore = {
 
     const allStories = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
     const allCars = this.getCars();
-    const normName = current.naam.trim().toLowerCase();
 
-    const myStories = allStories.filter((s) => {
-      if (s.userId && s.userId === current.id) return true;
-      if (s.userEmail && current.email && s.userEmail === current.email) return true;
-      if (!s.userId && !s.userEmail && normName && s.auteur.trim().toLowerCase() === normName) {
-        return true;
-      }
-      return false;
-    });
+    const myStories = allStories.filter((s) =>
+      matchesUserIdentity(s.userId, s.userEmail, s.auteur, current)
+    );
 
     return myStories.map((story) => {
       const clean = cleanKenteken(story.carKenteken);
@@ -480,21 +890,10 @@ export const VolvoStore = {
 
     const allMaint = safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
     const allCars = this.getCars();
-    const normName = current.naam.trim().toLowerCase();
 
-    const myMaint = allMaint.filter((m) => {
-      if (m.userId && m.userId === current.id) return true;
-      if (m.userEmail && current.email && m.userEmail === current.email) return true;
-      if (
-        !m.userId &&
-        !m.userEmail &&
-        normName &&
-        m.toegevoegdDoor.trim().toLowerCase() === normName
-      ) {
-        return true;
-      }
-      return false;
-    });
+    const myMaint = allMaint.filter((m) =>
+      matchesUserIdentity(m.userId, m.userEmail, m.toegevoegdDoor, current)
+    );
 
     return myMaint.map((record) => {
       const clean = cleanKenteken(record.carKenteken);
@@ -526,15 +925,33 @@ export const VolvoStore = {
   },
 
   markNotificationRead(id: string): void {
-    const notifs = this.getNotifications();
+    const readIds = safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []);
+    const nextReadIds = Array.from(new Set([...readIds, id]));
+    safeSetSilent(STORAGE_KEYS.READ_NOTIF_IDS, nextReadIds);
+
+    const notifs = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
     const updated = notifs.map((n) => (n.id === id ? { ...n, gelezen: true } : n));
     safeSet(STORAGE_KEYS.NOTIFICATIONS, updated);
+
+    const current = this.getCurrentUser();
+    if (current) {
+      syncProfileToSupabase(current, nextReadIds).catch(() => {});
+    }
   },
 
   markAllNotificationsRead(): void {
-    const notifs = this.getNotifications();
+    const notifs = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
+    const readIds = safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []);
+    const nextReadIds = Array.from(new Set([...readIds, ...notifs.map((n) => n.id)]));
+    safeSetSilent(STORAGE_KEYS.READ_NOTIF_IDS, nextReadIds);
+
     const updated = notifs.map((n) => ({ ...n, gelezen: true }));
     safeSet(STORAGE_KEYS.NOTIFICATIONS, updated);
+
+    const current = this.getCurrentUser();
+    if (current) {
+      syncProfileToSupabase(current, nextReadIds).catch(() => {});
+    }
   },
 
   /**
@@ -563,7 +980,7 @@ export const VolvoStore = {
       omschrijving: data.omschrijving,
       url: data.url,
       toegevoegdDoor: auteur,
-      tijdperk: `${data.jaar} - Gebruikersfoto`
+      tijdperk: `${data.jaar} - Gebruikersfoto`,
     };
     safeSet(STORAGE_KEYS.PHOTOS, [newPhoto, ...photos]);
     syncPhotoToSupabase(newPhoto).catch(() => {});
@@ -578,11 +995,12 @@ export const VolvoStore = {
       type: 'foto',
       titel: `Foto toegevoegd: ${data.titel}`,
       omschrijving: data.omschrijving,
-      auteur: data.auteur,
+      auteur,
       auteurRol: 'Lid',
-      badge: 'Nieuwe Foto'
+      badge: 'Nieuwe Foto',
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
 
     const existingCar = this.getCar(data.kenteken);
     if (existingCar && (!existingCar.heroImage || existingCar.isRdwRegisterOnly)) {
@@ -597,8 +1015,8 @@ export const VolvoStore = {
     this.addNotification({
       kenteken: data.kenteken,
       titel: 'Nieuwe foto toegevoegd',
-      bericht: `${data.auteur} heeft een nieuwe foto geplaatst: "${data.titel}".`,
-      type: 'foto'
+      bericht: `${auteur} heeft een nieuwe foto geplaatst: "${data.titel}".`,
+      type: 'foto',
     });
   },
 
@@ -630,7 +1048,7 @@ export const VolvoStore = {
       omschrijving: data.omschrijving,
       heeftFactuur: data.heeftFactuur,
       factuurReferentie: data.factuurReferentie,
-      toegevoegdDoor: auteur
+      toegevoegdDoor: auteur,
     };
     safeSet(STORAGE_KEYS.MAINTENANCE, [record, ...maint]);
     syncMaintenanceToSupabase(record).catch(() => {});
@@ -645,19 +1063,20 @@ export const VolvoStore = {
       type: 'onderhoud',
       titel: `Onderhoud: ${data.onderdeel}`,
       omschrijving: `${data.omschrijving} (km-stand: ${data.kilometerstand.toLocaleString('nl-NL')} km)`,
-      auteur: data.auteur,
+      auteur,
       auteurRol: 'Geverifieerde eigenaar',
       badge: data.onderdeel,
-      kilometerstand: data.kilometerstand
+      kilometerstand: data.kilometerstand,
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
 
     this.recalculateCarStats(data.kenteken, { onderhoud: 1, doc: data.heeftFactuur ? 1 : 0 });
     this.addNotification({
       kenteken: data.kenteken,
       titel: 'Nieuw onderhoud geregistreerd',
-      bericht: `${data.auteur} heeft onderhoud geregistreerd aan ${data.onderdeel}.`,
-      type: 'onderhoud'
+      bericht: `${auteur} heeft onderhoud geregistreerd aan ${data.onderdeel}.`,
+      type: 'onderhoud',
     });
   },
 
@@ -673,15 +1092,19 @@ export const VolvoStore = {
     omschrijving: string;
     auteur: string;
   }): void {
+    const currentUser = this.getCurrentUser();
+    const auteur = currentUser?.naam || data.auteur;
     const mods = safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS);
     const record: ModificatieRecord = {
       id: `mod-${Date.now()}`,
       carKenteken: data.kenteken,
+      userId: currentUser?.id,
+      userEmail: currentUser?.email,
       datum: data.datum,
       categorie: data.categorie,
       titel: data.titel,
       omschrijving: data.omschrijving,
-      toegevoegdDoor: data.auteur
+      toegevoegdDoor: auteur,
     };
     safeSet(STORAGE_KEYS.MODS, [record, ...mods]);
     syncModToSupabase(record).catch(() => {});
@@ -696,17 +1119,18 @@ export const VolvoStore = {
       type: 'modificatie',
       titel: `Modificatie: ${data.titel}`,
       omschrijving: data.omschrijving,
-      auteur: data.auteur,
-      badge: data.categorie
+      auteur,
+      badge: data.categorie,
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
 
     this.recalculateCarStats(data.kenteken, { mod: 1 });
     this.addNotification({
       kenteken: data.kenteken,
       titel: 'Modificatie toegevoegd',
-      bericht: `${data.auteur} heeft een modificatie (${data.categorie}) toegevoegd.`,
-      type: 'bijdrage'
+      bericht: `${auteur} heeft een modificatie (${data.categorie}) toegevoegd.`,
+      type: 'bijdrage',
     });
   },
 
@@ -721,14 +1145,18 @@ export const VolvoStore = {
     herstelstatus: SchadeRecord['herstelstatus'];
     auteur: string;
   }): void {
+    const currentUser = this.getCurrentUser();
+    const auteur = currentUser?.naam || data.auteur;
     const damages = safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES);
     const record: SchadeRecord = {
       id: `dmg-${Date.now()}`,
       carKenteken: data.kenteken,
+      userId: currentUser?.id,
+      userEmail: currentUser?.email,
       datum: data.datum,
       omschrijving: data.omschrijving,
       herstelstatus: data.herstelstatus,
-      toegevoegdDoor: data.auteur
+      toegevoegdDoor: auteur,
     };
     safeSet(STORAGE_KEYS.DAMAGES, [record, ...damages]);
     syncDamageToSupabase(record).catch(() => {});
@@ -743,10 +1171,11 @@ export const VolvoStore = {
       type: 'schade',
       titel: `Schaderegistratie (${data.herstelstatus})`,
       omschrijving: data.omschrijving,
-      auteur: data.auteur,
-      badge: 'Schade'
+      auteur,
+      badge: 'Schade',
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
 
     this.recalculateCarStats(data.kenteken, {});
   },
@@ -775,7 +1204,7 @@ export const VolvoStore = {
       titel: data.titel,
       tekst: data.tekst,
       periode: data.periode,
-      auteur
+      auteur,
     };
     safeSet(STORAGE_KEYS.STORIES, [record, ...stories]);
     syncStoryToSupabase(record).catch(() => {});
@@ -790,17 +1219,18 @@ export const VolvoStore = {
       type: 'verhaal',
       titel: `Verhaal: ${data.titel}`,
       omschrijving: data.tekst.slice(0, 160) + '...',
-      auteur: data.auteur,
-      badge: 'Herinnering'
+      auteur,
+      badge: 'Herinnering',
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
 
     this.recalculateCarStats(data.kenteken, { verhaal: 1 });
     this.addNotification({
       kenteken: data.kenteken,
       titel: 'Nieuw verhaal gedeeld',
-      bericht: `${data.auteur} heeft een persoonlijk verhaal geplaatst: "${data.titel}".`,
-      type: 'bijdrage'
+      bericht: `${auteur} heeft een persoonlijk verhaal geplaatst: "${data.titel}".`,
+      type: 'bijdrage',
     });
   },
 
@@ -936,6 +1366,7 @@ export const VolvoStore = {
         badge: 'Geverifieerd',
       };
       safeSet(STORAGE_KEYS.TIMELINE, [ev, ...timeline]);
+      syncTimelineEventToSupabase(ev).catch(() => {});
     }
 
     return { updatedCar, changes };
@@ -961,7 +1392,7 @@ export const VolvoStore = {
     const labels: Record<VerificationLevel, EigenaarRecord['verificatieLabel']> = {
       1: 'Niet bevestigd',
       2: 'Community bevestigd',
-      3: 'Geverifieerd'
+      3: 'Geverifieerd',
     };
 
     const resolvedSlotType: OwnerSlotType =
@@ -973,7 +1404,7 @@ export const VolvoStore = {
       id: `owner-${Date.now()}`,
       carKenteken: data.kenteken,
       userId: currentUser?.id,
-      userEmail: currentUser?.email,
+      userEmail: currentUser?.email ? normalizeEmail(currentUser.email) : undefined,
       naam: data.naam,
       periode: data.periode,
       isHuidig: data.isHuidig,
@@ -987,20 +1418,30 @@ export const VolvoStore = {
           ? '1e Nederlandse eigenaar geclaimd'
           : data.isHuidig
           ? 'Huidige eigenaar geclaimd'
-          : 'Voormalige eigenaar geclaimd')
+          : 'Voormalige eigenaar geclaimd'),
     };
 
     // Als er een nieuwe huidige eigenaar geclaimd wordt, zet eerdere isHuidig voor deze auto op false
+    const demotedOwners: EigenaarRecord[] = [];
     const updatedExisting = owners.map((o) => {
       if (cleanKenteken(o.carKenteken) !== clean) return o;
       if (data.isHuidig && o.isHuidig) {
-        return { ...o, isHuidig: false, slotType: o.slotType === 'huidig' ? 'tussenliggend' : o.slotType };
+        const demoted: EigenaarRecord = {
+          ...o,
+          isHuidig: false,
+          slotType: o.slotType === 'huidig' ? 'tussenliggend' : o.slotType,
+        };
+        demotedOwners.push(demoted);
+        return demoted;
       }
       return o;
     });
 
     safeSet(STORAGE_KEYS.OWNERS, [newOwner, ...updatedExisting]);
     syncOwnerToSupabase(newOwner).catch(() => {});
+    for (const d of demotedOwners) {
+      syncOwnerToSupabase(d).catch(() => {});
+    }
 
     let specNote = '';
     if (data.specsDraft) {
@@ -1054,22 +1495,30 @@ export const VolvoStore = {
       titel: `Eigenaar: ${data.naam} (${roleLabel})`,
       omschrijving: `Periode: ${data.periode}. Verificatiestatus: ${labels[data.verificatieNiveau]}.${specNote}`,
       auteur: data.naam,
-      badge: 'Eigendom'
+      badge: 'Eigendom',
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
 
     this.recalculateCarStats(data.kenteken, { eigenaar: 1 });
     this.addNotification({
       kenteken: data.kenteken,
       titel: 'Nieuwe eigendomsclaim ingediend',
       bericht: `${data.naam} heeft eigenaarschap geclaimd voor de periode ${data.periode}.`,
-      type: 'claim'
+      type: 'claim',
     });
   },
 
   recalculateCarStats(
     kenteken: string,
-    inc: { foto?: number; onderhoud?: number; mod?: number; verhaal?: number; doc?: number; eigenaar?: number }
+    inc: {
+      foto?: number;
+      onderhoud?: number;
+      mod?: number;
+      verhaal?: number;
+      doc?: number;
+      eigenaar?: number;
+    }
   ): void {
     const car = this.getCar(kenteken);
     if (car) {
@@ -1087,15 +1536,16 @@ export const VolvoStore = {
       this.saveCar(car);
     }
 
-    // Werk ook direct de eigen profieltellers bij vanaf 0
     if (inc.foto || inc.onderhoud || inc.verhaal || inc.eigenaar) {
-      const profile = this.getUserProfile();
-      this.updateUserProfile({
-        fotosToegevoegd: profile.fotosToegevoegd + (inc.foto || 0),
-        onderhoudsActies: profile.onderhoudsActies + (inc.onderhoud || 0),
-        verhalenGeschreven: profile.verhalenGeschreven + (inc.verhaal || 0),
-        volvosGehad: profile.volvosGehad + (inc.eigenaar || 0),
-      });
+      const profile = this.getCurrentUser();
+      if (profile) {
+        this.updateUserProfile({
+          fotosToegevoegd: profile.fotosToegevoegd,
+          onderhoudsActies: profile.onderhoudsActies,
+          verhalenGeschreven: profile.verhalenGeschreven,
+          volvosGehad: profile.volvosGehad,
+        });
+      }
     }
   },
 
@@ -1209,16 +1659,20 @@ export const VolvoStore = {
     patch: Partial<Pick<FotoItem, 'titel' | 'omschrijving' | 'jaar'>>
   ): void {
     const all = this.getAllPhotos();
-    const next = all.map((p) =>
-      p.id === photoId
-        ? {
-            ...p,
-            ...patch,
-            tijdperk: patch.jaar ? `${patch.jaar} - Archiefbeeld` : p.tijdperk,
-          }
-        : p
-    );
+    let updatedItem: FotoItem | null = null;
+    const next = all.map((p) => {
+      if (p.id !== photoId) return p;
+      updatedItem = {
+        ...p,
+        ...patch,
+        tijdperk: patch.jaar ? `${patch.jaar} - Archiefbeeld` : p.tijdperk,
+      };
+      return updatedItem;
+    });
     safeSet(STORAGE_KEYS.PHOTOS, next);
+    if (updatedItem) {
+      syncPhotoToSupabase(updatedItem).catch(() => {});
+    }
   },
 
   deletePhoto(photoId: string): void {
@@ -1239,8 +1693,16 @@ export const VolvoStore = {
     patch: Partial<Pick<VerhaalRecord, 'titel' | 'tekst' | 'periode'>>
   ): void {
     const all = this.getAllStories();
-    const next = all.map((s) => (s.id === storyId ? { ...s, ...patch } : s));
+    let updatedItem: VerhaalRecord | null = null;
+    const next = all.map((s) => {
+      if (s.id !== storyId) return s;
+      updatedItem = { ...s, ...patch };
+      return updatedItem;
+    });
     safeSet(STORAGE_KEYS.STORIES, next);
+    if (updatedItem) {
+      syncStoryToSupabase(updatedItem).catch(() => {});
+    }
   },
 
   deleteStory(storyId: string): void {
@@ -1301,6 +1763,7 @@ export const VolvoStore = {
       STORAGE_KEYS.TIMELINE,
       all.filter((e) => e.id !== eventId)
     );
+    deleteRecordFromSupabase('timeline_events', 'id', eventId).catch(() => {});
   },
 
   updateCarDetails(
@@ -1331,16 +1794,17 @@ export const VolvoStore = {
 
   archiveOrDeleteCar(kenteken: string): void {
     const clean = cleanKenteken(kenteken);
-    const registerPlates = new Set(
-      getCompleteSurvivalRegister().map((c) => c.cleanKenteken)
-    );
+    const registerPlates = new Set(getCompleteSurvivalRegister().map((c) => c.cleanKenteken));
     const allCars = this.getCars();
 
     let updatedCars: VolvoCar[];
     if (registerPlates.has(clean)) {
-      updatedCars = allCars.map((c) =>
-        c.cleanKenteken === clean ? { ...c, isRdwRegisterOnly: true } : c
-      );
+      updatedCars = allCars.map((c) => {
+        if (c.cleanKenteken !== clean) return c;
+        const archived = { ...c, isRdwRegisterOnly: true };
+        syncCarToSupabase(archived).catch(() => {});
+        return archived;
+      });
     } else {
       updatedCars = allCars.filter((c) => c.cleanKenteken !== clean);
       deleteRecordFromSupabase('cars', 'clean_kenteken', clean).catch(() => {});
@@ -1371,15 +1835,44 @@ export const VolvoStore = {
     }
 
     safeSet(STORAGE_KEYS.CARS, payload.cars);
-    if (Array.isArray(payload.timeline)) safeSet(STORAGE_KEYS.TIMELINE, payload.timeline);
-    if (Array.isArray(payload.photos)) safeSet(STORAGE_KEYS.PHOTOS, payload.photos);
-    if (Array.isArray(payload.owners)) safeSet(STORAGE_KEYS.OWNERS, payload.owners);
-    if (Array.isArray(payload.maintenance)) safeSet(STORAGE_KEYS.MAINTENANCE, payload.maintenance);
-    if (Array.isArray(payload.mods)) safeSet(STORAGE_KEYS.MODS, payload.mods);
-    if (Array.isArray(payload.damages)) safeSet(STORAGE_KEYS.DAMAGES, payload.damages);
-    if (Array.isArray(payload.stories)) safeSet(STORAGE_KEYS.STORIES, payload.stories);
-    if (Array.isArray(payload.scrapped)) safeSet(STORAGE_KEYS.SCRAPPED, payload.scrapped);
-    if (Array.isArray(payload.projects)) safeSet(STORAGE_KEYS.PROJECTS, payload.projects);
+    for (const c of payload.cars) syncCarToSupabase(c).catch(() => {});
+
+    if (Array.isArray(payload.timeline)) {
+      safeSet(STORAGE_KEYS.TIMELINE, payload.timeline);
+      for (const e of payload.timeline) syncTimelineEventToSupabase(e).catch(() => {});
+    }
+    if (Array.isArray(payload.photos)) {
+      safeSet(STORAGE_KEYS.PHOTOS, payload.photos);
+      for (const p of payload.photos) syncPhotoToSupabase(p).catch(() => {});
+    }
+    if (Array.isArray(payload.owners)) {
+      safeSet(STORAGE_KEYS.OWNERS, payload.owners);
+      for (const o of payload.owners) syncOwnerToSupabase(o).catch(() => {});
+    }
+    if (Array.isArray(payload.maintenance)) {
+      safeSet(STORAGE_KEYS.MAINTENANCE, payload.maintenance);
+      for (const m of payload.maintenance) syncMaintenanceToSupabase(m).catch(() => {});
+    }
+    if (Array.isArray(payload.mods)) {
+      safeSet(STORAGE_KEYS.MODS, payload.mods);
+      for (const m of payload.mods) syncModToSupabase(m).catch(() => {});
+    }
+    if (Array.isArray(payload.damages)) {
+      safeSet(STORAGE_KEYS.DAMAGES, payload.damages);
+      for (const d of payload.damages) syncDamageToSupabase(d).catch(() => {});
+    }
+    if (Array.isArray(payload.stories)) {
+      safeSet(STORAGE_KEYS.STORIES, payload.stories);
+      for (const s of payload.stories) syncStoryToSupabase(s).catch(() => {});
+    }
+    if (Array.isArray(payload.scrapped)) {
+      safeSet(STORAGE_KEYS.SCRAPPED, payload.scrapped);
+      for (const s of payload.scrapped) syncScrappedToSupabase(s).catch(() => {});
+    }
+    if (Array.isArray(payload.projects)) {
+      safeSet(STORAGE_KEYS.PROJECTS, payload.projects);
+      for (const p of payload.projects) syncProjectToSupabase(p).catch(() => {});
+    }
 
     return { ok: true };
   },
@@ -1421,7 +1914,6 @@ export const VolvoStore = {
   }): SloopMelding {
     const clean = cleanKenteken(data.kenteken);
 
-    // Beveiliging: als de auto als projectauto geregistreerd staat, mag alleen de projecteigenaar hem als gesloopt melden
     const scrapCheck = this.canReportScrapped(clean);
     if (!scrapCheck.allowed && scrapCheck.project) {
       throw new Error(
@@ -1461,9 +1953,10 @@ export const VolvoStore = {
         STORAGE_KEYS.PROJECTS,
         activeProjects.filter((p) => p.cleanKenteken !== clean)
       );
+      deleteRecordFromSupabase('project_vehicles', 'clean_kenteken', clean).catch(() => {});
     }
 
-    // Voeg laatste hoofdstuk toe aan de tijdlijn (zodat digitaal monument compleet blijft)
+    // Voeg laatste hoofdstuk toe aan de tijdlijn
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
     const withoutOldScrapEvent = timeline.filter(
       (e) => !(cleanKenteken(e.carKenteken) === clean && e.type === 'sloop')
@@ -1483,6 +1976,9 @@ export const VolvoStore = {
       afbeeldingen: record.bewijsFotoUrl ? [record.bewijsFotoUrl] : undefined,
     };
     safeSet(STORAGE_KEYS.TIMELINE, [scrapEvent, ...withoutOldScrapEvent]);
+    deleteTimelineEventsByTypeFromSupabase(clean, 'sloop')
+      .then(() => syncTimelineEventToSupabase(scrapEvent))
+      .catch(() => {});
 
     this.addNotification({
       kenteken: formatted,
@@ -1513,9 +2009,7 @@ export const VolvoStore = {
   restoreScrapped(idOrKenteken: string): void {
     const all = this.getAllScrapped();
     const cleanInput = cleanKenteken(idOrKenteken);
-    const target = all.find(
-      (s) => s.id === idOrKenteken || s.cleanKenteken === cleanInput
-    );
+    const target = all.find((s) => s.id === idOrKenteken || s.cleanKenteken === cleanInput);
     if (!target) return;
 
     safeSet(
@@ -1526,7 +2020,6 @@ export const VolvoStore = {
       () => {}
     );
 
-    // Verwijder ook het sloop-event van de tijdlijn bij herstel
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
     safeSet(
       STORAGE_KEYS.TIMELINE,
@@ -1534,6 +2027,7 @@ export const VolvoStore = {
         (e) => !(cleanKenteken(e.carKenteken) === target.cleanKenteken && e.type === 'sloop')
       )
     );
+    deleteTimelineEventsByTypeFromSupabase(target.cleanKenteken, 'sloop').catch(() => {});
   },
 
   // ============================================================================
@@ -1564,17 +2058,7 @@ export const VolvoStore = {
     const current = this.getCurrentUser();
     if (!current) return false;
 
-    if (project.userId && project.userId === current.id) return true;
-    if (project.userEmail && current.email && project.userEmail === current.email) return true;
-    if (
-      !project.userId &&
-      !project.userEmail &&
-      current.naam &&
-      project.gemeldDoor.trim().toLowerCase() === current.naam.trim().toLowerCase()
-    ) {
-      return true;
-    }
-    return false;
+    return matchesUserIdentity(project.userId, project.userEmail, project.gemeldDoor, current);
   },
 
   canReportScrapped(kenteken: string): { allowed: boolean; project?: ProjectMelding } {
@@ -1608,7 +2092,9 @@ export const VolvoStore = {
       kenteken: formatted,
       cleanKenteken: clean,
       userId: currentUser?.id || existingRecord?.userId,
-      userEmail: currentUser?.email || existingRecord?.userEmail,
+      userEmail:
+        (currentUser?.email ? normalizeEmail(currentUser.email) : undefined) ||
+        existingRecord?.userEmail,
       model: data.model,
       handelsbenaming: data.handelsbenaming,
       bouwjaar: data.bouwjaar,
@@ -1624,6 +2110,7 @@ export const VolvoStore = {
 
     const filtered = existing.filter((p) => p.cleanKenteken !== clean);
     safeSet(STORAGE_KEYS.PROJECTS, [record, ...filtered]);
+    syncProjectToSupabase(record).catch(() => {});
 
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
     const withoutOldProjectEvent = timeline.filter(
@@ -1645,6 +2132,9 @@ export const VolvoStore = {
       afbeeldingen: record.projectFotoUrl ? [record.projectFotoUrl] : undefined,
     };
     safeSet(STORAGE_KEYS.TIMELINE, [projectEvent, ...withoutOldProjectEvent]);
+    deleteTimelineEventsByTypeFromSupabase(clean, 'project')
+      .then(() => syncTimelineEventToSupabase(projectEvent))
+      .catch(() => {});
 
     this.addNotification({
       kenteken: formatted,
@@ -1669,19 +2159,21 @@ export const VolvoStore = {
       STORAGE_KEYS.PROJECTS,
       all.map((p) => (p.id === id ? updated : p))
     );
+    syncProjectToSupabase(updated).catch(() => {});
   },
 
   removeProject(idOrKenteken: string): void {
     const all = this.getAllProjects();
     const cleanInput = cleanKenteken(idOrKenteken);
-    const target = all.find(
-      (p) => p.id === idOrKenteken || p.cleanKenteken === cleanInput
-    );
+    const target = all.find((p) => p.id === idOrKenteken || p.cleanKenteken === cleanInput);
     if (!target) return;
 
     safeSet(
       STORAGE_KEYS.PROJECTS,
       all.filter((p) => p.id !== target.id)
+    );
+    deleteRecordFromSupabase('project_vehicles', 'clean_kenteken', target.cleanKenteken).catch(
+      () => {}
     );
 
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
@@ -1691,6 +2183,7 @@ export const VolvoStore = {
         (e) => !(cleanKenteken(e.carKenteken) === target.cleanKenteken && e.type === 'project')
       )
     );
+    deleteTimelineEventsByTypeFromSupabase(target.cleanKenteken, 'project').catch(() => {});
   },
 
   resetArchiveToDefaults(): void {
@@ -1706,6 +2199,7 @@ export const VolvoStore = {
       localStorage.removeItem(key);
     });
     window.dispatchEvent(new Event('p80legacy_storage_updated'));
+    this.syncFromCloud().catch(() => {});
   },
 
   addNotification(data: {
@@ -1714,7 +2208,7 @@ export const VolvoStore = {
     bericht: string;
     type: Melding['type'];
   }): void {
-    const notifs = this.getNotifications();
+    const notifs = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
     const car = this.getCar(data.kenteken);
     const newNotif: Melding = {
       id: `notif-${Date.now()}`,
@@ -1722,10 +2216,11 @@ export const VolvoStore = {
       autoModel: car ? `Volvo ${car.model} ${car.uitvoering}` : 'Volvo Classic',
       titel: data.titel,
       bericht: data.bericht,
-      tijd: 'Zojuist',
+      tijd: new Date().toLocaleDateString('nl-NL'),
       type: data.type,
-      gelezen: false
+      gelezen: false,
     };
     safeSet(STORAGE_KEYS.NOTIFICATIONS, [newNotif, ...notifs]);
-  }
+    syncNotificationToSupabase(newNotif).catch(() => {});
+  },
 };

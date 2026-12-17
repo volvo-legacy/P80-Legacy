@@ -132,6 +132,8 @@ function AutoDetailContent({
     setIsLoading(true);
     setNotFoundError(null);
 
+    await VolvoStore.syncFromCloud().catch(() => {});
+
     let existingCar = VolvoStore.getCar(clean);
 
     if (!existingCar) {

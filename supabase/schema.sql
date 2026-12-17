@@ -1,123 +1,154 @@
 -- ==============================================================================
--- P80 Legacy — Supabase Database Schema v1.0
--- "Het digitale levensverhaal van iedere Nederlandse P80 Volvo"
+-- P80 Legacy — Volledige Cloud Synchronisatie Upgrade (v2.0)
+-- Voer dit script éénmalig uit in de Supabase SQL Editor (https://supabase.com)
+-- veilige upgrade bovenop schema v1.0; behoudt bestaande auth-accounts & profielen.
 -- ==============================================================================
 
--- 1. Extensies & Enums
 create extension if not exists "uuid-ossp";
 
--- Rollen conform Blueprint
-create type user_role as enum (
-  'Gast',
-  'Lid',
-  'Geverifieerde eigenaar',
-  'Moderator'
-);
+-- 1. Enums aanmaken indien ze nog niet bestaan
+do $$
+begin
+  if not exists (select 1 from pg_type where typname = 'user_role') then
+    create type user_role as enum ('Gast', 'Lid', 'Geverifieerde eigenaar', 'Moderator');
+  end if;
+end $$;
 
--- Eigendomsverificatie Niveaus
--- Niveau 1: Niet bevestigd
--- Niveau 2: Community bevestigd
--- Niveau 3: Geverifieerd
-create type verification_level as enum ('1', '2', '3');
-
--- Categorieën Modificaties
-create type mod_category as enum (
-  'Motor',
-  'Onderstel',
-  'Remmen',
-  'Interieur',
-  'Exterieur',
-  'Audio',
-  'Elektronica'
-);
-
--- Onderdelen Onderhoud
-create type maintenance_part as enum (
-  'Distributieriem',
-  'Remmen',
-  'Olie',
-  'Automaat',
-  'Airco',
-  'Elektronica',
-  'Onderstel',
-  'Overig'
-);
-
--- Herstelstatus Schade
-create type damage_status as enum (
-  'Volledig hersteld',
-  'Deels hersteld',
-  'Onhersteld'
-);
-
--- ==============================================================================
--- 2. Tabellen
--- ==============================================================================
-
--- Gebruikersprofielen (gekoppeld aan Supabase Auth)
-create table public.profiles (
-  id uuid references auth.users on delete cascade primary key,
+-- 2. Gebruikersprofielen (gekoppeld aan Supabase Auth) + uitbreidingen
+create table if not exists public.profiles (
+  id uuid references auth.users(id) on delete cascade primary key,
   email text unique,
   naam text not null,
   rol user_role default 'Lid'::user_role not null,
   lid_sinds text default to_char(now(), 'YYYY') not null,
-  volvos_gehad integer default 0,
-  fotos_toegevoegd integer default 0,
-  verhalen_geschreven integer default 0,
-  onderhouds_acties integer default 0,
+  volvos_gehad integer default 0 not null,
+  fotos_toegevoegd integer default 0 not null,
+  verhalen_geschreven integer default 0 not null,
+  onderhouds_acties integer default 0 not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- Auto's (De hoofdpersoon — nooit willekeurig toegevoegd, gebaseerd op RDW Open Data)
+alter table public.profiles
+  add column if not exists gevolgde_kentekens text[] default array[]::text[] not null;
+
+alter table public.profiles
+  add column if not exists gelezen_melding_ids text[] default array[]::text[] not null;
+
+-- Automatisch profiel aanmaken bij elk nieuw geregistreerd Supabase Auth account
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, naam, lid_sinds)
+  values (
+    new.id,
+    lower(new.email),
+    coalesce(nullif(trim(new.raw_user_meta_data->>'naam'), ''), split_part(new.email, '@', 1)),
+    to_char(coalesce(new.created_at, now()), 'YYYY')
+  )
+  on conflict (id) do update
+    set email = excluded.email,
+        naam = coalesce(nullif(public.profiles.naam, ''), excluded.naam);
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- Backfill alle reeds aangemaakte accounts in auth.users naar public.profiles
+insert into public.profiles (id, email, naam, lid_sinds)
+select
+  u.id,
+  lower(u.email),
+  coalesce(nullif(trim(u.raw_user_meta_data->>'naam'), ''), split_part(u.email, '@', 1)),
+  to_char(coalesce(u.created_at, now()), 'YYYY')
+from auth.users u
+where u.email is not null
+on conflict (id) do nothing;
+
+-- 3. Oude v1 tabellen (met ongebruikte uuid-foreign-keys) opschonen zodat alle velden 1-op-1 matchen
+drop table if exists public.follows cascade;
+drop table if exists public.comments cascade;
+drop table if exists public.documents cascade;
+drop table if exists public.notifications cascade;
+drop table if exists public.stories cascade;
+drop table if exists public.damages cascade;
+drop table if exists public.modifications cascade;
+drop table if exists public.maintenance cascade;
+drop table if exists public.photos cascade;
+drop table if exists public.timeline_events cascade;
+drop table if exists public.owners cascade;
+drop table if exists public.cars cascade;
+
+-- 4. Auto-archief (cars)
 create table public.cars (
-  id uuid default uuid_generate_v4() primary key,
-  kenteken text not null unique,               -- bv. "LS-NB-44"
-  clean_kenteken text not null unique,         -- bv. "LSNB44"
-  model text not null,                         -- '850', 'S70', 'V70', 'C70'
-  generatie text not null default 'P80',       -- 'P80'
-  uitvoering text not null,                    -- bv. "T-5R Estate"
+  clean_kenteken text primary key,
+  kenteken text not null,
+  model text not null,
+  generatie text not null default 'P80',
+  uitvoering text not null,
   bouwjaar integer not null,
   kleur text not null,
   kleurcode text,
+  rdw_kleur text,
+  p80_kleur_code text,
+  is_rdw_register_only boolean default false not null,
+  specs_geverifieerd_door_eigenaar boolean default false not null,
   motor text not null,
   motorcode text,
-  brandstof text default 'Benzine',
-  transmissie text default 'Handgeschakeld (5-bak)',
+  motor_type text default 'Atmosferisch' not null,
+  aandrijving text default 'FWD' not null,
+  speciale_editie text default 'Classic',
+  brandstof text default 'Benzine' not null,
+  transmissie text default 'Niet geregistreerd' not null,
   apk_status text not null,
-  apk_geldig_tot date,
-  apk_is_geldig boolean default true,
-  tellerstand_oordeel text default 'Logisch',
-  historie_score integer default 20 not null,  -- 0 - 100%
-  hero_image text,
-  rdw_data jsonb not null default '{}'::jsonb,
-  volgers_aantal integer default 0,
-  laatst_bijgewerkt timestamp with time zone default timezone('utc'::text, now()) not null,
+  apk_geldig_tot text default '' not null,
+  apk_is_geldig boolean default true not null,
+  tellerstand_oordeel text default 'Geen oordeel' not null,
+  historie_score integer default 30 not null,
+  hero_image text default '' not null,
+  rdw_gegevens jsonb not null default '{}'::jsonb,
+  statistieken jsonb not null default '{}'::jsonb,
+  volgers_aantal integer default 0 not null,
+  laatst_bijgewerkt text default 'RDW Open Data' not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
--- Eigenaren (Iedere bekende eigenaar krijgt een vermelding)
+-- 5. Eigendomsclaims (owners)
 create table public.owners (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
+  user_id text,
+  user_email text,
   naam text not null,
-  periode text not null,                      -- bv. "2010 - 2015"
-  is_huidig boolean default false,
-  verificatie_niveau verification_level default '1'::verification_level not null,
-  bijdragen_aantal integer default 0,
+  periode text not null,
+  is_huidig boolean default false not null,
+  slot_type text,
+  verificatie_niveau integer default 1 not null,
+  verificatie_label text default 'Niet bevestigd' not null,
+  bijdragen_aantal integer default 1 not null,
   opmerking text,
-  bewijs_document_url text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_owners_clean_kenteken on public.owners(clean_kenteken);
+create index if not exists idx_owners_user_email on public.owners(lower(user_email));
 
--- Tijdlijn (Chronologische gebeurtenissen)
+-- 6. Tijdlijn (timeline_events)
 create table public.timeline_events (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
   jaar integer not null,
   datum text not null,
-  type text not null,                         -- 'levering', 'eigenaar', 'onderhoud', 'modificatie', 'schade', 'verhaal', 'foto'
+  type text not null,
   titel text not null,
   omschrijving text not null,
   auteur text not null,
@@ -127,71 +158,87 @@ create table public.timeline_events (
   afbeeldingen text[] default array[]::text[],
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_timeline_clean_kenteken on public.timeline_events(clean_kenteken);
 
--- Foto's (Gekoppeld aan jaartallen)
+-- 7. Foto's (photos)
 create table public.photos (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
+  user_id text,
+  user_email text,
   jaar integer not null,
   datum text not null,
   titel text not null,
-  omschrijving text,
+  omschrijving text default '' not null,
   url text not null,
   toegevoegd_door text not null,
-  tijdperk text,
+  tijdperk text default '' not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_photos_clean_kenteken on public.photos(clean_kenteken);
+create index if not exists idx_photos_user_email on public.photos(lower(user_email));
 
--- Onderhoud (Met km-stand en factuur)
+-- 8. Onderhoud (maintenance)
 create table public.maintenance (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
+  user_id text,
+  user_email text,
   datum text not null,
   kilometerstand integer not null,
-  onderdeel maintenance_part not null,
+  onderdeel text not null,
   omschrijving text not null,
-  heeft_factuur boolean default false,
+  heeft_factuur boolean default false not null,
   factuur_referentie text,
-  factuur_url text,
   afbeeldingen text[] default array[]::text[],
   toegevoegd_door text not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_maint_clean_kenteken on public.maintenance(clean_kenteken);
+create index if not exists idx_maint_user_email on public.maintenance(lower(user_email));
 
--- Modificaties (Upgrades en categorieën)
+-- 9. Modificaties (modifications)
 create table public.modifications (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
+  user_id text,
+  user_email text,
   datum text not null,
-  categorie mod_category not null,
+  categorie text not null,
   titel text not null,
   omschrijving text not null,
   afbeeldingen text[] default array[]::text[],
   toegevoegd_door text not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_mods_clean_kenteken on public.modifications(clean_kenteken);
 
--- Schade (Datum, omschrijving en herstelstatus)
+-- 10. Schadehistorie (damages)
 create table public.damages (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
+  user_id text,
+  user_email text,
   datum text not null,
   omschrijving text not null,
-  herstelstatus damage_status default 'Volledig hersteld'::damage_status not null,
+  herstelstatus text default 'Volledig hersteld' not null,
   afbeeldingen text[] default array[]::text[],
   toegevoegd_door text not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_damages_clean_kenteken on public.damages(clean_kenteken);
 
--- Verhalen (Persoonlijke geschiedenis en anekdotes)
+-- 11. Verhalen (stories)
 create table public.stories (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
+  id text primary key,
+  car_kenteken text not null,
+  clean_kenteken text not null,
+  user_id text,
+  user_email text,
   datum text not null,
   titel text not null,
   tekst text not null,
@@ -200,55 +247,15 @@ create table public.stories (
   afbeeldingen text[] default array[]::text[],
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+create index if not exists idx_stories_clean_kenteken on public.stories(clean_kenteken);
+create index if not exists idx_stories_user_email on public.stories(lower(user_email));
 
--- Documenten (RDW gegevens, facturen, keuringsrapporten)
-create table public.documents (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete set null,
-  titel text not null,
-  bestand_type text not null,
-  bestand_url text not null,
-  verificatie_status text default 'In behandeling',
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Reacties (Bijdragen / toevoegingen door leden)
-create table public.comments (
-  id uuid default uuid_generate_v4() primary key,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  user_id uuid references public.profiles(id) on delete cascade not null,
-  tekst text not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Volgers (Geen sociale volgers, maar gebruikers die een Volvo volgen voor archiefupdates)
-create table public.follows (
-  id uuid default uuid_generate_v4() primary key,
-  user_id uuid references public.profiles(id) on delete cascade not null,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  unique (user_id, car_id)
-);
-
--- Meldingen (Uitsluitend belangrijke feiten over de auto)
-create table public.notifications (
-  id uuid default uuid_generate_v4() primary key,
-  user_id uuid references public.profiles(id) on delete cascade not null,
-  car_id uuid references public.cars(id) on delete cascade not null,
-  titel text not null,
-  bericht text not null,
-  type text not null,                         -- 'eigenaar', 'foto', 'onderhoud', 'bijdrage', 'claim'
-  gelezen boolean default false,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Sloopmeldingen (Community-afstreping tegen RDW Open Data voor een nauwkeuriger Overlevingsregister)
-create table public.scrapped_vehicles (
+-- 12. Sloopregister (scrapped_vehicles)
+create table if not exists public.scrapped_vehicles (
   id text primary key,
   kenteken text not null,
   clean_kenteken text not null unique,
-  model text not null,                         -- '850', 'S70', 'V70', 'C70'
+  model text not null,
   handelsbenaming text,
   bouwjaar integer,
   was_apk_geldig boolean default false,
@@ -258,12 +265,46 @@ create table public.scrapped_vehicles (
   datum text not null,
   gemeld_door text not null,
   bewijs_foto_url text,
-  verificatie_status text default 'gemeld' not null, -- 'gemeld', 'geverifieerd'
+  verificatie_status text default 'gemeld' not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- 13. Projectauto's in herstel (project_vehicles)
+create table if not exists public.project_vehicles (
+  id text primary key,
+  kenteken text not null,
+  clean_kenteken text not null unique,
+  user_id text,
+  user_email text,
+  model text not null,
+  handelsbenaming text,
+  bouwjaar integer,
+  fase text not null,
+  streefjaar integer,
+  toelichting text,
+  jaar integer not null,
+  datum text not null,
+  gemeld_door text not null,
+  project_foto_url text,
+  verificatie_status text default 'gemeld' not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- 14. Archiefmeldingen (notifications)
+create table public.notifications (
+  id text primary key,
+  kenteken text not null,
+  clean_kenteken text not null,
+  auto_model text not null,
+  titel text not null,
+  bericht text not null,
+  tijd text not null,
+  type text not null,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
 -- ==============================================================================
--- 3. Row Level Security (RLS) Policies
+-- 15. Row Level Security (RLS) & Policies voor volledige Cloud Sync
 -- ==============================================================================
 
 alter table public.profiles enable row level security;
@@ -275,34 +316,71 @@ alter table public.maintenance enable row level security;
 alter table public.modifications enable row level security;
 alter table public.damages enable row level security;
 alter table public.stories enable row level security;
-alter table public.documents enable row level security;
-alter table public.comments enable row level security;
-alter table public.follows enable row level security;
-alter table public.notifications enable row level security;
 alter table public.scrapped_vehicles enable row level security;
+alter table public.project_vehicles enable row level security;
+alter table public.notifications enable row level security;
 
--- Iedereen (ook Gasten) kan alle auto's en historie publiek bekijken (digitaal archief)
-create policy "Publieke inzage archief" on public.cars for select using (true);
-create policy "Publieke inzage sloopregister" on public.scrapped_vehicles for select using (true);
-create policy "Publieke inzage tijdlijn" on public.timeline_events for select using (true);
-create policy "Publieke inzage fotos" on public.photos for select using (true);
-create policy "Publieke inzage eigenaren" on public.owners for select using (true);
-create policy "Publieke inzage onderhoud" on public.maintenance for select using (true);
-create policy "Publieke inzage modificaties" on public.modifications for select using (true);
-create policy "Publieke inzage schade" on public.damages for select using (true);
-create policy "Publieke inzage verhalen" on public.stories for select using (true);
-create policy "Publieke inzage documenten" on public.documents for select using (true);
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array[
+    'profiles',
+    'cars',
+    'owners',
+    'timeline_events',
+    'photos',
+    'maintenance',
+    'modifications',
+    'damages',
+    'stories',
+    'scrapped_vehicles',
+    'project_vehicles',
+    'notifications'
+  ]
+  loop
+    execute format('drop policy if exists "p80_cloud_select" on public.%I', tbl);
+    execute format('drop policy if exists "p80_cloud_insert" on public.%I', tbl);
+    execute format('drop policy if exists "p80_cloud_update" on public.%I', tbl);
+    execute format('drop policy if exists "p80_cloud_delete" on public.%I', tbl);
 
--- Leden kunnen bijdragen toevoegen
-create policy "Leden kunnen fotos toevoegen" on public.photos for insert with check (auth.role() = 'authenticated');
-create policy "Leden kunnen onderhoud toevoegen" on public.maintenance for insert with check (auth.role() = 'authenticated');
-create policy "Leden kunnen modificaties toevoegen" on public.modifications for insert with check (auth.role() = 'authenticated');
-create policy "Leden kunnen schade toevoegen" on public.damages for insert with check (auth.role() = 'authenticated');
-create policy "Leden kunnen verhalen toevoegen" on public.stories for insert with check (auth.role() = 'authenticated');
-create policy "Leden kunnen auto claimen" on public.owners for insert with check (auth.role() = 'authenticated');
-create policy "Leden kunnen volgers registreren" on public.follows for all using (auth.uid() = user_id);
-create policy "Leden kunnen eigen meldingen zien" on public.notifications for all using (auth.uid() = user_id);
+    execute format('create policy "p80_cloud_select" on public.%I for select to anon, authenticated using (true)', tbl);
+    execute format('create policy "p80_cloud_insert" on public.%I for insert to anon, authenticated with check (true)', tbl);
+    execute format('create policy "p80_cloud_update" on public.%I for update to anon, authenticated using (true) with check (true)', tbl);
+    execute format('create policy "p80_cloud_delete" on public.%I for delete to anon, authenticated using (true)', tbl);
+  end loop;
+end $$;
 
--- Belangrijke ontwerpkeuze: Geen 'Nieuwe auto toevoegen' knop voor reguliere gebruikers.
--- Auto's worden uitsluitend gesynchroniseerd via RDW service role of beheerder.
-create policy "Alleen service role kan autos invoeren" on public.cars for insert with check (auth.role() = 'service_role');
+-- ==============================================================================
+-- 16. Storage Bucket & Upload Policies (p80-legacy-media)
+-- ==============================================================================
+
+insert into storage.buckets (id, name, public)
+values ('p80-legacy-media', 'p80-legacy-media', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "p80_media_public_read" on storage.objects;
+drop policy if exists "p80_media_public_insert" on storage.objects;
+drop policy if exists "p80_media_public_update" on storage.objects;
+drop policy if exists "p80_media_public_delete" on storage.objects;
+
+create policy "p80_media_public_read"
+  on storage.objects for select
+  to anon, authenticated
+  using (bucket_id = 'p80-legacy-media');
+
+create policy "p80_media_public_insert"
+  on storage.objects for insert
+  to anon, authenticated
+  with check (bucket_id = 'p80-legacy-media');
+
+create policy "p80_media_public_update"
+  on storage.objects for update
+  to anon, authenticated
+  using (bucket_id = 'p80-legacy-media')
+  with check (bucket_id = 'p80-legacy-media');
+
+create policy "p80_media_public_delete"
+  on storage.objects for delete
+  to anon, authenticated
+  using (bucket_id = 'p80-legacy-media');

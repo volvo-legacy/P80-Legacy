@@ -120,6 +120,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (!isAuthenticated) return;
     loadArchiveData();
+    VolvoStore.syncFromCloud().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', loadArchiveData);
     return () => window.removeEventListener('p80legacy_storage_updated', loadArchiveData);
   }, [isAuthenticated]);

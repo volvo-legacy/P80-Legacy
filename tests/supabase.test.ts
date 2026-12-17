@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSupabaseConfigured, uploadVehicleMedia } from '../src/lib/supabase.ts';
+import { isSupabaseConfigured, isUuid, uploadVehicleMedia } from '../src/lib/supabase.ts';
+import { VolvoStore } from '../src/lib/store.ts';
 
 describe('Supabase Client & Media Fallback', () => {
   it('detects unconfigured Supabase gracefully when env vars are missing', () => {
@@ -20,5 +21,39 @@ describe('Supabase Client & Media Fallback', () => {
       result.url.startsWith('data:image/png;base64,') || result.url.startsWith('http'),
       'URL should be data URI or valid URL'
     );
+  });
+
+  it('validates Supabase UUID format accurately', () => {
+    assert.equal(isUuid('550e8400-e29b-41d4-a716-446655440000'), true);
+    assert.equal(isUuid('usr-1797503500-abcde'), false);
+    assert.equal(isUuid(''), false);
+    assert.equal(isUuid(null), false);
+  });
+
+  it('matches claimed cars and live profile counters across devices by normalized email', async () => {
+    const reg = await VolvoStore.registerUser({
+      naam: 'Dirk Test',
+      email: 'Dirk.Test@Example.com',
+      password: 'veilig-wachtwoord',
+    });
+    assert.equal(reg.ok, true);
+
+    VolvoStore.claimVolvo({
+      kenteken: 'TJ-FN-04',
+      naam: 'Dirk Test',
+      periode: '2024 - heden',
+      isHuidig: true,
+      slotType: 'huidig',
+      verificatieNiveau: 1,
+    });
+
+    const claimed = VolvoStore.getUserClaimedCars();
+    assert.equal(claimed.length, 1);
+    assert.equal(claimed[0].cleanKenteken, 'TJFN04');
+    assert.equal(claimed[0].claim.userEmail, 'dirk.test@example.com');
+
+    const profile = VolvoStore.getCurrentUser();
+    assert.ok(profile);
+    assert.equal(profile.volvosGehad, 1);
   });
 });

@@ -1,14 +1,29 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   VolvoCar,
+  VolvoModel,
+  MotorType,
+  Aandrijving,
+  SpecialeEditie,
+  TransmissieType,
+  TimelineEvent,
   FotoItem,
   OnderhoudRecord,
   ModificatieRecord,
   SchadeRecord,
   VerhaalRecord,
   EigenaarRecord,
+  OwnerSlotType,
+  VerificationLevel,
   SloopMelding,
+  SloopReden,
+  ProjectMelding,
+  ProjectFase,
+  Melding,
+  GebruikerProfiel,
+  UserRole,
 } from '../types/volvo.ts';
+import { cleanKenteken } from '../utils/kenteken.ts';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -20,6 +35,12 @@ export const isSupabaseConfigured = Boolean(
     !supabaseUrl.includes('placeholder')
 );
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value?: string | null): boolean {
+  return Boolean(value && UUID_REGEX.test(value));
+}
+
 let cachedClient: SupabaseClient | null = null;
 
 export async function getSupabaseClient(): Promise<SupabaseClient | null> {
@@ -30,37 +51,290 @@ export async function getSupabaseClient(): Promise<SupabaseClient | null> {
     return cachedClient;
   }
   const { createClient } = await import('@supabase/supabase-js');
-  cachedClient = createClient(supabaseUrl, supabaseAnonKey);
+  cachedClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
   return cachedClient;
+}
+
+export interface CloudProfilePayload {
+  profile: GebruikerProfiel;
+  gelezenMeldingIds: string[];
+}
+
+function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePayload {
+  const profile: GebruikerProfiel = {
+    id: String(row.id || ''),
+    email: row.email ? String(row.email).toLowerCase().trim() : undefined,
+    naam: String(row.naam || 'Volvo liefhebber'),
+    rol: (row.rol as UserRole) || 'Lid',
+    lidSinds: String(row.lid_sinds || new Date().getFullYear()),
+    volvosGehad: Number(row.volvos_gehad) || 0,
+    fotosToegevoegd: Number(row.fotos_toegevoegd) || 0,
+    verhalenGeschreven: Number(row.verhalen_geschreven) || 0,
+    onderhoudsActies: Number(row.onderhouds_acties) || 0,
+    gevolgdeKentekens: Array.isArray(row.gevolgde_kentekens)
+      ? (row.gevolgde_kentekens as string[])
+      : [],
+  };
+  const gelezenMeldingIds = Array.isArray(row.gelezen_melding_ids)
+    ? (row.gelezen_melding_ids as string[])
+    : [];
+  return { profile, gelezenMeldingIds };
+}
+
+export async function fetchProfileFromSupabase(
+  userId?: string,
+  email?: string
+): Promise<CloudProfilePayload | null> {
+  const client = await getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    if (isUuid(userId)) {
+      const { data, error } = await client
+        .from('profiles')
+        .select('*')
+        .eq('id', userId!)
+        .maybeSingle();
+      if (!error && data) {
+        return mapProfileRowToGebruiker(data as Record<string, unknown>);
+      }
+    }
+
+    if (email) {
+      const normEmail = email.trim().toLowerCase();
+      const { data, error } = await client
+        .from('profiles')
+        .select('*')
+        .eq('email', normEmail)
+        .maybeSingle();
+      if (!error && data) {
+        return mapProfileRowToGebruiker(data as Record<string, unknown>);
+      }
+    }
+  } catch (err) {
+    console.warn('Supabase profile fetch error:', err);
+  }
+  return null;
+}
+
+export async function getActiveSupabaseAuthProfile(): Promise<CloudProfilePayload | null> {
+  const client = await getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data } = await client.auth.getSession();
+    const user = data.session?.user;
+    if (!user) return null;
+
+    const normEmail = (user.email || '').trim().toLowerCase();
+    const fallbackNaam =
+      (user.user_metadata?.naam as string | undefined)?.trim() ||
+      (normEmail ? normEmail.split('@')[0] : 'Lid');
+
+    const existing = await fetchProfileFromSupabase(user.id, normEmail);
+    if (existing) {
+      return existing;
+    }
+
+    const lidSinds = user.created_at
+      ? String(new Date(user.created_at).getFullYear())
+      : String(new Date().getFullYear());
+
+    const freshProfile: GebruikerProfiel = {
+      id: user.id,
+      email: normEmail || undefined,
+      naam: fallbackNaam,
+      rol: 'Lid',
+      lidSinds,
+      volvosGehad: 0,
+      fotosToegevoegd: 0,
+      verhalenGeschreven: 0,
+      onderhoudsActies: 0,
+      gevolgdeKentekens: [],
+    };
+
+    await syncProfileToSupabase(freshProfile, []);
+    return { profile: freshProfile, gelezenMeldingIds: [] };
+  } catch {
+    return null;
+  }
+}
+
+export async function syncProfileToSupabase(
+  profile: GebruikerProfiel,
+  gelezenMeldingIds?: string[]
+): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+
+  try {
+    let resolvedId = isUuid(profile.id) ? profile.id : undefined;
+    const normEmail = profile.email ? profile.email.trim().toLowerCase() : undefined;
+
+    if (!resolvedId) {
+      const { data: sessionData } = await client.auth.getSession();
+      if (sessionData.session?.user?.id) {
+        resolvedId = sessionData.session.user.id;
+      } else if (normEmail) {
+        const existing = await fetchProfileFromSupabase(undefined, normEmail);
+        if (existing && isUuid(existing.profile.id)) {
+          resolvedId = existing.profile.id;
+        }
+      }
+    }
+
+    const rowPayload: Record<string, unknown> = {
+      naam: profile.naam,
+      rol: profile.rol,
+      lid_sinds: profile.lidSinds,
+      volvos_gehad: profile.volvosGehad,
+      fotos_toegevoegd: profile.fotosToegevoegd,
+      verhalen_geschreven: profile.verhalenGeschreven,
+      onderhouds_acties: profile.onderhoudsActies,
+      gevolgde_kentekens: profile.gevolgdeKentekens,
+    };
+    if (normEmail) rowPayload.email = normEmail;
+    if (gelezenMeldingIds !== undefined) {
+      rowPayload.gelezen_melding_ids = gelezenMeldingIds;
+    }
+
+    if (resolvedId) {
+      await client
+        .from('profiles')
+        .upsert({ id: resolvedId, ...rowPayload }, { onConflict: 'id' });
+    } else if (normEmail) {
+      await client.from('profiles').update(rowPayload).eq('email', normEmail);
+    }
+  } catch (err) {
+    console.warn('Supabase profile sync error:', err);
+  }
 }
 
 export async function signUpWithSupabase(
   email: string,
   password: string,
   naam: string
-): Promise<{ error?: string }> {
+): Promise<{
+  error?: string;
+  userId?: string;
+  sessionActive?: boolean;
+  profile?: GebruikerProfiel;
+}> {
   const client = await getSupabaseClient();
   if (!client) return {};
-  const { error } = await client.auth.signUp({
-    email,
+
+  const normEmail = email.trim().toLowerCase();
+  const { data, error } = await client.auth.signUp({
+    email: normEmail,
     password,
     options: { data: { naam } },
   });
-  return error ? { error: error.message } : {};
+
+  if (error) {
+    if (error.message.toLowerCase().includes('already registered')) {
+      return { error: 'Er bestaat al een account met dit e-mailadres. Log in op je bestaande account.' };
+    }
+    return { error: error.message };
+  }
+
+  const userId = data.user?.id;
+  const sessionActive = Boolean(data.session);
+  const lidSinds = String(new Date().getFullYear());
+
+  const profile: GebruikerProfiel = {
+    id: userId || `usr-${Date.now()}`,
+    email: normEmail,
+    naam: naam.trim(),
+    rol: 'Lid',
+    lidSinds,
+    volvosGehad: 0,
+    fotosToegevoegd: 0,
+    verhalenGeschreven: 0,
+    onderhoudsActies: 0,
+    gevolgdeKentekens: [],
+  };
+
+  if (userId) {
+    await syncProfileToSupabase(profile, []);
+  }
+
+  return { userId, sessionActive, profile };
 }
 
 export async function signInWithSupabase(
   email: string,
   password: string
-): Promise<{ ok: boolean; naam?: string; error?: string }> {
+): Promise<{
+  ok: boolean;
+  userId?: string;
+  naam?: string;
+  profile?: GebruikerProfiel;
+  gelezenMeldingIds?: string[];
+  error?: string;
+}> {
   const client = await getSupabaseClient();
   if (!client) return { ok: false };
-  const { data, error } = await client.auth.signInWithPassword({ email, password });
+
+  const normEmail = email.trim().toLowerCase();
+  const { data, error } = await client.auth.signInWithPassword({
+    email: normEmail,
+    password,
+  });
+
   if (error || !data.user) {
+    const rawMsg = (error?.message || '').toLowerCase();
+    if (rawMsg.includes('email not confirmed')) {
+      return {
+        ok: false,
+        error: 'Bevestig eerst je e-mailadres via de bevestigingslink in je mailbox.',
+      };
+    }
     return { ok: false, error: 'Onjuist e-mailadres of wachtwoord.' };
   }
-  const naam = (data.user.user_metadata?.naam as string | undefined) || email.split('@')[0];
-  return { ok: true, naam };
+
+  const naam =
+    (data.user.user_metadata?.naam as string | undefined)?.trim() || normEmail.split('@')[0];
+
+  const existing = await fetchProfileFromSupabase(data.user.id, normEmail);
+  if (existing) {
+    return {
+      ok: true,
+      userId: data.user.id,
+      naam: existing.profile.naam,
+      profile: existing.profile,
+      gelezenMeldingIds: existing.gelezenMeldingIds,
+    };
+  }
+
+  const freshProfile: GebruikerProfiel = {
+    id: data.user.id,
+    email: normEmail,
+    naam,
+    rol: 'Lid',
+    lidSinds: data.user.created_at
+      ? String(new Date(data.user.created_at).getFullYear())
+      : String(new Date().getFullYear()),
+    volvosGehad: 0,
+    fotosToegevoegd: 0,
+    verhalenGeschreven: 0,
+    onderhoudsActies: 0,
+    gevolgdeKentekens: [],
+  };
+
+  await syncProfileToSupabase(freshProfile, []);
+  return {
+    ok: true,
+    userId: data.user.id,
+    naam,
+    profile: freshProfile,
+    gelezenMeldingIds: [],
+  };
 }
 
 export async function signOutFromSupabase(): Promise<void> {
@@ -76,13 +350,13 @@ export async function signOutFromSupabase(): Promise<void> {
  */
 export async function uploadVehicleMedia(
   file: File,
-  cleanKenteken: string
+  cleanKentekenStr: string
 ): Promise<{ url: string; error?: string }> {
   const client = await getSupabaseClient();
   if (client) {
     try {
       const fileExt = file.name.split('.').pop() || 'jpg';
-      const fileName = `${cleanKenteken.toLowerCase()}/${Date.now()}-${Math.random()
+      const fileName = `${cleanKentekenStr.toLowerCase()}/${Date.now()}-${Math.random()
         .toString(36)
         .substring(2, 9)}.${fileExt}`;
 
@@ -99,6 +373,9 @@ export async function uploadVehicleMedia(
           .getPublicUrl(data.path);
 
         return { url: publicUrlData.publicUrl };
+      }
+      if (error) {
+        console.warn('Supabase storage upload policy/error:', error.message);
       }
     } catch (err) {
       console.warn('Fout bij Supabase storage upload:', err);
@@ -134,6 +411,357 @@ export async function uploadVehicleMedia(
   };
 }
 
+// ============================================================================
+// MAPPERS (Postgres Row -> TypeScript Domeinmodel)
+// ============================================================================
+
+function mapRowToCar(r: Record<string, unknown>): VolvoCar {
+  const rdwRaw = (r.rdw_gegevens || r.rdw_data || {}) as Record<string, unknown>;
+  const statsRaw = (r.statistieken || {}) as Record<string, unknown>;
+
+  return {
+    kenteken: String(r.kenteken || ''),
+    cleanKenteken: String(r.clean_kenteken || cleanKenteken(String(r.kenteken || ''))),
+    model: (r.model as VolvoModel) || '850',
+    generatie: String(r.generatie || 'P80'),
+    uitvoering: String(r.uitvoering || ''),
+    bouwjaar: Number(r.bouwjaar) || 1996,
+    kleur: String(r.kleur || 'Onbekend'),
+    kleurcode: r.kleurcode ? String(r.kleurcode) : undefined,
+    rdwKleur: r.rdw_kleur ? String(r.rdw_kleur) : undefined,
+    p80KleurCode: r.p80_kleur_code ? String(r.p80_kleur_code) : undefined,
+    isRdwRegisterOnly: Boolean(r.is_rdw_register_only),
+    specsGeverifieerdDoorEigenaar: Boolean(r.specs_geverifieerd_door_eigenaar),
+    motor: String(r.motor || ''),
+    motorcode: r.motorcode ? String(r.motorcode) : undefined,
+    motorType: (r.motor_type as MotorType) || 'Atmosferisch',
+    aandrijving: (r.aandrijving as Aandrijving) || 'FWD',
+    specialeEditie: (r.speciale_editie as SpecialeEditie) || 'Classic',
+    brandstof: String(r.brandstof || 'Benzine'),
+    transmissie: (r.transmissie as TransmissieType) || 'Niet geregistreerd',
+    apkStatus: String(r.apk_status || 'Onbekend'),
+    apkGeldigTot: String(r.apk_geldig_tot || ''),
+    apkIsGeldig: Boolean(r.apk_is_geldig),
+    tellerstandOordeel:
+      (r.tellerstand_oordeel as VolvoCar['tellerstandOordeel']) || 'Geen oordeel',
+    historieScore: Number(r.historie_score) || 30,
+    heroImage: String(r.hero_image || ''),
+    rdwGegevens: {
+      datumEersteToelating: String(rdwRaw.datumEersteToelating || 'Onbekend'),
+      datumEersteTenaamstellingInNL: String(rdwRaw.datumEersteTenaamstellingInNL || 'Onbekend'),
+      datumTenaamstelling: rdwRaw.datumTenaamstelling
+        ? String(rdwRaw.datumTenaamstelling)
+        : undefined,
+      aantalCilinders: Number(rdwRaw.aantalCilinders) || 5,
+      cilinderinhoud: String(rdwRaw.cilinderinhoud || ''),
+      massaRijklaar: Number(rdwRaw.massaRijklaar) || 0,
+      vermogenKw: Number(rdwRaw.vermogenKw) || 0,
+      vermogenPk: Number(rdwRaw.vermogenPk) || 0,
+      wielbasis: Number(rdwRaw.wielbasis) || 266,
+      inrichting: String(rdwRaw.inrichting || 'Personenauto'),
+      handelsbenaming: String(rdwRaw.handelsbenaming || ''),
+      aantalDeuren: Number(rdwRaw.aantalDeuren) || 4,
+    },
+    statistieken: {
+      bekendeEigenaren: Number(statsRaw.bekendeEigenaren) || 1,
+      aantalFotos: Number(statsRaw.aantalFotos) || 0,
+      aantalOnderhoud: Number(statsRaw.aantalOnderhoud) || 0,
+      aantalModificaties: Number(statsRaw.aantalModificaties) || 0,
+      aantalVerhalen: Number(statsRaw.aantalVerhalen) || 0,
+      aantalDocumenten: Number(statsRaw.aantalDocumenten) || 1,
+    },
+    volgersAantal: Number(r.volgers_aantal) || 0,
+    laatstBijgewerkt: String(r.laatst_bijgewerkt || 'Cloud Archief'),
+  };
+}
+
+function mapRowToOwner(r: Record<string, unknown>): EigenaarRecord {
+  const numLevel = Number(r.verificatie_niveau);
+  const niveau: VerificationLevel = numLevel === 3 ? 3 : numLevel === 2 ? 2 : 1;
+  const labels: Record<VerificationLevel, EigenaarRecord['verificatieLabel']> = {
+    1: 'Niet bevestigd',
+    2: 'Community bevestigd',
+    3: 'Geverifieerd',
+  };
+
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    naam: String(r.naam || ''),
+    periode: String(r.periode || ''),
+    isHuidig: Boolean(r.is_huidig),
+    slotType: (r.slot_type as OwnerSlotType) || undefined,
+    verificatieNiveau: niveau,
+    verificatieLabel:
+      (r.verificatie_label as EigenaarRecord['verificatieLabel']) || labels[niveau],
+    bijdragenAantal: Number(r.bijdragen_aantal) || 1,
+    opmerking: r.opmerking ? String(r.opmerking) : undefined,
+  };
+}
+
+function mapRowToTimeline(r: Record<string, unknown>): TimelineEvent {
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    jaar: Number(r.jaar) || new Date().getFullYear(),
+    datum: String(r.datum || ''),
+    type: (r.type as TimelineEvent['type']) || 'eigenaar',
+    titel: String(r.titel || ''),
+    omschrijving: String(r.omschrijving || ''),
+    auteur: String(r.auteur || ''),
+    auteurRol: r.auteur_rol ? String(r.auteur_rol) : undefined,
+    badge: r.badge ? String(r.badge) : undefined,
+    kilometerstand:
+      r.kilometerstand !== null && r.kilometerstand !== undefined
+        ? Number(r.kilometerstand)
+        : undefined,
+    afbeeldingen: Array.isArray(r.afbeeldingen) ? (r.afbeeldingen as string[]) : undefined,
+  };
+}
+
+function mapRowToPhoto(r: Record<string, unknown>): FotoItem {
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    jaar: Number(r.jaar) || new Date().getFullYear(),
+    datum: String(r.datum || ''),
+    titel: String(r.titel || ''),
+    omschrijving: String(r.omschrijving || ''),
+    url: String(r.url || ''),
+    toegevoegdDoor: String(r.toegevoegd_door || ''),
+    tijdperk: String(r.tijdperk || ''),
+  };
+}
+
+function mapRowToMaintenance(r: Record<string, unknown>): OnderhoudRecord {
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    datum: String(r.datum || ''),
+    kilometerstand: Number(r.kilometerstand) || 0,
+    onderdeel: (r.onderdeel as OnderhoudRecord['onderdeel']) || 'Overig',
+    omschrijving: String(r.omschrijving || ''),
+    heeftFactuur: Boolean(r.heeft_factuur),
+    factuurReferentie: r.factuur_referentie ? String(r.factuur_referentie) : undefined,
+    afbeeldingen: Array.isArray(r.afbeeldingen) ? (r.afbeeldingen as string[]) : undefined,
+    toegevoegdDoor: String(r.toegevoegd_door || ''),
+  };
+}
+
+function mapRowToMod(r: Record<string, unknown>): ModificatieRecord {
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    datum: String(r.datum || ''),
+    categorie: (r.categorie as ModificatieRecord['categorie']) || 'Exterieur',
+    titel: String(r.titel || ''),
+    omschrijving: String(r.omschrijving || ''),
+    afbeeldingen: Array.isArray(r.afbeeldingen) ? (r.afbeeldingen as string[]) : undefined,
+    toegevoegdDoor: String(r.toegevoegd_door || ''),
+  };
+}
+
+function mapRowToDamage(r: Record<string, unknown>): SchadeRecord {
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    datum: String(r.datum || ''),
+    omschrijving: String(r.omschrijving || ''),
+    herstelstatus: (r.herstelstatus as SchadeRecord['herstelstatus']) || 'Volledig hersteld',
+    afbeeldingen: Array.isArray(r.afbeeldingen) ? (r.afbeeldingen as string[]) : undefined,
+    toegevoegdDoor: String(r.toegevoegd_door || ''),
+  };
+}
+
+function mapRowToStory(r: Record<string, unknown>): VerhaalRecord {
+  return {
+    id: String(r.id),
+    carKenteken: String(r.car_kenteken || r.clean_kenteken || ''),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    datum: String(r.datum || ''),
+    titel: String(r.titel || ''),
+    tekst: String(r.tekst || r.verhaal || ''),
+    auteur: String(r.auteur || ''),
+    periode: r.periode ? String(r.periode) : undefined,
+    afbeeldingen: Array.isArray(r.afbeeldingen) ? (r.afbeeldingen as string[]) : undefined,
+  };
+}
+
+function mapRowToScrapped(r: Record<string, unknown>): SloopMelding {
+  return {
+    id: String(r.id),
+    kenteken: String(r.kenteken || ''),
+    cleanKenteken: String(r.clean_kenteken || cleanKenteken(String(r.kenteken || ''))),
+    model: (r.model as VolvoModel) || '850',
+    handelsbenaming: r.handelsbenaming ? String(r.handelsbenaming) : undefined,
+    bouwjaar: r.bouwjaar ? Number(r.bouwjaar) : undefined,
+    wasApkGeldig: Boolean(r.was_apk_geldig),
+    reden: (r.reden as SloopReden) || 'Overig',
+    toelichting: r.toelichting ? String(r.toelichting) : undefined,
+    jaar: Number(r.jaar) || new Date().getFullYear(),
+    datum: String(r.datum || ''),
+    gemeldDoor: String(r.gemeld_door || ''),
+    bewijsFotoUrl: r.bewijs_foto_url ? String(r.bewijs_foto_url) : undefined,
+    verificatieStatus: r.verificatie_status === 'geverifieerd' ? 'geverifieerd' : 'gemeld',
+  };
+}
+
+function mapRowToProject(r: Record<string, unknown>): ProjectMelding {
+  return {
+    id: String(r.id),
+    kenteken: String(r.kenteken || ''),
+    cleanKenteken: String(r.clean_kenteken || cleanKenteken(String(r.kenteken || ''))),
+    userId: r.user_id ? String(r.user_id) : undefined,
+    userEmail: r.user_email ? String(r.user_email).toLowerCase().trim() : undefined,
+    model: (r.model as VolvoModel) || '850',
+    handelsbenaming: r.handelsbenaming ? String(r.handelsbenaming) : undefined,
+    bouwjaar: r.bouwjaar ? Number(r.bouwjaar) : undefined,
+    fase: (r.fase as ProjectFase) || 'Demontage & inspectie',
+    streefjaar: r.streefjaar ? Number(r.streefjaar) : undefined,
+    toelichting: r.toelichting ? String(r.toelichting) : undefined,
+    jaar: Number(r.jaar) || new Date().getFullYear(),
+    datum: String(r.datum || ''),
+    gemeldDoor: String(r.gemeld_door || ''),
+    projectFotoUrl: r.project_foto_url ? String(r.project_foto_url) : undefined,
+    verificatieStatus: r.verificatie_status === 'geverifieerd' ? 'geverifieerd' : 'gemeld',
+  };
+}
+
+function mapRowToNotification(r: Record<string, unknown>): Melding {
+  return {
+    id: String(r.id),
+    kenteken: String(r.kenteken || ''),
+    autoModel: String(r.auto_model || 'Volvo P80'),
+    titel: String(r.titel || ''),
+    bericht: String(r.bericht || ''),
+    tijd: String(r.tijd || ''),
+    type: (r.type as Melding['type']) || 'bijdrage',
+    gelezen: false,
+  };
+}
+
+// ============================================================================
+// VOLLEDIGE CLOUD READ (HYDRATIE VANUIT SUPABASE)
+// ============================================================================
+
+export interface CloudArchiveSnapshot {
+  schemaReady: boolean;
+  cars: VolvoCar[] | null;
+  owners: EigenaarRecord[] | null;
+  timeline: TimelineEvent[] | null;
+  photos: FotoItem[] | null;
+  maintenance: OnderhoudRecord[] | null;
+  mods: ModificatieRecord[] | null;
+  damages: SchadeRecord[] | null;
+  stories: VerhaalRecord[] | null;
+  scrapped: SloopMelding[] | null;
+  projects: ProjectMelding[] | null;
+  notifications: Melding[] | null;
+}
+
+export async function fetchFullArchiveFromSupabase(): Promise<CloudArchiveSnapshot | null> {
+  const client = await getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const [
+      carsRes,
+      ownersRes,
+      timelineRes,
+      photosRes,
+      maintRes,
+      modsRes,
+      damagesRes,
+      storiesRes,
+      scrappedRes,
+      projectsRes,
+      notifsRes,
+    ] = await Promise.all([
+      client.from('cars').select('*').order('updated_at', { ascending: false }),
+      client.from('owners').select('*').order('created_at', { ascending: false }),
+      client.from('timeline_events').select('*').order('created_at', { ascending: false }),
+      client.from('photos').select('*').order('created_at', { ascending: false }),
+      client.from('maintenance').select('*').order('created_at', { ascending: false }),
+      client.from('modifications').select('*').order('created_at', { ascending: false }),
+      client.from('damages').select('*').order('created_at', { ascending: false }),
+      client.from('stories').select('*').order('created_at', { ascending: false }),
+      client.from('scrapped_vehicles').select('*').order('created_at', { ascending: false }),
+      client.from('project_vehicles').select('*').order('created_at', { ascending: false }),
+      client.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
+    ]);
+
+    const schemaReady = Boolean(
+      !carsRes.error &&
+        !ownersRes.error &&
+        !timelineRes.error &&
+        !photosRes.error &&
+        !maintRes.error &&
+        !modsRes.error &&
+        !damagesRes.error &&
+        !storiesRes.error &&
+        !scrappedRes.error &&
+        !projectsRes.error &&
+        !notifsRes.error
+    );
+
+    if (!schemaReady) {
+      console.warn('Supabase schema v2 check:', {
+        cars: carsRes.error?.message,
+        owners: ownersRes.error?.message,
+        projects: projectsRes.error?.message,
+      });
+    }
+
+    return {
+      schemaReady,
+      cars: !carsRes.error && carsRes.data ? carsRes.data.map((r) => mapRowToCar(r)) : null,
+      owners: !ownersRes.error && ownersRes.data ? ownersRes.data.map((r) => mapRowToOwner(r)) : null,
+      timeline:
+        !timelineRes.error && timelineRes.data
+          ? timelineRes.data.map((r) => mapRowToTimeline(r))
+          : null,
+      photos: !photosRes.error && photosRes.data ? photosRes.data.map((r) => mapRowToPhoto(r)) : null,
+      maintenance:
+        !maintRes.error && maintRes.data ? maintRes.data.map((r) => mapRowToMaintenance(r)) : null,
+      mods: !modsRes.error && modsRes.data ? modsRes.data.map((r) => mapRowToMod(r)) : null,
+      damages:
+        !damagesRes.error && damagesRes.data ? damagesRes.data.map((r) => mapRowToDamage(r)) : null,
+      stories:
+        !storiesRes.error && storiesRes.data ? storiesRes.data.map((r) => mapRowToStory(r)) : null,
+      scrapped:
+        !scrappedRes.error && scrappedRes.data
+          ? scrappedRes.data.map((r) => mapRowToScrapped(r))
+          : null,
+      projects:
+        !projectsRes.error && projectsRes.data
+          ? projectsRes.data.map((r) => mapRowToProject(r))
+          : null,
+      notifications:
+        !notifsRes.error && notifsRes.data
+          ? notifsRes.data.map((r) => mapRowToNotification(r))
+          : null,
+    };
+  } catch (err) {
+    console.warn('Supabase archive fetch error:', err);
+    return null;
+  }
+}
+
+// ============================================================================
+// VOLLEDIGE CLOUD WRITES (UPSERT & DELETE NAAR SUPABASE)
+// ============================================================================
+
 export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
   const client = await getSupabaseClient();
   if (!client) return;
@@ -147,24 +775,29 @@ export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
         uitvoering: car.uitvoering,
         bouwjaar: car.bouwjaar,
         kleur: car.kleur,
-        kleurcode: car.kleurcode,
+        kleurcode: car.kleurcode || null,
+        rdw_kleur: car.rdwKleur || null,
+        p80_kleur_code: car.p80KleurCode || null,
+        is_rdw_register_only: Boolean(car.isRdwRegisterOnly),
+        specs_geverifieerd_door_eigenaar: Boolean(car.specsGeverifieerdDoorEigenaar),
         motor: car.motor,
-        motorcode: car.motorcode,
+        motorcode: car.motorcode || null,
         motor_type: car.motorType,
         aandrijving: car.aandrijving,
-        speciale_editie: car.specialeEditie,
+        speciale_editie: car.specialeEditie || 'Classic',
         brandstof: car.brandstof,
         transmissie: car.transmissie,
         apk_status: car.apkStatus,
-        apk_geldig_tot: car.apkGeldigTot,
-        apk_is_geldig: car.apkIsGeldig,
+        apk_geldig_tot: car.apkGeldigTot || '',
+        apk_is_geldig: Boolean(car.apkIsGeldig),
         tellerstand_oordeel: car.tellerstandOordeel,
         historie_score: car.historieScore,
-        hero_image: car.heroImage,
+        hero_image: car.heroImage || '',
         rdw_gegevens: car.rdwGegevens,
         statistieken: car.statistieken,
         volgers_aantal: car.volgersAantal,
-        laatst_bijgewerkt: new Date().toISOString(),
+        laatst_bijgewerkt: car.laatstBijgewerkt || 'Zojuist',
+        updated_at: new Date().toISOString(),
       },
       { onConflict: 'clean_kenteken' }
     );
@@ -173,19 +806,71 @@ export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
   }
 }
 
+export async function syncTimelineEventToSupabase(event: TimelineEvent): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('timeline_events').upsert(
+      {
+        id: event.id,
+        car_kenteken: event.carKenteken,
+        clean_kenteken: cleanKenteken(event.carKenteken),
+        jaar: event.jaar,
+        datum: event.datum,
+        type: event.type,
+        titel: event.titel,
+        omschrijving: event.omschrijving,
+        auteur: event.auteur,
+        auteur_rol: event.auteurRol || null,
+        badge: event.badge || null,
+        kilometerstand: event.kilometerstand ?? null,
+        afbeeldingen: event.afbeeldingen || [],
+      },
+      { onConflict: 'id' }
+    );
+  } catch (err) {
+    console.warn('Supabase timeline sync error:', err);
+  }
+}
+
+export async function deleteTimelineEventsByTypeFromSupabase(
+  kenteken: string,
+  type: TimelineEvent['type']
+): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+  try {
+    await client
+      .from('timeline_events')
+      .delete()
+      .eq('clean_kenteken', cleanKenteken(kenteken))
+      .eq('type', type);
+  } catch (err) {
+    console.warn('Supabase timeline delete by type error:', err);
+  }
+}
+
 export async function syncPhotoToSupabase(photo: FotoItem): Promise<void> {
   const client = await getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('photos').insert({
-      id: photo.id,
-      car_kenteken: photo.carKenteken,
-      url: photo.url,
-      titel: photo.titel,
-      omschrijving: photo.omschrijving,
-      jaar: photo.jaar,
-      toegevoegd_door: photo.toegevoegdDoor,
-    });
+    await client.from('photos').upsert(
+      {
+        id: photo.id,
+        car_kenteken: photo.carKenteken,
+        clean_kenteken: cleanKenteken(photo.carKenteken),
+        user_id: photo.userId || null,
+        user_email: photo.userEmail ? photo.userEmail.trim().toLowerCase() : null,
+        jaar: photo.jaar,
+        datum: photo.datum,
+        titel: photo.titel,
+        omschrijving: photo.omschrijving || '',
+        url: photo.url,
+        toegevoegd_door: photo.toegevoegdDoor,
+        tijdperk: photo.tijdperk || '',
+      },
+      { onConflict: 'id' }
+    );
   } catch (err) {
     console.warn('Supabase photo sync error:', err);
   }
@@ -195,17 +880,24 @@ export async function syncMaintenanceToSupabase(item: OnderhoudRecord): Promise<
   const client = await getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('maintenance').insert({
-      id: item.id,
-      car_kenteken: item.carKenteken,
-      datum: item.datum,
-      kilometerstand: item.kilometerstand,
-      onderdeel: item.onderdeel,
-      omschrijving: item.omschrijving,
-      uitgevoerd_door: item.toegevoegdDoor,
-      heeft_factuur: item.heeftFactuur,
-      factuur_referentie: item.factuurReferentie,
-    });
+    await client.from('maintenance').upsert(
+      {
+        id: item.id,
+        car_kenteken: item.carKenteken,
+        clean_kenteken: cleanKenteken(item.carKenteken),
+        user_id: item.userId || null,
+        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+        datum: item.datum,
+        kilometerstand: item.kilometerstand,
+        onderdeel: item.onderdeel,
+        omschrijving: item.omschrijving,
+        heeft_factuur: Boolean(item.heeftFactuur),
+        factuur_referentie: item.factuurReferentie || null,
+        afbeeldingen: item.afbeeldingen || [],
+        toegevoegd_door: item.toegevoegdDoor,
+      },
+      { onConflict: 'id' }
+    );
   } catch (err) {
     console.warn('Supabase maintenance sync error:', err);
   }
@@ -215,15 +907,22 @@ export async function syncModToSupabase(item: ModificatieRecord): Promise<void> 
   const client = await getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('modifications').insert({
-      id: item.id,
-      car_kenteken: item.carKenteken,
-      datum: item.datum,
-      titel: item.titel,
-      categorie: item.categorie,
-      omschrijving: item.omschrijving,
-      toegevoegd_door: item.toegevoegdDoor,
-    });
+    await client.from('modifications').upsert(
+      {
+        id: item.id,
+        car_kenteken: item.carKenteken,
+        clean_kenteken: cleanKenteken(item.carKenteken),
+        user_id: item.userId || null,
+        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+        datum: item.datum,
+        categorie: item.categorie,
+        titel: item.titel,
+        omschrijving: item.omschrijving,
+        afbeeldingen: item.afbeeldingen || [],
+        toegevoegd_door: item.toegevoegdDoor,
+      },
+      { onConflict: 'id' }
+    );
   } catch (err) {
     console.warn('Supabase mod sync error:', err);
   }
@@ -233,14 +932,21 @@ export async function syncDamageToSupabase(item: SchadeRecord): Promise<void> {
   const client = await getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('damages').insert({
-      id: item.id,
-      car_kenteken: item.carKenteken,
-      datum: item.datum,
-      omschrijving: item.omschrijving,
-      herstelstatus: item.herstelstatus,
-      gemeld_door: item.toegevoegdDoor,
-    });
+    await client.from('damages').upsert(
+      {
+        id: item.id,
+        car_kenteken: item.carKenteken,
+        clean_kenteken: cleanKenteken(item.carKenteken),
+        user_id: item.userId || null,
+        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+        datum: item.datum,
+        omschrijving: item.omschrijving,
+        herstelstatus: item.herstelstatus,
+        afbeeldingen: item.afbeeldingen || [],
+        toegevoegd_door: item.toegevoegdDoor,
+      },
+      { onConflict: 'id' }
+    );
   } catch (err) {
     console.warn('Supabase damage sync error:', err);
   }
@@ -250,15 +956,22 @@ export async function syncStoryToSupabase(item: VerhaalRecord): Promise<void> {
   const client = await getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('stories').insert({
-      id: item.id,
-      car_kenteken: item.carKenteken,
-      datum: item.datum,
-      titel: item.titel,
-      verhaal: item.tekst,
-      auteur: item.auteur,
-      periode: item.periode,
-    });
+    await client.from('stories').upsert(
+      {
+        id: item.id,
+        car_kenteken: item.carKenteken,
+        clean_kenteken: cleanKenteken(item.carKenteken),
+        user_id: item.userId || null,
+        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+        datum: item.datum,
+        titel: item.titel,
+        tekst: item.tekst,
+        auteur: item.auteur,
+        periode: item.periode || null,
+        afbeeldingen: item.afbeeldingen || [],
+      },
+      { onConflict: 'id' }
+    );
   } catch (err) {
     console.warn('Supabase story sync error:', err);
   }
@@ -272,11 +985,17 @@ export async function syncOwnerToSupabase(item: EigenaarRecord): Promise<void> {
       {
         id: item.id,
         car_kenteken: item.carKenteken,
+        clean_kenteken: cleanKenteken(item.carKenteken),
+        user_id: item.userId || null,
+        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
         naam: item.naam,
         periode: item.periode,
-        is_huidig: item.isHuidig,
-        verificatie_niveau: item.verificatieNiveau.toString(),
-        bewijs_omschrijving: item.opmerking,
+        is_huidig: Boolean(item.isHuidig),
+        slot_type: item.slotType || null,
+        verificatie_niveau: item.verificatieNiveau,
+        verificatie_label: item.verificatieLabel,
+        bijdragen_aantal: item.bijdragenAantal || 1,
+        opmerking: item.opmerking || null,
       },
       { onConflict: 'id' }
     );
@@ -295,21 +1014,73 @@ export async function syncScrappedToSupabase(item: SloopMelding): Promise<void> 
         kenteken: item.kenteken,
         clean_kenteken: item.cleanKenteken,
         model: item.model,
-        handelsbenaming: item.handelsbenaming,
-        bouwjaar: item.bouwjaar,
-        was_apk_geldig: item.wasApkGeldig,
+        handelsbenaming: item.handelsbenaming || null,
+        bouwjaar: item.bouwjaar || null,
+        was_apk_geldig: Boolean(item.wasApkGeldig),
         reden: item.reden,
-        toelichting: item.toelichting,
+        toelichting: item.toelichting || null,
         jaar: item.jaar,
         datum: item.datum,
         gemeld_door: item.gemeldDoor,
-        bewijs_foto_url: item.bewijsFotoUrl,
+        bewijs_foto_url: item.bewijsFotoUrl || null,
         verificatie_status: item.verificatieStatus,
       },
       { onConflict: 'clean_kenteken' }
     );
   } catch (err) {
     console.warn('Supabase scrapped sync error:', err);
+  }
+}
+
+export async function syncProjectToSupabase(item: ProjectMelding): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('project_vehicles').upsert(
+      {
+        id: item.id,
+        kenteken: item.kenteken,
+        clean_kenteken: item.cleanKenteken,
+        user_id: item.userId || null,
+        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+        model: item.model,
+        handelsbenaming: item.handelsbenaming || null,
+        bouwjaar: item.bouwjaar || null,
+        fase: item.fase,
+        streefjaar: item.streefjaar || null,
+        toelichting: item.toelichting || null,
+        jaar: item.jaar,
+        datum: item.datum,
+        gemeld_door: item.gemeldDoor,
+        project_foto_url: item.projectFotoUrl || null,
+        verificatie_status: item.verificatieStatus,
+      },
+      { onConflict: 'clean_kenteken' }
+    );
+  } catch (err) {
+    console.warn('Supabase project sync error:', err);
+  }
+}
+
+export async function syncNotificationToSupabase(notif: Melding): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('notifications').upsert(
+      {
+        id: notif.id,
+        kenteken: notif.kenteken,
+        clean_kenteken: cleanKenteken(notif.kenteken),
+        auto_model: notif.autoModel,
+        titel: notif.titel,
+        bericht: notif.bericht,
+        tijd: notif.tijd,
+        type: notif.type,
+      },
+      { onConflict: 'id' }
+    );
+  } catch (err) {
+    console.warn('Supabase notification sync error:', err);
   }
 }
 
@@ -322,7 +1093,10 @@ export async function deleteRecordFromSupabase(
     | 'modifications'
     | 'damages'
     | 'stories'
-    | 'scrapped_vehicles',
+    | 'scrapped_vehicles'
+    | 'project_vehicles'
+    | 'timeline_events'
+    | 'notifications',
   column: string,
   value: string
 ): Promise<void> {
