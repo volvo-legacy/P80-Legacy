@@ -513,6 +513,7 @@ export const VolvoStore = {
         }
 
         // 4. Herstel eventuele projectmeldingen die wel in timeline_events stonden maar nog niet in project_vehicles
+        //    en neem projectfoto's automatisch op in de fotos-collectie
         if (snap.timeline !== null && snap.projects !== null) {
           const existingProjectPlates = new Set(snap.projects.map((p) => p.cleanKenteken));
           const scrappedPlates = new Set((snap.scrapped || []).map((s) => s.cleanKenteken));
@@ -544,6 +545,31 @@ export const VolvoStore = {
             snap.projects = [recoveredProject, ...snap.projects];
             existingProjectPlates.add(ck);
             syncProjectToSupabase(recoveredProject).catch(() => {});
+          }
+        }
+
+        // Zorg dat elke geüploade projectfoto ook altijd als volwaardig item in de fotocollectie (photos) staat
+        if (snap.photos !== null && snap.projects !== null) {
+          const knownPhotoUrls = new Set(snap.photos.map((p) => p.url));
+          for (const pr of snap.projects) {
+            if (pr.projectFotoUrl && !knownPhotoUrls.has(pr.projectFotoUrl)) {
+              const projectPhotoItem: FotoItem = {
+                id: `photo-${pr.id}`,
+                carKenteken: pr.kenteken,
+                userId: pr.userId,
+                userEmail: pr.userEmail,
+                jaar: pr.jaar,
+                datum: pr.datum,
+                titel: `Project in herstel: ${pr.fase}`,
+                omschrijving: pr.toelichting || `Projectfoto van ${pr.gemeldDoor}`,
+                url: pr.projectFotoUrl,
+                toegevoegdDoor: pr.gemeldDoor,
+                tijdperk: `${pr.jaar} - Projectfoto`,
+              };
+              snap.photos = [projectPhotoItem, ...snap.photos];
+              knownPhotoUrls.add(pr.projectFotoUrl);
+              syncPhotoToSupabase(projectPhotoItem).catch(() => {});
+            }
           }
         }
 
@@ -2994,6 +3020,29 @@ export const VolvoStore = {
           }
         })
         .catch(() => {});
+    }
+
+    // Voeg projectfoto automatisch ook toe aan het Beeldarchief (photos) van deze auto
+    if (record.projectFotoUrl) {
+      const photos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+      const photoItem: FotoItem = {
+        id: `photo-${record.id}`,
+        carKenteken: formatted,
+        userId: record.userId,
+        userEmail: record.userEmail,
+        jaar: record.jaar,
+        datum: record.datum,
+        titel: `Project in herstel: ${record.fase}`,
+        omschrijving: record.toelichting || `Projectfoto van ${record.gemeldDoor}`,
+        url: record.projectFotoUrl,
+        toegevoegdDoor: record.gemeldDoor,
+        tijdperk: `${record.jaar} - Projectfoto`,
+      };
+      safeSet(
+        STORAGE_KEYS.PHOTOS,
+        [photoItem, ...photos.filter((p) => p.url !== record.projectFotoUrl)]
+      );
+      syncPhotoToSupabase(photoItem).catch(() => {});
     }
 
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
