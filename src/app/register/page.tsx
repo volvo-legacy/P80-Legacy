@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, ArrowRight, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { KentekenBadge } from '@/components/KentekenBadge';
@@ -63,9 +63,28 @@ const OEM_COLOR_OPTIONS = [
 const YEARS = Array.from({ length: 15 }, (_, i) => String(1991 + i));
 
 function RegisterContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { lang, tr, tVal } = useLanguage();
   const numLocale = lang === 'en' ? 'en-GB' : 'nl-NL';
+
+  const openProjectModalAuth = (vehicle: ProjectInitialVehicle | null) => {
+    if (!VolvoStore.getCurrentUser()) {
+      router.push('/profiel?next=%2Fregister');
+      return;
+    }
+    setProjectModalVehicle(vehicle);
+    setIsProjectModalOpen(true);
+  };
+
+  const openScrapModalAuth = (vehicle: ScrappedInitialVehicle | null) => {
+    if (!VolvoStore.getCurrentUser()) {
+      router.push('/profiel?next=%2Fregister');
+      return;
+    }
+    setScrapModalVehicle(vehicle);
+    setIsScrapModalOpen(true);
+  };
 
   const [searchInput, setSearchInput] = useState(searchParams.get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') || '');
@@ -707,10 +726,7 @@ function RegisterContent() {
 
             <button
               type="button"
-              onClick={() => {
-                setProjectModalVehicle(null);
-                setIsProjectModalOpen(true);
-              }}
+              onClick={() => openProjectModalAuth(null)}
               className="px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-300 hover:text-white transition-colors"
             >
               {tr('Projectauto aanmelden', 'Register project car')}
@@ -718,10 +734,7 @@ function RegisterContent() {
 
             <button
               type="button"
-              onClick={() => {
-                setScrapModalVehicle(null);
-                setIsScrapModalOpen(true);
-              }}
+              onClick={() => openScrapModalAuth(null)}
               className="px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-400 hover:text-white transition-colors"
             >
               {tr('Sloopmelding doorgeven', 'Report scrapped car')}
@@ -893,15 +906,14 @@ function RegisterContent() {
                       {!v.apkIsGeldig && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setProjectModalVehicle({
+                          onClick={() =>
+                            openProjectModalAuth({
                               kenteken: v.kenteken,
                               model: v.model,
                               handelsbenaming: v.handelsbenaming,
                               bouwjaar: v.bouwjaar,
-                            });
-                            setIsProjectModalOpen(true);
-                          }}
+                            })
+                          }
                           className="whitespace-nowrap text-neutral-400 hover:text-white transition-colors"
                         >
                           {projectInfo
@@ -913,16 +925,15 @@ function RegisterContent() {
                       {canScrap && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setScrapModalVehicle({
+                          onClick={() =>
+                            openScrapModalAuth({
                               kenteken: v.kenteken,
                               model: v.model,
                               handelsbenaming: v.handelsbenaming,
                               bouwjaar: v.bouwjaar,
                               apkIsGeldig: v.apkIsGeldig,
-                            });
-                            setIsScrapModalOpen(true);
-                          }}
+                            })
+                          }
                           className="whitespace-nowrap text-neutral-500 hover:text-white transition-colors"
                         >
                           {tr('Gesloopt?', 'Scrapped?')}

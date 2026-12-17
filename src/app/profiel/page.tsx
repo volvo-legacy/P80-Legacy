@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { GebruikerProfiel, VolvoCar } from '@/types/volvo';
@@ -13,7 +14,9 @@ type AuthMode = 'inloggen' | 'registreren';
 
 export default function ProfielPage() {
   const { tr, tVal } = useLanguage();
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
+  const [nextPath, setNextPath] = useState<string | null>(null);
   const [profile, setProfile] = useState<GebruikerProfiel | null>(null);
   const [followedCars, setFollowedCars] = useState<VolvoCar[]>([]);
   const [claimedCount, setClaimedCount] = useState(0);
@@ -58,6 +61,14 @@ export default function ProfielPage() {
 
   useEffect(() => {
     setMounted(true);
+    try {
+      const rawNext = new URLSearchParams(window.location.search).get('next');
+      if (rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//')) {
+        setNextPath(rawNext);
+      }
+    } catch {
+      // ignore
+    }
     load();
     VolvoStore.syncFromCloud().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', load);
@@ -81,6 +92,10 @@ export default function ProfielPage() {
         } else {
           setPasswordInput('');
           load();
+          if (nextPath) {
+            router.push(nextPath);
+            return;
+          }
         }
       } else {
         const res = await VolvoStore.loginUser({
@@ -92,6 +107,10 @@ export default function ProfielPage() {
         } else {
           setPasswordInput('');
           load();
+          if (nextPath) {
+            router.push(nextPath);
+            return;
+          }
         }
       }
     } finally {
@@ -149,6 +168,15 @@ export default function ProfielPage() {
                   )}
             </p>
           </div>
+
+          {nextPath && (
+            <div className="border border-neutral-700 bg-neutral-900 px-3.5 py-3 rounded-sm text-xs text-neutral-200 leading-relaxed">
+              {tr(
+                'Log in of maak gratis een account aan om een Volvo te claimen of historie toe te voegen. Na aanmelding keer je direct terug.',
+                'Sign in or create a free account to claim a Volvo or add history. You will return right back afterwards.'
+              )}
+            </div>
+          )}
 
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             {authMode === 'registreren' && (

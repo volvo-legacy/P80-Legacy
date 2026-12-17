@@ -6,6 +6,7 @@ import { VolvoStore } from '@/lib/store';
 import { OnderhoudRecord, ModificatieRecord, SchadeRecord } from '@/types/volvo';
 import { uploadVehicleMedia } from '@/lib/supabase';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { AuthRequiredModalPrompt } from './AuthRequiredModalPrompt';
 
 interface AddContributionModalProps {
   kenteken: string;
@@ -79,6 +80,11 @@ export function AddContributionModal({
   const [verhaalPeriode, setVerhaalPeriode] = useState('');
 
   if (!isOpen) return null;
+
+  const activeCurrentUser = VolvoStore.getCurrentUser();
+  if (!activeCurrentUser) {
+    return <AuthRequiredModalPrompt onClose={onClose} />;
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

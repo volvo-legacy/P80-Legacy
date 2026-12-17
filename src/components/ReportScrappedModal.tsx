@@ -8,6 +8,7 @@ import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { uploadVehicleMedia } from '@/lib/supabase';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { AuthRequiredModalPrompt } from './AuthRequiredModalPrompt';
 
 export interface ScrappedInitialVehicle {
   kenteken: string;
@@ -103,6 +104,11 @@ export function ReportScrappedModal({
   }, [isOpen, initialVehicle, currentYear, tr]);
 
   if (!isOpen) return null;
+
+  const activeCurrentUser = VolvoStore.getCurrentUser();
+  if (!activeCurrentUser) {
+    return <AuthRequiredModalPrompt onClose={onClose} />;
+  }
 
   const cleanPlate = cleanKenteken(kentekenInput);
   const isPlateLocked = Boolean(initialVehicle);

@@ -207,6 +207,12 @@ function matchesUserIdentity(
   return false;
 }
 
+function assertAuthenticatedInBrowser(current: GebruikerProfiel | null): void {
+  if (typeof window !== 'undefined' && !current) {
+    throw new Error('Log eerst in met een account om deze actie uit te voeren.');
+  }
+}
+
 export const VolvoStore = {
   /**
    * Synchroniseert alle collecties en het actieve gebruikersprofiel twee-richtings
@@ -973,6 +979,7 @@ export const VolvoStore = {
     auteur: string;
   }): void {
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
     const auteur = currentUser?.naam || data.auteur;
     const photos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
     const newPhoto: FotoItem = {
@@ -1041,6 +1048,7 @@ export const VolvoStore = {
     auteur: string;
   }): void {
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
     const auteur = currentUser?.naam || data.auteur;
     const maint = safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
     const record: OnderhoudRecord = {
@@ -1099,6 +1107,7 @@ export const VolvoStore = {
     auteur: string;
   }): void {
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
     const auteur = currentUser?.naam || data.auteur;
     const mods = safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS);
     const record: ModificatieRecord = {
@@ -1152,6 +1161,7 @@ export const VolvoStore = {
     auteur: string;
   }): void {
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
     const auteur = currentUser?.naam || data.auteur;
     const damages = safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES);
     const record: SchadeRecord = {
@@ -1199,6 +1209,7 @@ export const VolvoStore = {
     auteur: string;
   }): void {
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
     const auteur = currentUser?.naam || data.auteur;
     const stories = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
     const record: VerhaalRecord = {
@@ -1405,13 +1416,15 @@ export const VolvoStore = {
       data.slotType || (data.isHuidig ? 'huidig' : 'tussenliggend');
 
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
+    const resolvedOwnerName = data.naam.trim() || currentUser?.naam || 'Eigenaar';
 
     const newOwner: EigenaarRecord = {
       id: `owner-${Date.now()}`,
       carKenteken: data.kenteken,
       userId: currentUser?.id,
       userEmail: currentUser?.email ? normalizeEmail(currentUser.email) : undefined,
-      naam: data.naam,
+      naam: resolvedOwnerName,
       periode: data.periode,
       isHuidig: data.isHuidig,
       slotType: resolvedSlotType,
@@ -1606,6 +1619,43 @@ export const VolvoStore = {
           createdAt: '',
         });
       }
+    }
+
+    // Neem ook eventuele eerdere bijdragers met bekend e-mailadres mee
+    const registerFallbackContributor = (
+      userId: string | undefined,
+      userEmail: string | undefined,
+      naam: string
+    ) => {
+      if (!userEmail) return;
+      const norm = normalizeEmail(userEmail);
+      if (norm && !byKey.has(norm)) {
+        byKey.set(norm, {
+          id: userId || norm,
+          email: norm,
+          naam: naam || norm.split('@')[0],
+          rol: 'Lid',
+          lidSinds: String(new Date().getFullYear()),
+          gevolgdeKentekens: [],
+          createdAt: '',
+        });
+      }
+    };
+
+    for (const o of this.getAllOwners()) {
+      registerFallbackContributor(o.userId, o.userEmail, o.naam);
+    }
+    for (const p of this.getAllPhotos()) {
+      registerFallbackContributor(p.userId, p.userEmail, p.toegevoegdDoor);
+    }
+    for (const s of this.getAllStories()) {
+      registerFallbackContributor(s.userId, s.userEmail, s.auteur);
+    }
+    for (const m of this.getAllMaintenance()) {
+      registerFallbackContributor(m.userId, m.userEmail, m.toegevoegdDoor);
+    }
+    for (const pr of this.getAllProjects()) {
+      registerFallbackContributor(pr.userId, pr.userEmail, pr.gemeldDoor);
     }
 
     return Array.from(byKey.values());
@@ -1977,6 +2027,8 @@ export const VolvoStore = {
     gemeldDoor: string;
     bewijsFotoUrl?: string;
   }): SloopMelding {
+    const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
     const clean = cleanKenteken(data.kenteken);
 
     const scrapCheck = this.canReportScrapped(clean);
@@ -2151,6 +2203,7 @@ export const VolvoStore = {
     const existing = this.getAllProjects();
     const existingRecord = existing.find((p) => p.cleanKenteken === clean);
     const currentUser = this.getCurrentUser();
+    assertAuthenticatedInBrowser(currentUser);
 
     const record: ProjectMelding = {
       id: existingRecord?.id || `proj-${Date.now()}`,

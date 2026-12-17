@@ -22,6 +22,7 @@ import {
   getP80ColorsForVehicle,
 } from '@/data/p80Colors';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { AuthRequiredModalPrompt } from './AuthRequiredModalPrompt';
 
 interface ClaimVolvoModalProps {
   kenteken: string;
@@ -187,6 +188,11 @@ export function ClaimVolvoModal({
   }, [isOpen, initialPreset, kenteken, mode, lang]);
 
   if (!isOpen) return null;
+
+  const activeCurrentUser = VolvoStore.getCurrentUser();
+  if (!activeCurrentUser) {
+    return <AuthRequiredModalPrompt onClose={onClose} />;
+  }
 
   const activeColorPreview =
     colorMode === 'oem' && selectedColorCode

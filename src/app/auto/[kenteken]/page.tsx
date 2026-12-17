@@ -116,16 +116,39 @@ function AutoDetailContent({
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const ensureSignedIn = (): boolean => {
+    if (VolvoStore.getCurrentUser()) return true;
+    router.push(`/profiel?next=${encodeURIComponent(`/auto/${clean}`)}`);
+    return false;
+  };
+
   const openClaimModal = (preset: ClaimSlotPreset | null = null) => {
+    if (!ensureSignedIn()) return;
     setClaimModalMode('claim');
     setClaimPreset(preset);
     setIsClaimModalOpen(true);
   };
 
   const openSpecsCheckModal = () => {
+    if (!ensureSignedIn()) return;
     setClaimModalMode('verify_only');
     setClaimPreset(null);
     setIsClaimModalOpen(true);
+  };
+
+  const openContributionModal = () => {
+    if (!ensureSignedIn()) return;
+    setIsContributionModalOpen(true);
+  };
+
+  const openProjectModal = () => {
+    if (!ensureSignedIn()) return;
+    setIsProjectModalOpen(true);
+  };
+
+  const openScrapModal = () => {
+    if (!ensureSignedIn()) return;
+    setIsScrapModalOpen(true);
   };
 
   const loadData = async () => {
@@ -208,10 +231,7 @@ function AutoDetailContent({
 
   const handleToggleFollow = () => {
     if (!car) return;
-    if (!VolvoStore.getCurrentUser()) {
-      router.push('/profiel');
-      return;
-    }
+    if (!ensureSignedIn()) return;
     const newState = VolvoStore.toggleFollow(car.kenteken);
     setIsFollowing(newState);
   };
@@ -393,7 +413,7 @@ function AutoDetailContent({
             <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
               <button
                 type="button"
-                onClick={() => setIsContributionModalOpen(true)}
+                onClick={openContributionModal}
                 className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2.5 rounded-sm transition-colors"
               >
                 {tr('Bijdrage toevoegen', 'Add contribution')}
@@ -447,7 +467,7 @@ function AutoDetailContent({
               {!car.apkIsGeldig && !scrappedInfo && (
                 <button
                   type="button"
-                  onClick={() => setIsProjectModalOpen(true)}
+                  onClick={openProjectModal}
                   className="border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white px-3.5 py-2.5 rounded-sm transition-colors"
                 >
                   {projectInfo
@@ -459,7 +479,7 @@ function AutoDetailContent({
               {!scrappedInfo && (!projectInfo || VolvoStore.isProjectOwner(car.kenteken)) && (
                 <button
                   type="button"
-                  onClick={() => setIsScrapModalOpen(true)}
+                  onClick={openScrapModal}
                   className="border border-neutral-800 hover:border-neutral-600 text-neutral-400 hover:text-white px-3.5 py-2.5 rounded-sm transition-colors"
                 >
                   {tr('Gesloopt melden', 'Report scrapped')}
@@ -500,7 +520,7 @@ function AutoDetailContent({
               {VolvoStore.isProjectOwner(car.kenteken) && (
                 <button
                   type="button"
-                  onClick={() => setIsProjectModalOpen(true)}
+                  onClick={openProjectModal}
                   className="border border-amber-800/70 hover:border-amber-500 text-amber-200 px-3.5 py-2 rounded-sm shrink-0 self-start sm:self-auto transition-colors"
                 >
                   {tr('Fase bijwerken', 'Update stage')}
@@ -657,7 +677,7 @@ function AutoDetailContent({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIsContributionModalOpen(true)}
+                  onClick={openContributionModal}
                   className="text-xs text-white border-b border-white/60 hover:border-white pb-0.5"
                 >
                   {tr('Eerste hoofdstuk toevoegen', 'Add first chapter')}
@@ -715,7 +735,7 @@ function AutoDetailContent({
               </div>
               <button
                 type="button"
-                onClick={() => setIsContributionModalOpen(true)}
+                onClick={openContributionModal}
                 className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
               >
                 {tr('Foto toevoegen', 'Add photo')}
@@ -1065,7 +1085,7 @@ function AutoDetailContent({
 
               <button
                 type="button"
-                onClick={() => setIsContributionModalOpen(true)}
+                onClick={openContributionModal}
                 className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs self-start sm:self-auto transition-colors"
               >
                 {tr('Hoofdstuk toevoegen', 'Add chapter')}
