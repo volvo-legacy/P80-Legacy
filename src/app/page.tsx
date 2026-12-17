@@ -197,8 +197,8 @@ export default function HomePage() {
           <div className="max-w-3xl space-y-5">
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight text-[#ffffff] leading-[1.08]">
               {tr(
-                'Het digitale levensverhaal van iedere klassieke Volvo.',
-                'The digital life story of every classic Volvo.'
+                'Waar de geschiedenis van jouw Volvo voortleeft.',
+                'Where the history of your Volvo lives on.'
               )}
             </h1>
 

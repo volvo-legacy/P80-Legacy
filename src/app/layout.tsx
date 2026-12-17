@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'P80 Legacy — Het digitale levensverhaal van iedere Nederlandse P80 Volvo',
+  title: 'P80 Legacy — Waar de geschiedenis van jouw Volvo voortleeft',
   description: 'Digitaal archief waarin de geschiedenis van klassieke P80 Volvo’s (850, S70, V70, C70) wordt vastgelegd. De auto is de hoofdpersoon. De auto blijft, de eigenaar verandert.',
 };
 

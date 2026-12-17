@@ -43,8 +43,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       document.documentElement.lang = lang;
       document.title =
         lang === 'en'
-          ? 'P80 Legacy — The digital life story of every Dutch P80 Volvo'
-          : 'P80 Legacy — Het digitale levensverhaal van iedere Nederlandse P80 Volvo';
+          ? 'P80 Legacy — Where the history of your Volvo lives on'
+          : 'P80 Legacy — Waar de geschiedenis van jouw Volvo voortleeft';
     }
   }, [lang]);
 
