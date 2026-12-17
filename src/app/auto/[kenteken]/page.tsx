@@ -782,16 +782,13 @@ function AutoDetailContent({
                             />
                           </div>
 
-                          <div className="space-y-1">
-                            <div className="text-sm text-white group-hover:underline underline-offset-4 decoration-neutral-600">
-                              {photo.titel}
-                            </div>
-                            {photo.omschrijving && (
-                              <p className="text-xs text-neutral-400 line-clamp-2 leading-relaxed">
+                          <div className="space-y-1.5">
+                            {photo.omschrijving ? (
+                              <p className="text-xs text-neutral-300 line-clamp-2 leading-relaxed">
                                 {photo.omschrijving}
                               </p>
-                            )}
-                            <div className="text-xs text-neutral-500 pt-0.5">
+                            ) : null}
+                            <div className="text-[11px] text-neutral-500">
                               {formatPublicAuthorName(photo.toegevoegdDoor)} · {tVal(photo.datum)}
                             </div>
                           </div>
@@ -1427,12 +1424,17 @@ function AutoDetailContent({
               />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base text-white">{selectedPhoto.titel}</h3>
-              {selectedPhoto.omschrijving && (
-                <p className="text-xs text-neutral-400 leading-relaxed">
+              {selectedPhoto.omschrijving ? (
+                <p className="text-sm text-neutral-200 leading-relaxed">
                   {selectedPhoto.omschrijving}
                 </p>
-              )}
+              ) : null}
+              <div className="text-xs text-neutral-500">
+                {tr('Toegevoegd door', 'Added by')}{' '}
+                <span className="text-neutral-400">
+                  {formatPublicAuthorName(selectedPhoto.toegevoegdDoor)}
+                </span>
+              </div>
             </div>
           </div>
         </div>

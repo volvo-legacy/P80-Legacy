@@ -354,18 +354,6 @@ export function AddContributionModal({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs text-neutral-400">{tr('Titel', 'Title')}</label>
-                    <input
-                      type="text"
-                      value={fotoTitel}
-                      onChange={(e) => setFotoTitel(e.target.value)}
-                      placeholder={tr('Bijv. Voorjaarsrit 2024', 'E.g. Spring drive 2024')}
-                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
                     <label className="block text-xs text-neutral-400">
                       {tr('Toelichting (optioneel)', 'Notes (optional)')}
                     </label>
