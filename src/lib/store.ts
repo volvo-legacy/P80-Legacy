@@ -1903,6 +1903,104 @@ export const VolvoStore = {
     return { ok: true, linkedEmail: normEmail };
   },
 
+  assignCarOwnerByAdmin(data: {
+    kenteken: string;
+    email: string;
+    naam: string;
+    periode: string;
+    isHuidig: boolean;
+    slotType?: OwnerSlotType;
+    verificatieNiveau?: VerificationLevel;
+    opmerking?: string;
+  }): { ok: boolean; error?: string; owner?: EigenaarRecord } {
+    const clean = cleanKenteken(data.kenteken);
+    const existingCar = this.getCar(clean);
+    if (!existingCar) {
+      return { ok: false, error: 'Auto niet gevonden in archief.' };
+    }
+
+    const normEmail = normalizeEmail(data.email);
+    if (!normEmail || !normEmail.includes('@') || !normEmail.includes('.')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+
+    const matchedMember = this.getAllMembers().find(
+      (m) => m.email && normalizeEmail(m.email) === normEmail
+    );
+    const resolvedName = data.naam.trim() || matchedMember?.naam || normEmail.split('@')[0];
+    const niveau: VerificationLevel = data.verificatieNiveau || 3; // Standaard geverifieerd door admin
+    const resolvedSlotType: OwnerSlotType =
+      data.slotType || (data.isHuidig ? 'huidig' : 'tussenliggend');
+
+    const labels: Record<VerificationLevel, EigenaarRecord['verificatieLabel']> = {
+      1: 'Niet bevestigd',
+      2: 'Community bevestigd',
+      3: 'Geverifieerd',
+    };
+
+    const owners = this.getAllOwners();
+    const demotedOwners: EigenaarRecord[] = [];
+    const updatedExisting = owners.map((o) => {
+      if (cleanKenteken(o.carKenteken) !== clean) return o;
+      if (data.isHuidig && o.isHuidig) {
+        const demoted: EigenaarRecord = {
+          ...o,
+          isHuidig: false,
+          slotType: o.slotType === 'huidig' ? 'tussenliggend' : o.slotType,
+        };
+        demotedOwners.push(demoted);
+        return demoted;
+      }
+      return o;
+    });
+
+    const newOwner: EigenaarRecord = {
+      id: `owner-${Date.now()}`,
+      carKenteken: existingCar.kenteken,
+      userId: matchedMember?.id || undefined,
+      userEmail: normEmail,
+      naam: resolvedName,
+      periode: data.periode.trim() || `${existingCar.bouwjaar} - heden`,
+      isHuidig: data.isHuidig,
+      slotType: resolvedSlotType,
+      verificatieNiveau: niveau,
+      verificatieLabel: labels[niveau],
+      bijdragenAantal: 1,
+      opmerking: data.opmerking?.trim() || 'Toegewezen door beheerder',
+    };
+
+    safeSet(STORAGE_KEYS.OWNERS, [newOwner, ...updatedExisting]);
+    syncOwnerToSupabase(newOwner).catch(() => {});
+    for (const d of demotedOwners) {
+      syncOwnerToSupabase(d).catch(() => {});
+    }
+
+    // Activeer direct de autopagina en herbereken historie
+    if (existingCar.isRdwRegisterOnly) {
+      this.saveCar({ ...existingCar, isRdwRegisterOnly: false });
+    }
+    this.syncCarStatsFromRecords(clean);
+
+    // Voeg toe aan tijdlijn
+    const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
+    const eventYear = parseInt(newOwner.periode.match(/\b(19\d{2}|20\d{2})\b/)?.[1] || '', 10) || existingCar.bouwjaar;
+    const newEvent: TimelineEvent = {
+      id: `tl-${Date.now()}`,
+      carKenteken: existingCar.kenteken,
+      jaar: eventYear,
+      datum: newOwner.periode,
+      type: 'eigenaar',
+      titel: `Eigenaar: ${newOwner.naam}`,
+      omschrijving: `Periode: ${newOwner.periode}. Toegewezen en geverifieerd door beheerder.`,
+      auteur: 'Beheerder',
+      badge: 'Geverifieerd',
+    };
+    safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+    syncTimelineEventToSupabase(newEvent).catch(() => {});
+
+    return { ok: true, owner: newOwner };
+  },
+
   deleteOwner(ownerId: string): void {
     const all = this.getAllOwners();
     const target = all.find((o) => o.id === ownerId);

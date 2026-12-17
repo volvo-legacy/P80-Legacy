@@ -121,4 +121,75 @@ describe('Supabase Client & Media Fallback', () => {
     assert.equal(updatedPhoto.userEmail, 'dirk.doornbos@hotmail.com');
     assert.equal(updatedPhoto.toegevoegdDoor, 'Dirk');
   });
+
+  it('allows admin to directly assign a car owner to a registered member profile', () => {
+    // Seed test car if not in test store
+    let car = VolvoStore.getCar('SL-HL-86');
+    if (!car) {
+      VolvoStore.saveCar({
+        kenteken: 'SL-HL-86',
+        cleanKenteken: 'SLHL86',
+        model: 'V70',
+        generatie: 'P80',
+        uitvoering: '2.3 R Stationwagen',
+        bouwjaar: 1997,
+        kleur: 'Saffron Metallic',
+        motor: '2.3 Turbo (250 pk)',
+        motorType: 'Turbo (HPT)',
+        aandrijving: 'FWD',
+        brandstof: 'Benzine',
+        transmissie: 'Handgeschakeld (5-bak)',
+        apkStatus: 'Geldig',
+        apkGeldigTot: '20270101',
+        apkIsGeldig: true,
+        tellerstandOordeel: 'Logisch',
+        historieScore: 30,
+        heroImage: '',
+        rdwGegevens: {
+          datumEersteToelating: '1997-10-15',
+          datumEersteTenaamstellingInNL: '1997-10-15',
+          aantalCilinders: 5,
+          cilinderinhoud: '2319 cc',
+          massaRijklaar: 1550,
+          vermogenKw: 184,
+          vermogenPk: 250,
+          wielbasis: 266,
+          inrichting: 'Stationwagen',
+          handelsbenaming: 'V70 R',
+          aantalDeuren: 5,
+        },
+        statistieken: {
+          bekendeEigenaren: 1,
+          aantalFotos: 0,
+          aantalOnderhoud: 0,
+          aantalModificaties: 0,
+          aantalVerhalen: 0,
+          aantalDocumenten: 1,
+        },
+        volgersAantal: 0,
+        laatstBijgewerkt: 'Zojuist',
+      });
+      car = VolvoStore.getCar('SL-HL-86');
+    }
+    assert.ok(car);
+
+    const assignRes = VolvoStore.assignCarOwnerByAdmin({
+      kenteken: 'SL-HL-86',
+      email: 'dirk.doornbos@hotmail.com',
+      naam: 'Dirk Doornbos',
+      periode: '2023 - heden',
+      isHuidig: true,
+      verificatieNiveau: 3,
+    });
+    assert.equal(assignRes.ok, true);
+    assert.equal(assignRes.owner?.carKenteken, 'SL-HL-86');
+    assert.equal(assignRes.owner?.userEmail, 'dirk.doornbos@hotmail.com');
+    assert.equal(assignRes.owner?.verificatieNiveau, 3);
+
+    const owners = VolvoStore.getOwners('SL-HL-86');
+    const assigned = owners.find((o) => o.userEmail === 'dirk.doornbos@hotmail.com');
+    assert.ok(assigned);
+    assert.equal(assigned.isHuidig, true);
+    assert.equal(assigned.naam, 'Dirk Doornbos');
+  });
 });

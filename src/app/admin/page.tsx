@@ -18,6 +18,7 @@ import {
   VerificationLevel,
   TransmissieType,
   UserRole,
+  OwnerSlotType,
 } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
@@ -91,6 +92,26 @@ export default function AdminPage() {
     motor: '',
     transmissie: 'Handgeschakeld (5-bak)',
   });
+
+  const [assigningCarPlate, setAssigningCarPlate] = useState<string | null>(null);
+  const [assignDraft, setAssignDraft] = useState<{
+    email: string;
+    naam: string;
+    periode: string;
+    isHuidig: boolean;
+    slotType: OwnerSlotType;
+    verificatieNiveau: VerificationLevel;
+    opmerking: string;
+  }>({
+    email: '',
+    naam: '',
+    periode: '',
+    isHuidig: true,
+    slotType: 'huidig',
+    verificatieNiveau: 3,
+    opmerking: '',
+  });
+  const [assignError, setAssignError] = useState<string | null>(null);
 
   const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1875,7 +1896,7 @@ export default function AdminPage() {
                       <KentekenBadge kenteken={car.kenteken} size="sm" />
                     </div>
 
-                    <div className="lg:col-span-6 space-y-1">
+                    <div className="lg:col-span-5 space-y-1">
                       <div className="text-sm text-white font-medium">
                         Volvo {car.model} {tVal(car.uitvoering)}{' '}
                         <span className="text-neutral-500 font-normal">· {car.bouwjaar}</span>
@@ -1884,9 +1905,32 @@ export default function AdminPage() {
                         {tVal(car.motor)} · {tVal(car.kleur)} · {tr('Historie', 'History')}{' '}
                         {car.historieScore}%
                       </div>
+                      {(() => {
+                        const currentOwner = owners.find(
+                          (o) => cleanKenteken(o.carKenteken) === car.cleanKenteken && o.isHuidig
+                        );
+                        if (currentOwner) {
+                          return (
+                            <div className="text-xs text-emerald-400/90 pt-0.5">
+                              {tr('Huidige eigenaar:', 'Current owner:')}{' '}
+                              <strong>{currentOwner.naam}</strong>{' '}
+                              {currentOwner.userEmail && (
+                                <span className="font-mono text-neutral-400">
+                                  ({currentOwner.userEmail})
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="text-xs text-neutral-500 pt-0.5">
+                            {tr('Geen geregistreerde huidige eigenaar', 'No current owner assigned')}
+                          </div>
+                        );
+                      })()}
                     </div>
 
-                    <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                    <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
                       <Link
                         href={`/auto/${car.cleanKenteken}`}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
@@ -1894,6 +1938,39 @@ export default function AdminPage() {
                         <span>{tr('Openen', 'Open')}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (assigningCarPlate === car.cleanKenteken) {
+                            setAssigningCarPlate(null);
+                            setAssignError(null);
+                          } else {
+                            const curOwner = owners.find(
+                              (o) =>
+                                cleanKenteken(o.carKenteken) === car.cleanKenteken && o.isHuidig
+                            );
+                            setAssigningCarPlate(car.cleanKenteken);
+                            setAssignDraft({
+                              email: curOwner?.userEmail || '',
+                              naam: curOwner?.naam || '',
+                              periode:
+                                curOwner?.periode ||
+                                (car.rdwGegevens.datumTenaamstelling
+                                  ? `${car.rdwGegevens.datumTenaamstelling} - heden`
+                                  : `${car.bouwjaar} - heden`),
+                              isHuidig: true,
+                              slotType: 'huidig',
+                              verificatieNiveau: curOwner?.verificatieNiveau || 3,
+                              opmerking: curOwner?.opmerking || 'Toegewezen door beheerder',
+                            });
+                            setAssignError(null);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-200 hover:text-white hover:border-neutral-500 transition-colors bg-neutral-900/60"
+                      >
+                        {tr('Eigenaar toewijzen', 'Assign owner')}
+                      </button>
 
                       <button
                         type="button"
@@ -2041,6 +2118,229 @@ export default function AdminPage() {
                         >
                           {tr('Annuleren', 'Cancel')}
                         </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {assigningCarPlate === car.cleanKenteken && (
+                    <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                      <div className="text-neutral-200 font-medium flex items-center justify-between">
+                        <span>
+                          {tr(
+                            `Eigenaar direct toewijzen aan ${car.kenteken}`,
+                            `Assign owner directly to ${car.kenteken}`
+                          )}
+                        </span>
+                        <span className="text-xs text-neutral-500 font-normal">
+                          {tr('Verschijnt direct in het profiel van dit lid', 'Appears in member profile')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Kies geregistreerd lid', 'Select registered member')}
+                          </label>
+                          <select
+                            value=""
+                            onChange={(e) => {
+                              const selEmail = e.target.value;
+                              if (!selEmail) return;
+                              const found = members.find((m) => m.email === selEmail);
+                              setAssignDraft({
+                                ...assignDraft,
+                                email: selEmail,
+                                naam: found?.naam || assignDraft.naam,
+                              });
+                              setAssignError(null);
+                            }}
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          >
+                            <option value="">
+                              {tr('— Selecteer lid uit lijst —', '— Pick from members —')}
+                            </option>
+                            {members
+                              .filter((m) => Boolean(m.email))
+                              .map((m) => (
+                                <option key={m.id || m.email} value={m.email}>
+                                  {m.naam} ({m.email})
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('E-mailadres lid', 'Member email')}
+                          </label>
+                          <input
+                            type="email"
+                            value={assignDraft.email}
+                            onChange={(e) => {
+                              setAssignDraft({ ...assignDraft, email: e.target.value });
+                              if (assignError) setAssignError(null);
+                            }}
+                            placeholder="lid@voorbeeld.nl"
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm font-mono"
+                            required
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Naam van eigenaar', 'Owner name')}
+                          </label>
+                          <input
+                            type="text"
+                            value={assignDraft.naam}
+                            onChange={(e) =>
+                              setAssignDraft({ ...assignDraft, naam: e.target.value })
+                            }
+                            placeholder="Volledige naam"
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            required
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Bezitsperiode', 'Ownership period')}
+                          </label>
+                          <input
+                            type="text"
+                            value={assignDraft.periode}
+                            onChange={(e) =>
+                              setAssignDraft({ ...assignDraft, periode: e.target.value })
+                            }
+                            placeholder="2020 - heden"
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Type eigenaarschap', 'Ownership type')}
+                          </label>
+                          <select
+                            value={assignDraft.isHuidig ? 'huidig' : 'voormalig'}
+                            onChange={(e) => {
+                              const isH = e.target.value === 'huidig';
+                              setAssignDraft({
+                                ...assignDraft,
+                                isHuidig: isH,
+                                slotType: isH ? 'huidig' : 'tussenliggend',
+                              });
+                            }}
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          >
+                            <option value="huidig">
+                              {tr('Huidige eigenaar', 'Current owner')}
+                            </option>
+                            <option value="voormalig">
+                              {tr('Voormalige eigenaar', 'Former owner')}
+                            </option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Verificatiestatus', 'Verification level')}
+                          </label>
+                          <select
+                            value={assignDraft.verificatieNiveau}
+                            onChange={(e) =>
+                              setAssignDraft({
+                                ...assignDraft,
+                                verificatieNiveau: Number(e.target.value) as VerificationLevel,
+                              })
+                            }
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          >
+                            <option value="3">
+                              {tr('Niveau 3 · Geverifieerd (Aanbevolen)', 'Level 3 · Verified (Recommended)')}
+                            </option>
+                            <option value="2">
+                              {tr('Niveau 2 · Community bevestigd', 'Level 2 · Community confirmed')}
+                            </option>
+                            <option value="1">
+                              {tr('Niveau 1 · Onbevestigd', 'Level 1 · Unconfirmed')}
+                            </option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Interne toelichting', 'Internal note')}
+                          </label>
+                          <input
+                            type="text"
+                            value={assignDraft.opmerking}
+                            onChange={(e) =>
+                              setAssignDraft({ ...assignDraft, opmerking: e.target.value })
+                            }
+                            placeholder="Toegewezen door beheerder"
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          />
+                        </div>
+                      </div>
+
+                      {assignError && <p className="text-rose-300">{assignError}</p>}
+
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-neutral-800">
+                        <span className="text-neutral-500">
+                          {tr(
+                            'De auto wordt direct geactiveerd en gekoppeld aan het profiel van dit lid.',
+                            'Car is activated and linked to this member profile.'
+                          )}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = VolvoStore.assignCarOwnerByAdmin({
+                                kenteken: car.kenteken,
+                                email: assignDraft.email,
+                                naam: assignDraft.naam,
+                                periode: assignDraft.periode,
+                                isHuidig: assignDraft.isHuidig,
+                                slotType: assignDraft.slotType,
+                                verificatieNiveau: assignDraft.verificatieNiveau,
+                                opmerking: assignDraft.opmerking,
+                              });
+
+                              if (!res.ok) {
+                                setAssignError(res.error || 'Toewijzen mislukt.');
+                                return;
+                              }
+
+                              setAssigningCarPlate(null);
+                              setAssignError(null);
+                              loadArchiveData();
+                              showNotice(
+                                tr(
+                                  `${car.kenteken} succesvol toegewezen aan ${assignDraft.naam} (${assignDraft.email}).`,
+                                  `${car.kenteken} successfully assigned to ${assignDraft.naam} (${assignDraft.email}).`
+                                )
+                              );
+                            }}
+                            className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                          >
+                            {tr('Eigenaar toewijzen & opslaan', 'Assign owner & save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssigningCarPlate(null);
+                              setAssignError(null);
+                            }}
+                            className="text-neutral-400 hover:text-white px-3 py-2"
+                          >
+                            {tr('Annuleren', 'Cancel')}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
