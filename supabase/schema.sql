@@ -34,6 +34,9 @@ alter table public.profiles
 alter table public.profiles
   add column if not exists gelezen_melding_ids text[] default array[]::text[] not null;
 
+alter table public.profiles
+  add column if not exists thema text default 'dark' not null;
+
 -- Automatisch profiel aanmaken bij elk nieuw geregistreerd Supabase Auth account
 create or replace function public.handle_new_user()
 returns trigger

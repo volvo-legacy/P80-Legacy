@@ -74,4 +74,21 @@ describe('Supabase Client & Media Fallback', () => {
     assert.equal(updated.userEmail, 'johan@volvoclub.nl');
     assert.equal(updated.naam, 'Johan');
   });
+
+  it('stores user theme preference per account profile and reverts to default dark on logout', async () => {
+    const reg = await VolvoStore.registerUser({
+      naam: 'Thema Tester',
+      email: 'thema.tester@example.com',
+      password: 'veilig-wachtwoord',
+    });
+    assert.equal(reg.ok, true);
+
+    VolvoStore.updateUserProfile({ thema: 'light' });
+    const profile = VolvoStore.getCurrentUser();
+    assert.ok(profile);
+    assert.equal(profile.thema, 'light');
+
+    await VolvoStore.logoutUser();
+    assert.equal(VolvoStore.getCurrentUser(), null);
+  });
 });

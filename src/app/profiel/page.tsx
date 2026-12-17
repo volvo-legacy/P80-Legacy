@@ -9,11 +9,13 @@ import { GebruikerProfiel, VolvoCar } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useTheme } from '@/components/ThemeContext';
 
 type AuthMode = 'inloggen' | 'registreren';
 
 export default function ProfielPage() {
   const { tr, tVal } = useLanguage();
+  const { theme, setTheme } = useTheme();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [nextPath, setNextPath] = useState<string | null>(null);
@@ -394,6 +396,63 @@ export default function ProfielPage() {
             </div>
             <div className="text-3xl font-light text-white tabular-nums">{maintenanceCount}</div>
           </Link>
+        </div>
+      </section>
+
+      {/* Persoonlijke Voorkeuren: Weergavethema */}
+      <section className="border border-neutral-800 bg-neutral-900/30 p-5 sm:p-6 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+              {tr('Persoonlijke weergave', 'Display preference')}
+            </div>
+            <h3 className="text-base font-medium text-white">
+              {tr('Weergavethema', 'Display theme')}
+            </h3>
+            <p className="text-xs text-neutral-400">
+              {tr(
+                'Kies jouw voorkeur. Als je niet bent ingelogd staat de site standaard op zwart met witte letters.',
+                'Choose your preference. When not signed in, the site defaults to black with white text.'
+              )}
+            </p>
+          </div>
+
+          <div
+            className="inline-grid grid-cols-2 border border-neutral-800 rounded-sm overflow-hidden divide-x divide-neutral-800 shrink-0 self-start sm:self-auto min-w-[200px]"
+            role="group"
+            aria-label={tr('Weergavethema', 'Display theme')}
+          >
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs transition-colors ${
+                theme === 'dark'
+                  ? 'bg-white text-neutral-950 font-medium'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="w-3 h-3 rounded-[2px] bg-[#0b0b0c] border border-neutral-500 shrink-0"
+              />
+              <span>{tr('Zwart', 'Black')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs transition-colors ${
+                theme === 'light'
+                  ? 'bg-white text-neutral-950 font-medium'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="w-3 h-3 rounded-[2px] bg-[#ffffff] border border-neutral-500 shrink-0"
+              />
+              <span>{tr('Wit', 'White')}</span>
+            </button>
+          </div>
         </div>
       </section>
 

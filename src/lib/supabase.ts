@@ -133,6 +133,7 @@ function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePay
     email: row.email ? String(row.email).toLowerCase().trim() : undefined,
     naam: String(row.naam || 'Volvo liefhebber'),
     rol: (row.rol as UserRole) || 'Lid',
+    thema: row.thema === 'light' || row.thema === 'dark' ? row.thema : undefined,
     lidSinds: String(row.lid_sinds || new Date().getFullYear()),
     volvosGehad: Number(row.volvos_gehad) || 0,
     fotosToegevoegd: Number(row.fotos_toegevoegd) || 0,
@@ -260,6 +261,7 @@ export async function syncProfileToSupabase(
       onderhouds_acties: profile.onderhoudsActies,
       gevolgde_kentekens: profile.gevolgdeKentekens,
     };
+    if (profile.thema) rowPayload.thema = profile.thema;
     if (normEmail) rowPayload.email = normEmail;
     if (gelezenMeldingIds !== undefined) {
       rowPayload.gelezen_melding_ids = gelezenMeldingIds;

@@ -378,6 +378,7 @@ export interface GebruikerProfiel {
   email?: string;
   naam: string;
   rol: UserRole;
+  thema?: 'dark' | 'light';
   lidSinds: string;
   volvosGehad: number;
   fotosToegevoegd: number;

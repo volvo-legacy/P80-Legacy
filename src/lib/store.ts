@@ -812,6 +812,9 @@ export const VolvoStore = {
       localStorage.removeItem(STORAGE_KEYS.SESSION);
       localStorage.removeItem(STORAGE_KEYS.CLOUD_PROFILE);
       window.dispatchEvent(new Event('p80legacy_storage_updated'));
+    } else {
+      inMemoryNodeStore.delete(STORAGE_KEYS.SESSION);
+      inMemoryNodeStore.delete(STORAGE_KEYS.CLOUD_PROFILE);
     }
   },
 

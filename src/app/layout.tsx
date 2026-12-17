@@ -37,7 +37,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('volvo_p80_theme');if(t==='light'){document.documentElement.dataset.theme='light';document.documentElement.classList.remove('dark');}else{document.documentElement.dataset.theme='dark';}}catch(e){}`,
+            __html: `try{var s=localStorage.getItem('p80legacy_session_v2');var t=localStorage.getItem('volvo_p80_theme');if(s&&t==='light'){document.documentElement.dataset.theme='light';document.documentElement.classList.remove('dark');}else{document.documentElement.dataset.theme='dark';}}catch(e){}`,
           }}
         />
       </head>
