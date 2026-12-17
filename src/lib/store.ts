@@ -51,6 +51,8 @@ import {
   signOutFromSupabase,
   getActiveSupabaseAuthProfile,
   fetchProfileFromSupabase,
+  fetchAllMembersFromSupabase,
+  updateMemberRoleInSupabase,
   syncProfileToSupabase,
   fetchFullArchiveFromSupabase,
   syncCarToSupabase,
@@ -67,6 +69,9 @@ import {
   syncNotificationToSupabase,
   deleteRecordFromSupabase,
 } from './supabase.ts';
+import type { AdminMemberRecord } from './supabase.ts';
+
+export type { AdminMemberRecord };
 
 export interface ArchiveBackupPayload {
   version: string;
@@ -104,6 +109,7 @@ const STORAGE_KEYS = {
   READ_NOTIF_IDS: 'p80legacy_read_notif_ids_v1',
   PROFILE: 'p80legacy_profile_v5',
   CLOUD_PROFILE: 'p80legacy_cloud_profile_v1',
+  MEMBERS: 'p80legacy_members_v1',
   ACCOUNTS: 'p80legacy_accounts_v2',
   SESSION: 'p80legacy_session_v2',
 };
@@ -1577,6 +1583,65 @@ export const VolvoStore = {
   // ============================================================================
   // ADMIN BEHEERFUNCTIES
   // ============================================================================
+
+  getAllMembers(): AdminMemberRecord[] {
+    const cloudMembers = safeGet<AdminMemberRecord[]>(STORAGE_KEYS.MEMBERS, []);
+    const localAccounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+
+    const byKey = new Map<string, AdminMemberRecord>();
+    for (const m of cloudMembers) {
+      const key = m.email ? normalizeEmail(m.email) : m.id;
+      if (key) byKey.set(key, m);
+    }
+    for (const acc of localAccounts) {
+      const key = acc.email ? normalizeEmail(acc.email) : acc.id;
+      if (key && !byKey.has(key)) {
+        byKey.set(key, {
+          id: acc.id,
+          email: normalizeEmail(acc.email),
+          naam: acc.profile.naam,
+          rol: acc.profile.rol,
+          lidSinds: acc.profile.lidSinds,
+          gevolgdeKentekens: acc.profile.gevolgdeKentekens || [],
+          createdAt: '',
+        });
+      }
+    }
+
+    return Array.from(byKey.values());
+  },
+
+  async refreshMembers(): Promise<void> {
+    if (!isSupabaseConfigured || typeof window === 'undefined') return;
+    const members = await fetchAllMembersFromSupabase();
+    if (members !== null) {
+      safeSet(STORAGE_KEYS.MEMBERS, members);
+    }
+  },
+
+  updateMemberRole(memberId: string, email: string, rol: UserRole): void {
+    const normEmail = email ? normalizeEmail(email) : '';
+    const existing = safeGet<AdminMemberRecord[]>(STORAGE_KEYS.MEMBERS, []);
+    const next = existing.map((m) => {
+      if ((memberId && m.id === memberId) || (normEmail && normalizeEmail(m.email) === normEmail)) {
+        return { ...m, rol };
+      }
+      return m;
+    });
+    safeSet(STORAGE_KEYS.MEMBERS, next);
+
+    // Werk ook actieve sessie bij indien de beheerder zijn eigen rol aanpast
+    const current = this.getCurrentUser();
+    if (
+      current &&
+      ((memberId && current.id === memberId) ||
+        (normEmail && current.email && normalizeEmail(current.email) === normEmail))
+    ) {
+      this.updateUserProfile({ rol });
+    }
+
+    updateMemberRoleInSupabase(memberId, normEmail, rol).catch(() => {});
+  },
 
   getAllOwners(): EigenaarRecord[] {
     return safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);

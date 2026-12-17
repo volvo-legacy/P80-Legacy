@@ -66,6 +66,67 @@ export interface CloudProfilePayload {
   gelezenMeldingIds: string[];
 }
 
+export interface AdminMemberRecord {
+  id: string;
+  email: string;
+  naam: string;
+  rol: UserRole;
+  lidSinds: string;
+  gevolgdeKentekens: string[];
+  createdAt: string;
+}
+
+export async function fetchAllMembersFromSupabase(): Promise<AdminMemberRecord[] | null> {
+  const client = await getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data, error } = await client
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error || !data) {
+      console.warn('Supabase fetchAllMembers error:', error?.message);
+      return null;
+    }
+
+    return data.map((row: Record<string, unknown>) => ({
+      id: String(row.id || ''),
+      email: row.email ? String(row.email).toLowerCase().trim() : '',
+      naam: String(row.naam || 'Volvo liefhebber'),
+      rol: (row.rol as UserRole) || 'Lid',
+      lidSinds: String(row.lid_sinds || new Date().getFullYear()),
+      gevolgdeKentekens: Array.isArray(row.gevolgde_kentekens)
+        ? (row.gevolgde_kentekens as string[])
+        : [],
+      createdAt: row.created_at ? String(row.created_at) : '',
+    }));
+  } catch (err) {
+    console.warn('Supabase fetchAllMembers exception:', err);
+    return null;
+  }
+}
+
+export async function updateMemberRoleInSupabase(
+  memberId: string,
+  email: string,
+  rol: UserRole
+): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+
+  try {
+    if (isUuid(memberId)) {
+      await client.from('profiles').update({ rol }).eq('id', memberId);
+    } else if (email) {
+      await client.from('profiles').update({ rol }).eq('email', email.trim().toLowerCase());
+    }
+  } catch (err) {
+    console.warn('Supabase updateMemberRole error:', err);
+  }
+}
+
 function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePayload {
   const profile: GebruikerProfiel = {
     id: String(row.id || ''),

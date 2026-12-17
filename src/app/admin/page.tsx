@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
-import { VolvoStore, ArchiveBackupPayload } from '@/lib/store';
+import { VolvoStore, ArchiveBackupPayload, AdminMemberRecord } from '@/lib/store';
 import {
   VolvoCar,
   EigenaarRecord,
@@ -17,12 +17,13 @@ import {
   SloopMelding,
   VerificationLevel,
   TransmissieType,
+  UserRole,
 } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-type AdminTab = 'claims' | 'projecten' | 'sloop' | 'bijdragen' | 'autos' | 'systeem';
+type AdminTab = 'claims' | 'leden' | 'projecten' | 'sloop' | 'bijdragen' | 'autos' | 'systeem';
 type ContributionFilter = 'alle' | 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade';
 
 export default function AdminPage() {
@@ -47,10 +48,13 @@ export default function AdminPage() {
   const [damages, setDamages] = useState<SchadeRecord[]>([]);
   const [scrapped, setScrapped] = useState<SloopMelding[]>([]);
   const [projects, setProjects] = useState<ProjectMelding[]>([]);
+  const [members, setMembers] = useState<AdminMemberRecord[]>([]);
 
   // Filters
   const [claimFilter, setClaimFilter] = useState<'alle' | 'open' | 'geverifieerd'>('alle');
   const [claimQuery, setClaimQuery] = useState('');
+  const [memberQuery, setMemberQuery] = useState('');
+  const [memberRoleFilter, setMemberRoleFilter] = useState<'alle' | UserRole>('alle');
   const [scrapQuery, setScrapQuery] = useState('');
   const [projectQuery, setProjectQuery] = useState('');
 
@@ -100,6 +104,7 @@ export default function AdminPage() {
     setDamages(VolvoStore.getAllDamages());
     setScrapped(VolvoStore.getAllScrapped());
     setProjects(VolvoStore.getAllProjects());
+    setMembers(VolvoStore.getAllMembers());
   };
 
   useEffect(() => {
@@ -121,6 +126,7 @@ export default function AdminPage() {
     if (!isAuthenticated) return;
     loadArchiveData();
     VolvoStore.syncFromCloud().catch(() => {});
+    VolvoStore.refreshMembers().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', loadArchiveData);
     return () => window.removeEventListener('p80legacy_storage_updated', loadArchiveData);
   }, [isAuthenticated]);
@@ -290,6 +296,71 @@ export default function AdminPage() {
     });
   }, [cars, showRdwOnlyCars, carQuery]);
 
+  const enrichedMembers = useMemo(() => {
+    const matchesMember = (
+      recUserId: string | undefined,
+      recEmail: string | undefined,
+      recName: string | undefined,
+      m: AdminMemberRecord
+    ) => {
+      if (recUserId && m.id && recUserId === m.id) return true;
+      if (recEmail && m.email && recEmail.trim().toLowerCase() === m.email.trim().toLowerCase()) {
+        return true;
+      }
+      if (
+        !recUserId &&
+        !recEmail &&
+        m.naam.trim() &&
+        (recName || '').trim().toLowerCase() === m.naam.trim().toLowerCase()
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    return members
+      .map((m) => {
+        const memberClaims = owners.filter((o) =>
+          matchesMember(o.userId, o.userEmail, o.naam, m)
+        );
+        const memberPhotos = photos.filter((p) =>
+          matchesMember(p.userId, p.userEmail, p.toegevoegdDoor, m)
+        );
+        const memberStories = stories.filter((s) =>
+          matchesMember(s.userId, s.userEmail, s.auteur, m)
+        );
+        const memberMaint = maintenance.filter((mt) =>
+          matchesMember(mt.userId, mt.userEmail, mt.toegevoegdDoor, m)
+        );
+        const claimedPlates = Array.from(new Set(memberClaims.map((c) => c.carKenteken)));
+
+        return {
+          ...m,
+          claimedPlates,
+          claimsCount: memberClaims.length,
+          photosCount: memberPhotos.length,
+          storiesCount: memberStories.length,
+          maintCount: memberMaint.length,
+        };
+      })
+      .filter((m) => {
+        if (memberRoleFilter !== 'alle' && m.rol !== memberRoleFilter) return false;
+        if (memberQuery.trim()) {
+          const q = memberQuery.toLowerCase().trim();
+          const cleanQ = cleanKenteken(q);
+          return (
+            m.naam.toLowerCase().includes(q) ||
+            m.email.toLowerCase().includes(q) ||
+            m.rol.toLowerCase().includes(q) ||
+            m.claimedPlates.some(
+              (p) => p.toLowerCase().includes(q) || cleanKenteken(p).includes(cleanQ)
+            )
+          );
+        }
+        return true;
+      });
+  }, [members, owners, photos, stories, maintenance, memberRoleFilter, memberQuery]);
+
   const handleDeleteContribution = (kind: Exclude<ContributionFilter, 'alle'>, id: string) => {
     if (kind === 'foto') VolvoStore.deletePhoto(id);
     if (kind === 'verhaal') VolvoStore.deleteStory(id);
@@ -433,6 +504,11 @@ export default function AdminPage() {
       count: unverifiedClaimsCount,
     },
     {
+      id: 'leden',
+      label: tr('Leden & accounts', 'Members & accounts'),
+      count: members.length,
+    },
+    {
       id: 'projecten',
       label: tr("Projectauto's", 'Project cars'),
       count: projects.length,
@@ -485,7 +561,13 @@ export default function AdminPage() {
       )}
 
       {/* 2. Kerncijfers */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-neutral-800">
+      <div className="grid grid-cols-2 lg:grid-cols-5 border-t border-l border-neutral-800">
+        <div className="border-r border-b border-neutral-800 p-5 space-y-1">
+          <div className="text-xs text-neutral-500">
+            {tr('Geregistreerde leden', 'Registered members')}
+          </div>
+          <div className="text-3xl font-light text-white tabular-nums">{members.length}</div>
+        </div>
         <div className="border-r border-b border-neutral-800 p-5 space-y-1">
           <div className="text-xs text-neutral-500">
             {tr("Actieve auto-pagina's", 'Active car pages')}
@@ -609,6 +691,9 @@ export default function AdminPage() {
                         )
                       </span>
                     </div>
+                    {owner.userEmail && (
+                      <div className="text-xs text-neutral-500 font-mono">{owner.userEmail}</div>
+                    )}
                     {owner.opmerking && (
                       <p className="text-xs text-neutral-400 leading-relaxed">{owner.opmerking}</p>
                     )}
@@ -665,6 +750,176 @@ export default function AdminPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB: LEDEN & ACCOUNTS */}
+      {activeTab === 'leden' && (
+        <section className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {(
+                [
+                  { id: 'alle', label: `${tr('Alle leden', 'All members')} (${members.length})` },
+                  { id: 'Lid', label: tr('Lid', 'Member') },
+                  {
+                    id: 'Geverifieerde eigenaar',
+                    label: tr('Geverifieerde eigenaar', 'Verified owner'),
+                  },
+                  { id: 'Moderator', label: 'Moderator' },
+                ] as const
+              ).map((rf) => (
+                <button
+                  key={rf.id}
+                  type="button"
+                  onClick={() => setMemberRoleFilter(rf.id)}
+                  className={`px-3.5 py-2 rounded-sm transition-colors ${
+                    memberRoleFilter === rf.id
+                      ? 'bg-white text-neutral-950 font-medium'
+                      : 'bg-neutral-900 text-neutral-300 border border-neutral-800 hover:border-neutral-700'
+                  }`}
+                >
+                  {rf.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="text"
+                value={memberQuery}
+                onChange={(e) => setMemberQuery(e.target.value)}
+                placeholder={tr(
+                  'Zoek op naam, e-mail of kenteken...',
+                  'Search by name, email or plate...'
+                )}
+                className="bg-neutral-900 border border-neutral-800 focus:border-white text-white px-3.5 py-2 rounded-sm text-xs flex-1 sm:w-64 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  VolvoStore.refreshMembers()
+                    .then(() => {
+                      loadArchiveData();
+                      showNotice(
+                        tr('Ledenlijst ververst vanuit Supabase.', 'Member list refreshed from Supabase.')
+                      );
+                    })
+                    .catch(() => {});
+                }}
+                className="px-3 py-2 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 text-xs transition-colors shrink-0"
+              >
+                {tr('Verversen', 'Refresh')}
+              </button>
+            </div>
+          </div>
+
+          {enrichedMembers.length === 0 ? (
+            <p className="py-8 text-sm text-neutral-500">
+              {tr(
+                'Nog geen geregistreerde accounts gevonden (voer eenmalig cloud_sync_upgrade.sql uit in Supabase om bestaande accounts te synchroniseren).',
+                'No registered accounts found yet.'
+              )}
+            </p>
+          ) : (
+            <div className="divide-y divide-neutral-800 border-y border-neutral-800">
+              {enrichedMembers.map((member) => {
+                const formattedJoinDate = member.createdAt
+                  ? new Date(member.createdAt).toLocaleDateString('nl-NL', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                    })
+                  : `${tr('Lid sinds', 'Member since')} ${member.lidSinds}`;
+
+                return (
+                  <div
+                    key={member.id || member.email}
+                    className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
+                  >
+                    <div className="lg:col-span-4 space-y-1">
+                      <div className="text-sm text-white font-medium">{member.naam}</div>
+                      {member.email && (
+                        <div className="text-xs text-neutral-400 font-mono break-all">
+                          {member.email}
+                        </div>
+                      )}
+                      <div className="text-xs text-neutral-500">
+                        {tr('Aangemeld:', 'Registered:')} {formattedJoinDate}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-5 space-y-2">
+                      <div className="flex flex-wrap gap-3 text-xs text-neutral-400">
+                        <span>
+                          <strong className="text-white tabular-nums">{member.claimsCount}</strong>{' '}
+                          {tr('geclaimd', 'claimed')}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          <strong className="text-white tabular-nums">{member.photosCount}</strong>{' '}
+                          {tr("foto's", 'photos')}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          <strong className="text-white tabular-nums">{member.storiesCount}</strong>{' '}
+                          {tr('verhalen', 'stories')}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          <strong className="text-white tabular-nums">{member.maintCount}</strong>{' '}
+                          {tr('onderhoud', 'maintenance')}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          <strong className="text-white tabular-nums">
+                            {member.gevolgdeKentekens.length}
+                          </strong>{' '}
+                          {tr('volgend', 'following')}
+                        </span>
+                      </div>
+
+                      {member.claimedPlates.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {member.claimedPlates.map((plate) => (
+                            <Link key={plate} href={`/auto/${cleanKenteken(plate)}`}>
+                              <KentekenBadge kenteken={plate} size="sm" />
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-3 flex items-center lg:justify-end gap-2 text-xs">
+                      <label className="text-neutral-500 sr-only">
+                        {tr('Rol', 'Role')}
+                      </label>
+                      <select
+                        value={member.rol}
+                        onChange={(e) => {
+                          const nextRole = e.target.value as UserRole;
+                          VolvoStore.updateMemberRole(member.id, member.email, nextRole);
+                          showNotice(
+                            tr(
+                              `Rol van ${member.naam} gewijzigd naar ${nextRole}.`,
+                              `Role of ${member.naam} updated to ${nextRole}.`
+                            )
+                          );
+                        }}
+                        className="bg-neutral-900 border border-neutral-700 focus:border-white text-white px-3 py-2 rounded-sm text-xs focus:outline-none"
+                      >
+                        <option value="Lid">{tr('Lid', 'Member')}</option>
+                        <option value="Geverifieerde eigenaar">
+                          {tr('Geverifieerde eigenaar', 'Verified owner')}
+                        </option>
+                        <option value="Moderator">Moderator</option>
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
