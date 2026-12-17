@@ -479,7 +479,43 @@ export const VolvoStore = {
         }
 
         // 4. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache
-        if (snap.cars !== null && safeSetSilent(STORAGE_KEYS.CARS, snap.cars)) anyChanged = true;
+        //    en houd tellers op elke auto exact gelijk aan het daadwerkelijke aantal archiefrecords
+        if (snap.cars !== null) {
+          const reconciledCars = snap.cars.map((car) => {
+            if (
+              snap.photos === null ||
+              snap.owners === null ||
+              snap.maintenance === null ||
+              snap.mods === null ||
+              snap.stories === null
+            ) {
+              return car;
+            }
+            const ck = car.cleanKenteken;
+            const photoCount = snap.photos.filter((p) => cleanKenteken(p.carKenteken) === ck).length;
+            const ownerCount = snap.owners.filter((o) => cleanKenteken(o.carKenteken) === ck).length;
+            const maintList = snap.maintenance.filter((m) => cleanKenteken(m.carKenteken) === ck);
+            const modCount = snap.mods.filter((m) => cleanKenteken(m.carKenteken) === ck).length;
+            const storyCount = snap.stories.filter((s) => cleanKenteken(s.carKenteken) === ck).length;
+
+            const nextStats = {
+              bekendeEigenaren: Math.max(1, ownerCount),
+              aantalFotos: photoCount,
+              aantalOnderhoud: maintList.length,
+              aantalModificaties: modCount,
+              aantalVerhalen: storyCount,
+              aantalDocumenten: 1 + maintList.filter((m) => m.heeftFactuur).length,
+            };
+
+            return {
+              ...car,
+              statistieken: nextStats,
+              historieScore: calculateHistorieScore(nextStats, car.apkIsGeldig),
+            };
+          });
+
+          if (safeSetSilent(STORAGE_KEYS.CARS, reconciledCars)) anyChanged = true;
+        }
         if (snap.owners !== null && safeSetSilent(STORAGE_KEYS.OWNERS, snap.owners)) {
           anyChanged = true;
         }
@@ -867,7 +903,7 @@ export const VolvoStore = {
       STORAGE_KEYS.OWNERS,
       all.filter((o) => o.id !== ownerId)
     );
-    deleteRecordFromSupabase('owners', 'id', ownerId).catch(() => {});
+    deleteRecordFromSupabase('owners', 'id', ownerId, current.id).catch(() => {});
     this.syncCarStatsFromRecords(target.carKenteken);
     return true;
   },
@@ -887,7 +923,7 @@ export const VolvoStore = {
       STORAGE_KEYS.PHOTOS,
       all.filter((p) => p.id !== photoId)
     );
-    deleteRecordFromSupabase('photos', 'id', photoId).catch(() => {});
+    deleteRecordFromSupabase('photos', 'id', photoId, current.id).catch(() => {});
     this.syncCarStatsFromRecords(target.carKenteken);
     return true;
   },
@@ -904,7 +940,7 @@ export const VolvoStore = {
       STORAGE_KEYS.STORIES,
       all.filter((s) => s.id !== storyId)
     );
-    deleteRecordFromSupabase('stories', 'id', storyId).catch(() => {});
+    deleteRecordFromSupabase('stories', 'id', storyId, current.id).catch(() => {});
     this.syncCarStatsFromRecords(target.carKenteken);
     return true;
   },
@@ -924,7 +960,7 @@ export const VolvoStore = {
       STORAGE_KEYS.MAINTENANCE,
       all.filter((m) => m.id !== maintId)
     );
-    deleteRecordFromSupabase('maintenance', 'id', maintId).catch(() => {});
+    deleteRecordFromSupabase('maintenance', 'id', maintId, current.id).catch(() => {});
     this.syncCarStatsFromRecords(target.carKenteken);
     return true;
   },

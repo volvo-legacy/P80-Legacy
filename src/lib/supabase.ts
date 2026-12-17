@@ -495,8 +495,9 @@ export async function stripExifFromImageFile(file: File): Promise<File> {
         ctx.drawImage(img, 0, 0, width, height);
         URL.revokeObjectURL(objectUrl);
 
-        const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        const outExt = outMime === 'image/png' ? 'png' : 'jpg';
+        const keepPng = file.type === 'image/png' && file.size <= 1_500_000;
+        const outMime = keepPng ? 'image/png' : 'image/jpeg';
+        const outExt = keepPng ? 'png' : 'jpg';
 
         canvas.toBlob(
           (blob) => {
@@ -536,6 +537,31 @@ export async function uploadVehicleMedia(
   cleanKentekenStr: string
 ): Promise<{ url: string; error?: string }> {
   const file = await stripExifFromImageFile(rawFile);
+
+  // 1. In de browser: upload veilig via de server-API naar de bucket 'p80-legacy-media'
+  if (typeof window !== 'undefined') {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('kenteken', cleanKentekenStr);
+
+      const serverRes = await fetch('/api/archive/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (serverRes.ok) {
+        const serverData = (await serverRes.json()) as { ok?: boolean; url?: string };
+        if (serverData.url) {
+          return { url: serverData.url };
+        }
+      }
+    } catch {
+      // val terug op directe client-upload
+    }
+  }
+
+  // 2. Directe Supabase client-upload fallback
   const client = await getSupabaseClient();
   if (client) {
     try {
@@ -1006,12 +1032,39 @@ async function isOnAdminPageAndTryServerMutate(body: {
   }
 }
 
+async function tryServerArchiveWrite(body: {
+  action: 'upsert' | 'delete';
+  table: string;
+  payload?: Record<string, unknown>;
+  onConflict?: string;
+  matchColumn?: string;
+  matchValue?: string;
+  actorUserId?: string;
+}): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const res = await fetch('/api/archive/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { ok?: boolean; serviceRoleConfigured?: boolean };
+    return Boolean(data.ok && data.serviceRoleConfigured);
+  } catch {
+    return false;
+  }
+}
+
 async function upsertRow(
   table: string,
   payload: Record<string, unknown>,
   onConflict: string
 ): Promise<void> {
   if (await isOnAdminPageAndTryServerMutate({ action: 'upsert', table, payload, onConflict })) {
+    return;
+  }
+  if (await tryServerArchiveWrite({ action: 'upsert', table, payload, onConflict })) {
     return;
   }
   const client = await getSupabaseClient();
@@ -1304,7 +1357,8 @@ export async function deleteRecordFromSupabase(
     | 'timeline_events'
     | 'notifications',
   column: string,
-  value: string
+  value: string,
+  actorUserId?: string
 ): Promise<void> {
   if (
     await isOnAdminPageAndTryServerMutate({
@@ -1312,6 +1366,17 @@ export async function deleteRecordFromSupabase(
       table,
       matchColumn: column,
       matchValue: value,
+    })
+  ) {
+    return;
+  }
+  if (
+    await tryServerArchiveWrite({
+      action: 'delete',
+      table,
+      matchColumn: column,
+      matchValue: value,
+      actorUserId,
     })
   ) {
     return;

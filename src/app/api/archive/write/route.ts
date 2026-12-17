@@ -1,0 +1,130 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+
+const USER_OWNED_TABLES = new Set([
+  'owners',
+  'photos',
+  'maintenance',
+  'modifications',
+  'damages',
+  'stories',
+  'project_vehicles',
+]);
+
+const PUBLIC_SYNC_TABLES = new Set([
+  'cars',
+  'timeline_events',
+  'scrapped_vehicles',
+  'notifications',
+]);
+
+function getServerSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceKey) return null;
+
+  return createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
+export async function POST(request: NextRequest) {
+  const supabase = getServerSupabase();
+  if (!supabase) {
+    return NextResponse.json({ serviceRoleConfigured: false }, { status: 200 });
+  }
+
+  try {
+    const body = (await request.json()) as {
+      action: 'upsert' | 'delete';
+      table: string;
+      payload?: Record<string, unknown>;
+      onConflict?: string;
+      matchColumn?: string;
+      matchValue?: string;
+      actorUserId?: string;
+    };
+
+    const { table, action } = body;
+    if (!USER_OWNED_TABLES.has(table) && !PUBLIC_SYNC_TABLES.has(table)) {
+      return NextResponse.json({ error: 'Tabel niet toegestaan.' }, { status: 400 });
+    }
+
+    if (action === 'upsert' && body.payload) {
+      const conflictCol = body.onConflict || 'id';
+      const conflictVal = body.payload[conflictCol];
+
+      // Voorkom dat een gebruiker per ongeluk of bewust het item van een ander lid overschrijft
+      if (USER_OWNED_TABLES.has(table) && conflictVal) {
+        const { data: existing } = await supabase
+          .from(table)
+          .select('user_id')
+          .eq(conflictCol, String(conflictVal))
+          .maybeSingle();
+
+        if (
+          existing?.user_id &&
+          body.payload.user_id &&
+          String(existing.user_id) !== String(body.payload.user_id) &&
+          table !== 'project_vehicles'
+        ) {
+          return NextResponse.json(
+            { error: 'Geen rechten om deze bijdrage van een ander lid te wijzigen.' },
+            { status: 403 }
+          );
+        }
+      }
+
+      const { error } = await supabase
+        .from(table)
+        .upsert(body.payload, { onConflict: conflictCol });
+
+      if (error) {
+        console.error(`Archive write upsert error (${table}):`, error.message);
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+
+      return NextResponse.json({ ok: true, serviceRoleConfigured: true });
+    }
+
+    if (action === 'delete' && body.matchColumn && body.matchValue) {
+      if (USER_OWNED_TABLES.has(table)) {
+        if (!body.actorUserId) {
+          return NextResponse.json(
+            { error: 'Alleen eigen bijdragen kunnen worden verwijderd.' },
+            { status: 403 }
+          );
+        }
+        const { error } = await supabase
+          .from(table)
+          .delete()
+          .eq(body.matchColumn, body.matchValue)
+          .eq('user_id', body.actorUserId);
+
+        if (error) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        return NextResponse.json({ ok: true, serviceRoleConfigured: true });
+      }
+
+      if (table === 'timeline_events') {
+        const { error } = await supabase
+          .from(table)
+          .delete()
+          .eq(body.matchColumn, body.matchValue);
+        if (error) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        return NextResponse.json({ ok: true, serviceRoleConfigured: true });
+      }
+    }
+
+    return NextResponse.json({ error: 'Ongeldige actie.' }, { status: 400 });
+  } catch (err) {
+    console.error('Archive write route error:', err);
+    return NextResponse.json({ error: 'Serverfout bij opslaan.' }, { status: 500 });
+  }
+}

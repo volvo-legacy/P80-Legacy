@@ -35,22 +35,41 @@ export function AddContributionModal({
   const [fotoTitel, setFotoTitel] = useState('');
   const [fotoOmschrijving, setFotoOmschrijving] = useState('');
   const [fotoUrl, setFotoUrl] = useState('');
+  const [externalFotoUrl, setExternalFotoUrl] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setIsUploading(true);
+    setUploadError(null);
     setUploadedFileName(file.name);
+    setExternalFotoUrl('');
     try {
       const res = await uploadVehicleMedia(file, kenteken);
       if (res.url) {
         setFotoUrl(res.url);
+      } else {
+        setUploadError(
+          res.error ||
+            tr(
+              'Kon afbeelding niet verwerken. Kies een JPG, PNG of WEBP bestand.',
+              'Could not process image. Please choose a JPG, PNG or WEBP file.'
+            )
+        );
+        setUploadedFileName(null);
       }
     } catch {
-      // ignore
+      setUploadError(
+        tr(
+          'Fout bij uploaden van foto. Probeer het opnieuw.',
+          'Error uploading photo. Please try again.'
+        )
+      );
+      setUploadedFileName(null);
     } finally {
       setIsUploading(false);
     }
@@ -95,7 +114,8 @@ export function AddContributionModal({
 
     try {
       if (activeTab === 'foto') {
-        if (!fotoUrl.trim()) {
+        const finalPhotoUrl = (fotoUrl || externalFotoUrl).trim();
+        if (!finalPhotoUrl) {
           setIsSubmitting(false);
           return;
         }
@@ -105,9 +125,14 @@ export function AddContributionModal({
           jaar: Number(jaar),
           titel: fotoTitel || tr('Archieffoto', 'Archive photo'),
           omschrijving: fotoOmschrijving || '',
-          url: fotoUrl.trim(),
+          url: finalPhotoUrl,
           auteur,
         });
+        setFotoTitel('');
+        setFotoOmschrijving('');
+        setFotoUrl('');
+        setExternalFotoUrl('');
+        setUploadedFileName(null);
         setSuccessMessage(tr('Foto toegevoegd aan het archief.', 'Photo added to the archive.'));
       } else if (activeTab === 'onderhoud') {
         VolvoStore.addMaintenanceContribution({
@@ -277,11 +302,11 @@ export function AddContributionModal({
                           <span className="text-xs text-neutral-400">
                             {tr('Afbeelding verwerken...', 'Processing image...')}
                           </span>
-                        ) : fotoUrl ? (
+                        ) : fotoUrl || externalFotoUrl ? (
                           <div className="space-y-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={fotoUrl}
+                              src={fotoUrl || externalFotoUrl}
                               alt="Preview"
                               className="max-h-36 mx-auto object-cover border border-neutral-800"
                             />
@@ -306,19 +331,26 @@ export function AddContributionModal({
                       </label>
                     </div>
 
-                    <input
-                      type="url"
-                      value={fotoUrl}
-                      onChange={(e) => {
-                        setFotoUrl(e.target.value);
-                        setUploadedFileName(null);
-                      }}
-                      placeholder={tr(
-                        'Of plak een directe afbeeldings-URL (https://...)',
-                        'Or paste a direct image URL (https://...)'
-                      )}
-                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
-                    />
+                    {uploadError && (
+                      <p className="text-xs text-rose-300">{uploadError}</p>
+                    )}
+
+                    {!uploadedFileName && (
+                      <input
+                        type="url"
+                        value={externalFotoUrl}
+                        onChange={(e) => {
+                          setExternalFotoUrl(e.target.value);
+                          setFotoUrl('');
+                          setUploadError(null);
+                        }}
+                        placeholder={tr(
+                          'Of plak een directe afbeeldings-URL (https://...)',
+                          'Or paste a direct image URL (https://...)'
+                        )}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
+                      />
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -579,7 +611,9 @@ export function AddContributionModal({
                 <button
                   type="submit"
                   disabled={
-                    isSubmitting || isUploading || (activeTab === 'foto' && !fotoUrl.trim())
+                    isSubmitting ||
+                    isUploading ||
+                    (activeTab === 'foto' && !(fotoUrl || externalFotoUrl).trim())
                   }
                   className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm transition-colors disabled:opacity-40"
                 >
