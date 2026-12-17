@@ -1697,6 +1697,115 @@ export const VolvoStore = {
     updateMemberRoleInSupabase(memberId, normEmail, rol).catch(() => {});
   },
 
+  linkContributionToAccount(
+    kind: 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade',
+    id: string,
+    emailInput: string,
+    naamInput?: string
+  ): { ok: boolean; error?: string; linkedEmail?: string } {
+    const normEmail = normalizeEmail(emailInput);
+    if (!normEmail || !normEmail.includes('@') || !normEmail.includes('.')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+
+    const matchedMember = this.getAllMembers().find(
+      (m) => m.email && normalizeEmail(m.email) === normEmail
+    );
+    const resolvedName = (naamInput && naamInput.trim()) || matchedMember?.naam || normEmail.split('@')[0];
+
+    if (kind === 'foto') {
+      const all = this.getAllPhotos();
+      const target = all.find((p) => p.id === id);
+      if (!target) return { ok: false, error: 'Foto niet gevonden.' };
+      const updated: FotoItem = {
+        ...target,
+        userId: matchedMember?.id || undefined,
+        userEmail: normEmail,
+        toegevoegdDoor: resolvedName,
+      };
+      safeSet(
+        STORAGE_KEYS.PHOTOS,
+        all.map((p) => (p.id === id ? updated : p))
+      );
+      syncPhotoToSupabase(updated).catch(() => {});
+      return { ok: true, linkedEmail: normEmail };
+    }
+
+    if (kind === 'verhaal') {
+      const all = this.getAllStories();
+      const target = all.find((s) => s.id === id);
+      if (!target) return { ok: false, error: 'Verhaal niet gevonden.' };
+      const updated: VerhaalRecord = {
+        ...target,
+        userId: matchedMember?.id || undefined,
+        userEmail: normEmail,
+        auteur: resolvedName,
+      };
+      safeSet(
+        STORAGE_KEYS.STORIES,
+        all.map((s) => (s.id === id ? updated : s))
+      );
+      syncStoryToSupabase(updated).catch(() => {});
+      return { ok: true, linkedEmail: normEmail };
+    }
+
+    if (kind === 'onderhoud') {
+      const all = this.getAllMaintenance();
+      const target = all.find((m) => m.id === id);
+      if (!target) return { ok: false, error: 'Onderhoud niet gevonden.' };
+      const updated: OnderhoudRecord = {
+        ...target,
+        userId: matchedMember?.id || undefined,
+        userEmail: normEmail,
+        toegevoegdDoor: resolvedName,
+      };
+      safeSet(
+        STORAGE_KEYS.MAINTENANCE,
+        all.map((m) => (m.id === id ? updated : m))
+      );
+      syncMaintenanceToSupabase(updated).catch(() => {});
+      return { ok: true, linkedEmail: normEmail };
+    }
+
+    if (kind === 'modificatie') {
+      const all = this.getAllMods();
+      const target = all.find((m) => m.id === id);
+      if (!target) return { ok: false, error: 'Modificatie niet gevonden.' };
+      const updated: ModificatieRecord = {
+        ...target,
+        userId: matchedMember?.id || undefined,
+        userEmail: normEmail,
+        toegevoegdDoor: resolvedName,
+      };
+      safeSet(
+        STORAGE_KEYS.MODS,
+        all.map((m) => (m.id === id ? updated : m))
+      );
+      syncModToSupabase(updated).catch(() => {});
+      return { ok: true, linkedEmail: normEmail };
+    }
+
+    if (kind === 'schade') {
+      const all = this.getAllDamages();
+      const target = all.find((d) => d.id === id);
+      if (!target) return { ok: false, error: 'Schaderegistratie niet gevonden.' };
+      const updated: SchadeRecord = {
+        ...target,
+        userId: matchedMember?.id || undefined,
+        userEmail: normEmail,
+        toegevoegdDoor: resolvedName,
+      };
+      safeSet(
+        STORAGE_KEYS.DAMAGES,
+        all.map((d) => (d.id === id ? updated : d))
+      );
+      syncDamageToSupabase(updated).catch(() => {});
+      return { ok: true, linkedEmail: normEmail };
+    }
+
+    return { ok: false, error: 'Onbekend type bijdrage.' };
+  },
+
   getAllOwners(): EigenaarRecord[] {
     return safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
   },

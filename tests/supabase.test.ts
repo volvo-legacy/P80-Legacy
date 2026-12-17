@@ -91,4 +91,34 @@ describe('Supabase Client & Media Fallback', () => {
     await VolvoStore.logoutUser();
     assert.equal(VolvoStore.getCurrentUser(), null);
   });
+
+  it('allows admin to link an anonymous photo contribution to an account email', () => {
+    // Add a test photo by anonymous contributor
+    VolvoStore.addPhotoContribution({
+      kenteken: 'SL-HL-86',
+      datum: 'Vandaag',
+      jaar: 2026,
+      titel: 'Test V70 R',
+      omschrijving: 'Foto door Deelnemer',
+      url: 'https://images.unsplash.com/photo-test',
+      auteur: 'Deelnemer',
+    });
+
+    const photo = VolvoStore.getAllPhotos().find((p) => p.titel === 'Test V70 R');
+    assert.ok(photo);
+
+    const linkRes = VolvoStore.linkContributionToAccount(
+      'foto',
+      photo.id,
+      'dirk.doornbos@hotmail.com',
+      'Dirk'
+    );
+    assert.equal(linkRes.ok, true);
+    assert.equal(linkRes.linkedEmail, 'dirk.doornbos@hotmail.com');
+
+    const updatedPhoto = VolvoStore.getAllPhotos().find((p) => p.id === photo.id);
+    assert.ok(updatedPhoto);
+    assert.equal(updatedPhoto.userEmail, 'dirk.doornbos@hotmail.com');
+    assert.equal(updatedPhoto.toegevoegdDoor, 'Dirk');
+  });
 });

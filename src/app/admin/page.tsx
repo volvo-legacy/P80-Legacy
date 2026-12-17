@@ -69,6 +69,10 @@ export default function AdminPage() {
   const [ownerLinkDraft, setOwnerLinkDraft] = useState({ email: '', naam: '' });
   const [ownerLinkError, setOwnerLinkError] = useState<string | null>(null);
 
+  const [linkingContribKey, setLinkingContribKey] = useState<string | null>(null);
+  const [contribLinkDraft, setContribLinkDraft] = useState({ email: '', naam: '' });
+  const [contribLinkError, setContribLinkError] = useState<string | null>(null);
+
   const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null);
   const [photoDraft, setPhotoDraft] = useState({ titel: '', omschrijving: '', jaar: 1998 });
 
@@ -194,6 +198,8 @@ export default function AdminPage() {
       kenteken: string;
       datum: string;
       auteur: string;
+      userEmail?: string;
+      userId?: string;
       titel: string;
       tekst: string;
       photoUrl?: string;
@@ -209,6 +215,8 @@ export default function AdminPage() {
         kenteken: p.carKenteken,
         datum: p.datum,
         auteur: p.toegevoegdDoor,
+        userEmail: p.userEmail,
+        userId: p.userId,
         titel: p.titel,
         tekst: p.omschrijving,
         photoUrl: p.url,
@@ -223,6 +231,8 @@ export default function AdminPage() {
         kenteken: s.carKenteken,
         datum: s.datum,
         auteur: s.auteur,
+        userEmail: s.userEmail,
+        userId: s.userId,
         titel: s.titel,
         tekst: s.tekst,
         periode: s.periode,
@@ -236,6 +246,8 @@ export default function AdminPage() {
         kenteken: m.carKenteken,
         datum: m.datum,
         auteur: m.toegevoegdDoor,
+        userEmail: m.userEmail,
+        userId: m.userId,
         titel: `${m.onderdeel} (${m.kilometerstand.toLocaleString('nl-NL')} km)`,
         tekst: m.omschrijving,
       });
@@ -248,6 +260,8 @@ export default function AdminPage() {
         kenteken: mod.carKenteken,
         datum: mod.datum,
         auteur: mod.toegevoegdDoor,
+        userEmail: mod.userEmail,
+        userId: mod.userId,
         titel: mod.titel,
         tekst: mod.omschrijving,
       });
@@ -260,6 +274,8 @@ export default function AdminPage() {
         kenteken: d.carKenteken,
         datum: d.datum,
         auteur: d.toegevoegdDoor,
+        userEmail: d.userEmail,
+        userId: d.userId,
         titel: d.herstelstatus,
         tekst: d.omschrijving,
       });
@@ -1450,12 +1466,63 @@ export default function AdminPage() {
                         <p className="text-xs text-neutral-400 leading-relaxed line-clamp-3">
                           {item.tekst}
                         </p>
-                        <div className="text-xs text-neutral-500">
-                          {tr('Door', 'By')} {item.auteur} · {tVal(item.datum)}
+                        <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span>
+                            {tr('Door', 'By')}{' '}
+                            <strong className="text-neutral-300 font-medium">
+                              {item.auteur}
+                            </strong>
+                          </span>
+                          <span>·</span>
+                          <span>{tVal(item.datum)}</span>
+                          {item.userEmail ? (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono text-neutral-400">
+                                {item.userEmail}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>·</span>
+                              <span className="text-amber-300/90 font-medium">
+                                {tr(
+                                  'Nog niet aan account gekoppeld',
+                                  'Not linked to account yet'
+                                )}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
 
-                      <div className="lg:col-span-3 flex items-center lg:justify-end gap-2 text-xs">
+                      <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const key = `${item.kind}-${item.id}`;
+                            if (linkingContribKey === key) {
+                              setLinkingContribKey(null);
+                              setContribLinkError(null);
+                            } else {
+                              setLinkingContribKey(key);
+                              setContribLinkDraft({
+                                email: item.userEmail || '',
+                                naam: item.auteur || '',
+                              });
+                              setContribLinkError(null);
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-sm border transition-colors ${
+                            !item.userEmail
+                              ? 'border-amber-800/80 text-amber-200 hover:border-amber-500'
+                              : 'border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600'
+                          }`}
+                        >
+                          {item.userEmail
+                            ? tr('Account wijzigen', 'Change account')
+                            : tr('Koppel account', 'Link account')}
+                        </button>
                         {item.kind === 'foto' && (
                           <button
                             type="button"
@@ -1631,6 +1698,131 @@ export default function AdminPage() {
                           >
                             {tr('Annuleren', 'Cancel')}
                           </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {linkingContribKey === `${item.kind}-${item.id}` && (
+                      <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                        <div className="text-neutral-300 font-medium">
+                          {tr(
+                            `Deze ${item.kindLabel.toLowerCase()} op ${item.kenteken} koppelen aan een geregistreerd account`,
+                            `Link this ${item.kindLabel.toLowerCase()} on ${item.kenteken} to a registered account`
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Kies bestaand lid (optioneel)', 'Select existing member (optional)')}
+                            </label>
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const selectedEmail = e.target.value;
+                                if (!selectedEmail) return;
+                                const found = members.find((m) => m.email === selectedEmail);
+                                setContribLinkDraft({
+                                  email: selectedEmail,
+                                  naam: found?.naam || contribLinkDraft.naam,
+                                });
+                                setContribLinkError(null);
+                              }}
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              <option value="">
+                                {tr('— Selecteer uit ledenlijst —', '— Pick from member list —')}
+                              </option>
+                              {members
+                                .filter((m) => Boolean(m.email))
+                                .map((m) => (
+                                  <option key={m.id || m.email} value={m.email}>
+                                    {m.naam} ({m.email})
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('E-mailadres van account', 'Account email address')}
+                            </label>
+                            <input
+                              type="email"
+                              value={contribLinkDraft.email}
+                              onChange={(e) => {
+                                setContribLinkDraft({ ...contribLinkDraft, email: e.target.value });
+                                if (contribLinkError) setContribLinkError(null);
+                              }}
+                              placeholder="naam@voorbeeld.nl"
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm font-mono"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Naam van auteur / fotograaf', 'Name of author / photographer')}
+                            </label>
+                            <input
+                              type="text"
+                              value={contribLinkDraft.naam}
+                              onChange={(e) =>
+                                setContribLinkDraft({ ...contribLinkDraft, naam: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                        </div>
+
+                        {contribLinkError && (
+                          <p className="text-rose-300">{contribLinkError}</p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-neutral-500">
+                            {tr(
+                              'De bijdrage wordt direct meegeteld in het profiel van dit lid.',
+                              'The contribution will be directly counted in this member profile.'
+                            )}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const res = VolvoStore.linkContributionToAccount(
+                                  item.kind,
+                                  item.id,
+                                  contribLinkDraft.email,
+                                  contribLinkDraft.naam
+                                );
+                                if (!res.ok) {
+                                  setContribLinkError(res.error || 'Koppelen mislukt.');
+                                  return;
+                                }
+                                setLinkingContribKey(null);
+                                setContribLinkError(null);
+                                loadArchiveData();
+                                showNotice(
+                                  tr(
+                                    `Bijdrage succesvol gekoppeld aan ${res.linkedEmail}.`,
+                                    `Contribution successfully linked to ${res.linkedEmail}.`
+                                  )
+                                );
+                              }}
+                              className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                            >
+                              {tr('Koppeling opslaan', 'Save link')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLinkingContribKey(null);
+                                setContribLinkError(null);
+                              }}
+                              className="text-neutral-400 hover:text-white px-3 py-2"
+                            >
+                              {tr('Annuleren', 'Cancel')}
+                            </button>
+                          </div>
                         </div>
                       </div>
                     )}
