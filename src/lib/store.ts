@@ -38,6 +38,7 @@ import { getCompleteSurvivalRegister } from '../data/rdwSurvivalRegister.ts';
 import { RDW_KLEUREN, getP80ColorByCode } from '../data/p80Colors.ts';
 import { cleanKenteken, formatKenteken } from '../utils/kenteken.ts';
 import { calculateHistorieScore } from '../utils/score.ts';
+import { formatPublicAuthorName, sanitizeNotificationMessage } from '../utils/privacy.ts';
 import type { ActiveUserSession, StoredAccount } from '../utils/userAuth.ts';
 import {
   authenticateFromAccountList,
@@ -2369,8 +2370,8 @@ export const VolvoStore = {
       id: `notif-${Date.now()}`,
       kenteken: data.kenteken,
       autoModel: car ? `Volvo ${car.model} ${car.uitvoering}` : 'Volvo Classic',
-      titel: data.titel,
-      bericht: data.bericht,
+      titel: sanitizeNotificationMessage(data.titel),
+      bericht: sanitizeNotificationMessage(data.bericht),
       tijd: new Date().toLocaleDateString('nl-NL'),
       type: data.type,
       gelezen: false,

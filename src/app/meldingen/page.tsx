@@ -7,6 +7,7 @@ import { VolvoStore } from '@/lib/store';
 import { GebruikerProfiel, Melding } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
+import { sanitizeNotificationMessage } from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 type FilterType = 'alle' | 'ongelezen' | 'eigenaar' | 'foto' | 'onderhoud' | 'claim';
@@ -189,9 +190,11 @@ export default function MeldingenPage() {
 
                 <div className="md:col-span-6 space-y-1">
                   <h3 className={`text-sm ${n.gelezen ? 'text-neutral-300' : 'text-white font-medium'}`}>
-                    {n.titel}
+                    {sanitizeNotificationMessage(n.titel)}
                   </h3>
-                  <p className="text-xs text-neutral-400 leading-relaxed">{n.bericht}</p>
+                  <p className="text-xs text-neutral-400 leading-relaxed">
+                    {sanitizeNotificationMessage(n.bericht)}
+                  </p>
                 </div>
 
                 <div className="md:col-span-3 flex items-center md:justify-end gap-4 text-xs">

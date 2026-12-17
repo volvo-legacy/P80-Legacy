@@ -26,6 +26,7 @@ import { ReportScrappedModal } from '@/components/ReportScrappedModal';
 import { ReportProjectModal } from '@/components/ReportProjectModal';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { ClaimSlotPreset, resolveOwnerSlots } from '@/utils/ownerSlots';
+import { formatPublicAuthorName } from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 type TabType = 'tijdlijn' | 'fotos' | 'eigenaren' | 'historie';
@@ -512,7 +513,7 @@ function AutoDetailContent({
                 </div>
                 <p className="text-neutral-300 leading-relaxed">
                   {tr('Huidige fase', 'Current stage')}: {tVal(projectInfo.fase)} (
-                  {tr('gemeld door', 'reported by')} {projectInfo.gemeldDoor}
+                  {tr('gemeld door', 'reported by')} {formatPublicAuthorName(projectInfo.gemeldDoor)}
                   {projectInfo.datum ? ` · ${projectInfo.datum}` : ''}).
                   {projectInfo.toelichting ? ` "${projectInfo.toelichting}"` : ''}
                 </p>
@@ -540,7 +541,7 @@ function AutoDetailContent({
               </div>
               <p className="text-neutral-400 leading-relaxed">
                 {tr('Reden', 'Reason')}: {tVal(scrappedInfo.reden)} (
-                {tr('gemeld door', 'reported by')} {scrappedInfo.gemeldDoor}).
+                {tr('gemeld door', 'reported by')} {formatPublicAuthorName(scrappedInfo.gemeldDoor)}).
                 {scrappedInfo.toelichting ? ` "${scrappedInfo.toelichting}"` : ''}{' '}
                 {tr(
                   'Het digitale archief blijft hier bewaard.',
@@ -705,7 +706,7 @@ function AutoDetailContent({
                       </p>
                       <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
                         <span>
-                          {tr('Door', 'By')} {event.auteur}
+                          {tr('Door', 'By')} {formatPublicAuthorName(event.auteur)}
                         </span>
                         {typeof event.kilometerstand === 'number' && (
                           <span className="tabular-nums">
@@ -791,7 +792,7 @@ function AutoDetailContent({
                               </p>
                             )}
                             <div className="text-xs text-neutral-500 pt-0.5">
-                              {photo.toegevoegdDoor} · {tVal(photo.datum)}
+                              {formatPublicAuthorName(photo.toegevoegdDoor)} · {tVal(photo.datum)}
                             </div>
                           </div>
                         </div>
@@ -826,7 +827,7 @@ function AutoDetailContent({
                     </span>
                   </div>
 
-                  <h3 className="text-lg font-light text-white">{owner.naam}</h3>
+                  <h3 className="text-lg font-light text-white">{formatPublicAuthorName(owner.naam)}</h3>
 
                   <div className="text-xs text-neutral-300 font-mono">{tVal(owner.periode)}</div>
                   {rdwNote && <div className="text-xs text-neutral-500">{rdwNote}</div>}
@@ -1124,7 +1125,7 @@ function AutoDetailContent({
                           <div className="md:col-span-9 space-y-1.5">
                             <p className="text-neutral-300 leading-relaxed">{m.omschrijving}</p>
                             <div className="text-xs text-neutral-500">
-                              {tr('Door', 'By')} {m.toegevoegdDoor}
+                              {tr('Door', 'By')} {formatPublicAuthorName(m.toegevoegdDoor)}
                               {m.heeftFactuur
                                 ? ` · ${tVal(m.factuurReferentie || 'Factuur aanwezig')}`
                                 : ''}
@@ -1167,7 +1168,7 @@ function AutoDetailContent({
                             <div className="text-white">{mod.titel}</div>
                             <p className="text-neutral-400 leading-relaxed">{mod.omschrijving}</p>
                             <div className="text-xs text-neutral-500">
-                              {tr('Door', 'By')} {mod.toegevoegdDoor}
+                              {tr('Door', 'By')} {formatPublicAuthorName(mod.toegevoegdDoor)}
                             </div>
                           </div>
                         </li>
@@ -1204,7 +1205,7 @@ function AutoDetailContent({
                           <div className="md:col-span-9 space-y-1">
                             <p className="text-neutral-300 leading-relaxed">{d.omschrijving}</p>
                             <div className="text-xs text-neutral-500">
-                              {tr('Door', 'By')} {d.toegevoegdDoor}
+                              {tr('Door', 'By')} {formatPublicAuthorName(d.toegevoegdDoor)}
                             </div>
                           </div>
                         </li>
@@ -1234,7 +1235,7 @@ function AutoDetailContent({
                           <div className="space-y-1">
                             <div className="text-xs text-neutral-500">
                               {story.periode || tVal(story.datum)} · {tr('Door', 'By')}{' '}
-                              {story.auteur}
+                              {formatPublicAuthorName(story.auteur)}
                             </div>
                             <h4 className="text-lg font-light text-white">{story.titel}</h4>
                           </div>
