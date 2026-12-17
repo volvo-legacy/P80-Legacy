@@ -190,19 +190,19 @@ export default function HomePage() {
               />
             );
           })}
-          <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/40 to-neutral-950/10" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/15" />
         </div>
 
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16 pt-32">
           <div className="max-w-3xl space-y-5">
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight text-white leading-[1.08]">
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight text-[#ffffff] leading-[1.08]">
               {tr(
                 'Het digitale levensverhaal van iedere klassieke Volvo.',
                 'The digital life story of every classic Volvo.'
               )}
             </h1>
 
-            <p className="text-base sm:text-lg text-neutral-200 max-w-xl font-light leading-relaxed">
+            <p className="text-base sm:text-lg text-[#e5e5e5] max-w-xl font-light leading-relaxed">
               {tr(
                 'Iedere auto krijgt een eigen pagina. Iedere eigenaar kan een hoofdstuk toevoegen. De auto blijft bestaan, ook wanneer eigenaren veranderen.',
                 'Every car gets its own dedicated page. Every owner can add a chapter. The car endures, even as owners change.'
@@ -250,7 +250,7 @@ export default function HomePage() {
             <div className="pt-1">
               <Link
                 href="/register"
-                className="inline-flex items-center gap-2 text-sm text-white border-b border-white/60 hover:border-white pb-0.5 transition-colors"
+                className="inline-flex items-center gap-2 text-sm text-[#ffffff] border-b border-[#ffffff]/60 hover:border-[#ffffff] pb-0.5 transition-colors"
               >
                 <span>
                   {tr('Naar het P80 Overlevingsregister', 'Explore the P80 Survival Register')}

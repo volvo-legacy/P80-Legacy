@@ -329,7 +329,7 @@ function AutoDetailContent({
             sizes="100vw"
             className="object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/70 via-transparent to-neutral-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15" />
           <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10">
             <button
               type="button"

@@ -5,6 +5,7 @@ import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { CloudSyncProvider } from '@/components/CloudSyncProvider';
+import { ThemeProvider } from '@/components/ThemeContext';
 import { LanguageProvider } from '@/i18n/LanguageContext';
 
 const geistSans = Geist({
@@ -30,17 +31,27 @@ export default function RootLayout({
   return (
     <html
       lang="nl"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem('volvo_p80_theme');if(t==='light'){document.documentElement.dataset.theme='light';document.documentElement.classList.remove('dark');}else{document.documentElement.dataset.theme='dark';}}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100 selection:bg-white selection:text-neutral-950">
-        <LanguageProvider>
-          <CloudSyncProvider />
-          <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
-            <Navbar />
-          </Suspense>
-          <main className="flex-1 flex flex-col">{children}</main>
-          <Footer />
-        </LanguageProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <CloudSyncProvider />
+            <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
+              <Navbar />
+            </Suspense>
+            <main className="flex-1 flex flex-col">{children}</main>
+            <Footer />
+          </LanguageProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

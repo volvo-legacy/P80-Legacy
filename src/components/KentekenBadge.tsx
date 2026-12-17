@@ -16,7 +16,7 @@ export function KentekenBadge({ kenteken, size = 'md', className = '' }: Kenteke
 
   return (
     <div
-      className={`inline-flex items-center justify-center bg-[#F1C40F] rounded-sm font-bold font-mono tracking-widest uppercase text-neutral-950 select-none whitespace-nowrap ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center bg-[#F1C40F] border border-[#0b0b0c]/15 rounded-sm font-bold font-mono tracking-widest uppercase text-[#0b0b0c] select-none whitespace-nowrap ${sizeClasses[size]} ${className}`}
       title={`Nederlands kenteken: ${kenteken}`}
     >
       {kenteken}
