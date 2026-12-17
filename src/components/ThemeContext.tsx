@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { VolvoStore } from '@/lib/store';
 
-export type AppTheme = 'dark' | 'light';
+export type AppTheme = 'light' | 'dark';
 
 export const THEME_STORAGE_KEY = 'volvo_p80_theme';
 
@@ -14,33 +14,33 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: 'dark',
+  theme: 'light',
   setTheme: () => {},
-  isLight: false,
+  isLight: true,
 });
 
 export function applyDomTheme(next: AppTheme) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.dataset.theme = next;
-  if (next === 'light') {
-    root.classList.remove('dark');
-  } else {
+  if (next === 'dark') {
     root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
   }
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<AppTheme>('dark');
+  const [theme, setThemeState] = useState<AppTheme>('light');
 
   const evaluateTheme = useCallback(() => {
     if (typeof window === 'undefined') return;
     const user = VolvoStore.getCurrentUser();
 
-    // Als de bezoeker NIET is ingelogd: altijd gegarandeerd Zwart met witte letters
+    // Als de bezoeker NIET is ingelogd: altijd gegarandeerd STANDAARD Wit met zwarte letters
     if (!user) {
-      setThemeState('dark');
-      applyDomTheme('dark');
+      setThemeState('light');
+      applyDomTheme('light');
       try {
         localStorage.removeItem(THEME_STORAGE_KEY);
       } catch {
@@ -59,11 +59,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
 
     const resolved: AppTheme =
-      profileTheme === 'light' || profileTheme === 'dark'
+      profileTheme === 'dark' || profileTheme === 'light'
         ? profileTheme
-        : savedLocal === 'light'
-        ? 'light'
-        : 'dark';
+        : savedLocal === 'dark'
+        ? 'dark'
+        : 'light';
 
     setThemeState(resolved);
     applyDomTheme(resolved);

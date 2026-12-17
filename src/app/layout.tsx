@@ -32,12 +32,12 @@ export default function RootLayout({
     <html
       lang="nl"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var s=localStorage.getItem('p80legacy_session_v2');var t=localStorage.getItem('volvo_p80_theme');if(s&&t==='light'){document.documentElement.dataset.theme='light';document.documentElement.classList.remove('dark');}else{document.documentElement.dataset.theme='dark';}}catch(e){}`,
+            __html: `try{var s=localStorage.getItem('p80legacy_session_v2');var t=localStorage.getItem('volvo_p80_theme');if(s&&t==='dark'){document.documentElement.dataset.theme='dark';document.documentElement.classList.add('dark');}else{document.documentElement.dataset.theme='light';document.documentElement.classList.remove('dark');}}catch(e){document.documentElement.dataset.theme='light';}`,
           }}
         />
       </head>

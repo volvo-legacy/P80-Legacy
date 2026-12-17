@@ -75,7 +75,7 @@ describe('Supabase Client & Media Fallback', () => {
     assert.equal(updated.naam, 'Johan');
   });
 
-  it('stores user theme preference per account profile and reverts to default dark on logout', async () => {
+  it('stores user theme preference per account profile and reverts to default light on logout', async () => {
     const reg = await VolvoStore.registerUser({
       naam: 'Thema Tester',
       email: 'thema.tester@example.com',
@@ -83,10 +83,10 @@ describe('Supabase Client & Media Fallback', () => {
     });
     assert.equal(reg.ok, true);
 
-    VolvoStore.updateUserProfile({ thema: 'light' });
+    VolvoStore.updateUserProfile({ thema: 'dark' });
     const profile = VolvoStore.getCurrentUser();
     assert.ok(profile);
-    assert.equal(profile.thema, 'light');
+    assert.equal(profile.thema, 'dark');
 
     await VolvoStore.logoutUser();
     assert.equal(VolvoStore.getCurrentUser(), null);

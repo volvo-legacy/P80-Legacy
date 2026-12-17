@@ -411,8 +411,8 @@ export default function ProfielPage() {
             </h3>
             <p className="text-xs text-neutral-400">
               {tr(
-                'Kies jouw voorkeur. Als je niet bent ingelogd staat de site standaard op zwart met witte letters.',
-                'Choose your preference. When not signed in, the site defaults to black with white text.'
+                'Kies jouw voorkeur. Als je niet bent ingelogd staat de site standaard op wit met zwarte letters.',
+                'Choose your preference. When not signed in, the site defaults to white with black text.'
               )}
             </p>
           </div>
@@ -422,6 +422,21 @@ export default function ProfielPage() {
             role="group"
             aria-label={tr('Weergavethema', 'Display theme')}
           >
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs transition-colors ${
+                theme === 'light'
+                  ? 'bg-white text-neutral-950 font-medium'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="w-3 h-3 rounded-[2px] bg-[#ffffff] border border-neutral-500 shrink-0"
+              />
+              <span>{tr('Wit (standaard)', 'White (default)')}</span>
+            </button>
             <button
               type="button"
               onClick={() => setTheme('dark')}
@@ -436,21 +451,6 @@ export default function ProfielPage() {
                 className="w-3 h-3 rounded-[2px] bg-[#0b0b0c] border border-neutral-500 shrink-0"
               />
               <span>{tr('Zwart', 'Black')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme('light')}
-              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs transition-colors ${
-                theme === 'light'
-                  ? 'bg-white text-neutral-950 font-medium'
-                  : 'bg-neutral-950 text-neutral-400 hover:text-white'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className="w-3 h-3 rounded-[2px] bg-[#ffffff] border border-neutral-500 shrink-0"
-              />
-              <span>{tr('Wit', 'White')}</span>
             </button>
           </div>
         </div>
