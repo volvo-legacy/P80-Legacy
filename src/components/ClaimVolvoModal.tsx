@@ -276,7 +276,7 @@ export function ClaimVolvoModal({
             <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
               {mode === 'verify_only'
                 ? `${tr('Voertuig-check', 'Vehicle Check')} · ${kenteken}`
-                : `${tr('Eigendomsregistratie', 'Ownership registration')} · ${tr(
+                : `${tr('Bezitsperiode vastleggen', 'Ownership period')} · ${tr(
                     `Stap ${step} van 2`,
                     `Step ${step} of 2`
                   )} · ${kenteken}`}
@@ -288,7 +288,7 @@ export function ClaimVolvoModal({
                     'Verify & confirm vehicle specifications'
                   )
                 : step === 1
-                ? tr('Tijdslot claimen', 'Claim ownership slot')
+                ? tr('Meld je als eigenaar', 'Register as owner')
                 : tr(
                     'Voertuig-check: gegevens bevestigen of aanpassen',
                     'Vehicle Check: confirm or adjust specifications'
@@ -311,8 +311,8 @@ export function ClaimVolvoModal({
                 {mode === 'verify_only'
                   ? tr('Voertuiggegevens bijgewerkt', 'Vehicle specifications updated')
                   : tr(
-                      'Eigendomsclaim & voertuig-check opgeslagen',
-                      'Ownership claim & vehicle check saved'
+                      'Bezitsperiode & voertuig-check opgeslagen',
+                      'Ownership period & vehicle check saved'
                     )}
               </div>
               <p className="text-xs text-neutral-400">
@@ -914,8 +914,8 @@ export function ClaimVolvoModal({
                     : mode === 'verify_only'
                     ? tr('Gegevens bevestigen & opslaan', 'Confirm & save specifications')
                     : tr(
-                        'Gegevens bevestigen & claim opslaan',
-                        'Confirm specs & save claim'
+                        'Gegevens bevestigen & periode opslaan',
+                        'Confirm specs & save period'
                       )}
                 </button>
               </div>

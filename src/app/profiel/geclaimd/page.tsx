@@ -124,7 +124,7 @@ export default function GeclaimdeVolvosPage() {
               {profile.naam}
             </div>
             <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-white">
-              {tr("Geclaimde Volvo's", 'Claimed Volvos')} ({items.length})
+              {tr("Mijn Volvo's", 'My Volvos')} ({items.length})
             </h1>
           </div>
 
@@ -142,14 +142,14 @@ export default function GeclaimdeVolvosPage() {
         <div className="py-12 border-b border-neutral-800 space-y-3">
           <p className="text-sm text-neutral-400">
             {tr(
-              "Je hebt nog geen Volvo's geclaimd op dit profiel.",
-              'You have not claimed any Volvos on this profile yet.'
+              "Je hebt nog geen Volvo's aan jouw profiel gekoppeld.",
+              'You have not linked any Volvos to your profile yet.'
             )}
           </p>
           <p className="text-xs text-neutral-500">
             {tr(
-              'Zoek een P80 op kenteken en kies een tijdslot onder het tabblad “Eigenaren” om deze te claimen.',
-              'Look up a P80 by license plate and choose a time slot under the “Owners” tab to claim it.'
+              'Zoek een P80 op kenteken en meld je als eigenaar om jouw bezitsperiode toe te voegen aan het archief.',
+              'Look up a P80 by license plate and register as owner to add your ownership period to the archive.'
             )}
           </p>
         </div>

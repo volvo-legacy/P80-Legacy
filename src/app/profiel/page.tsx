@@ -359,7 +359,7 @@ export default function ProfielPage() {
             className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
           >
             <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
-              <span>{tr("Geclaimde Volvo's", 'Claimed Volvos')}</span>
+              <span>{tr("Mijn Volvo's", 'My Volvos')}</span>
               <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
             </div>
             <div className="text-3xl font-light text-white tabular-nums">{claimedCount}</div>

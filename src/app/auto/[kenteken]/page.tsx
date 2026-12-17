@@ -435,7 +435,7 @@ function AutoDetailContent({
                 }
                 className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-4 py-2.5 rounded-sm transition-colors"
               >
-                {tr('Volvo claimen', 'Claim Volvo')}
+                {tr('Meld je als eigenaar', 'Register as owner')}
               </button>
 
               {!car.isRdwRegisterOnly && (
@@ -556,14 +556,14 @@ function AutoDetailContent({
               <div className="space-y-0.5">
                 <div className="text-white font-medium">
                   {tr(
-                    'Nog niet geclaimd in P80 Legacy',
-                    'Not yet claimed in P80 Legacy'
+                    'De geschiedenis van deze Volvo is nog leeg',
+                    'The history of this Volvo is still empty'
                   )}
                 </div>
                 <p className="text-neutral-400">
                   {tr(
-                    'Deze Volvo is geladen vanuit RDW Open Data. Ben jij (oud-)eigenaar? Claim een tijdslot of voeg de eerste foto toe.',
-                    'This Volvo is loaded from Dutch RDW Open Data. Are you a (former) owner? Claim an ownership slot or add its first photo.'
+                    'Deze auto staat geregistreerd via RDW Open Data, maar het persoonlijke verhaal ontbreekt nog. Heb jij deze auto gereden of rijd je hem nu?',
+                    'This car is registered via Dutch RDW Open Data, but its personal story is still missing. Have you driven or owned this car?'
                   )}
                 </p>
               </div>
@@ -583,7 +583,7 @@ function AutoDetailContent({
                 }
                 className="border border-neutral-700 hover:border-white text-white px-4 py-2 rounded-sm shrink-0 self-start sm:self-auto transition-colors"
               >
-                {tr('Tijdslot claimen', 'Claim time slot')}
+                {tr('Meld je als eigenaar', 'Register as owner')}
               </button>
             </div>
           )}
@@ -940,7 +940,7 @@ function AutoDetailContent({
                           }
                           className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
                         >
-                          {tr('Claim dit tijdslot', 'Claim this slot')}
+                          {tr('Meld als 1e eigenaar', 'Register as 1st owner')}
                         </button>
                       </div>
                     </div>
@@ -990,7 +990,7 @@ function AutoDetailContent({
                           }
                           className="border border-neutral-800 hover:border-white text-neutral-200 hover:text-white px-4 py-2 rounded-sm text-xs transition-colors"
                         >
-                          {tr('Tussenperiode claimen', 'Claim intermediate period')}
+                          {tr('Voeg jouw periode toe', 'Add your period')}
                         </button>
                       </div>
                     </div>
@@ -1031,7 +1031,7 @@ function AutoDetailContent({
                             }
                             className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
                           >
-                            {tr('Claim als huidige eigenaar', 'Claim as current owner')}
+                            {tr('Meld als huidige eigenaar', 'Register as current owner')}
                           </button>
                         </div>
                       </div>

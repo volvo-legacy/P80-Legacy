@@ -82,7 +82,7 @@ export default function TipsPage() {
               <li>
                 4.{' '}
                 {tr(
-                  'Zoek het kenteken op in P80 Legacy en vul die exacte periode in bij jouw eigendomsclaim.',
+                  'Zoek het kenteken op in P80 Legacy en leg jouw exacte bezitsperiode vast.',
                   'Look up the license plate in P80 Legacy and enter that exact period in your ownership claim.'
                 )}
               </li>
@@ -190,7 +190,7 @@ export default function TipsPage() {
             </p>
             <p className="text-neutral-400">
               {tr(
-                "Op elke auto-pagina zet P80 Legacy daarom automatisch open tijdslots klaar voor de 1e eigenaar en de huidige eigenaar. Heb jij de auto in een tussenliggende periode gehad? Kies dan onder het tabblad Eigenaren voor Tussenperiode claimen om jouw bezitsjaren toe te voegen aan de chronologische keten. In jouw profiel vind je al je geclaimde Volvo's terug onder het vak Geclaimde Volvo's.",
+                "Op elke auto-pagina zet P80 Legacy daarom automatisch open periodes klaar voor de 1e eigenaar en de huidige eigenaar. Heb jij de auto in een tussenliggende periode gehad? Kies dan onder het tabblad Eigenaren voor 'Voeg jouw periode toe' om jouw bezitsjaren toe te voegen aan de chronologische keten. In jouw profiel vind je al je geregistreerde auto's terug onder het vak Mijn Volvo's.",
                 'On every car page, P80 Legacy automatically prepares open slots for the 1st Dutch owner and the current owner. Owned the car in between? Choose Claim intermediate period under the Owners tab to add your years to the chronological chain. All your claimed cars appear under Claimed Volvos on your profile.'
               )}
             </p>
