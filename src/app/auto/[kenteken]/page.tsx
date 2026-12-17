@@ -29,7 +29,7 @@ import { ClaimSlotPreset, resolveOwnerSlots } from '@/utils/ownerSlots';
 import { formatPublicAuthorName } from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-type TabType = 'tijdlijn' | 'fotos' | 'eigenaren' | 'historie';
+type TabType = 'fotos' | 'tijdlijn' | 'eigenaren' | 'historie';
 type HistorieSubFilter =
   | 'alle'
   | 'onderhoud'
@@ -71,12 +71,12 @@ function AutoDetailContent({
 
   const initialTabParam = searchParams.get('tab');
   const initialTab: TabType =
-    initialTabParam === 'fotos' ||
+    initialTabParam === 'tijdlijn' ||
     initialTabParam === 'eigenaren' ||
     initialTabParam === 'historie' ||
-    initialTabParam === 'tijdlijn'
+    initialTabParam === 'fotos'
       ? initialTabParam
-      : 'tijdlijn';
+      : 'fotos';
 
   const [car, setCar] = useState<VolvoCar | null>(null);
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
@@ -310,8 +310,8 @@ function AutoDetailContent({
   const historieTotal = maintenance.length + mods.length + damages.length + stories.length;
 
   const tabs: { id: TabType; label: string; count?: number }[] = [
-    { id: 'tijdlijn', label: tr('Tijdlijn', 'Timeline'), count: timeline.length },
     { id: 'fotos', label: tr("Foto's", 'Photos'), count: photos.length },
+    { id: 'tijdlijn', label: tr('Tijdlijn', 'Timeline'), count: timeline.length },
     { id: 'eigenaren', label: tr('Eigenaren', 'Owners'), count: owners.length },
     { id: 'historie', label: tr('Historie & RDW', 'History & RDW'), count: historieTotal },
   ];
@@ -665,64 +665,7 @@ function AutoDetailContent({
           })}
         </div>
 
-        {/* TAB 1: TIJDLIJN */}
-        {activeTab === 'tijdlijn' && (
-          <section className="space-y-6">
-            {timeline.length === 0 ? (
-              <div className="py-12 border-b border-neutral-800 text-sm text-neutral-500 flex items-center justify-between gap-4">
-                <span>
-                  {tr(
-                    'Nog geen gebeurtenissen vastgelegd op de tijdlijn.',
-                    'No events recorded on the timeline yet.'
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={openContributionModal}
-                  className="text-xs text-white border-b border-white/60 hover:border-white pb-0.5"
-                >
-                  {tr('Eerste hoofdstuk toevoegen', 'Add first chapter')}
-                </button>
-              </div>
-            ) : (
-              <ul className="divide-y divide-neutral-800 border-b border-neutral-800">
-                {timeline.map((event) => (
-                  <li
-                    key={event.id}
-                    className="grid grid-cols-1 md:grid-cols-12 gap-x-8 gap-y-2 py-6"
-                  >
-                    <div className="md:col-span-3 space-y-1">
-                      <div className="text-lg font-light text-white tabular-nums">{event.jaar}</div>
-                      <div className="text-xs text-neutral-500">{tVal(event.datum)}</div>
-                      <div className="text-[11px] uppercase tracking-[0.14em] text-neutral-500 pt-1">
-                        {eventTypeLabel[event.type]}
-                      </div>
-                    </div>
-
-                    <div className="md:col-span-9 space-y-2">
-                      <h3 className="text-base text-white">{event.titel}</h3>
-                      <p className="text-sm text-neutral-400 leading-relaxed max-w-3xl">
-                        {event.omschrijving}
-                      </p>
-                      <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-                        <span>
-                          {tr('Door', 'By')} {formatPublicAuthorName(event.auteur)}
-                        </span>
-                        {typeof event.kilometerstand === 'number' && (
-                          <span className="tabular-nums">
-                            · {event.kilometerstand.toLocaleString(numLocale)} km
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
-        {/* TAB 2: FOTO'S */}
+        {/* TAB 1: FOTO'S (STANDAARD EERSTE TAB VAN LINKS NAAR RECHTS) */}
         {activeTab === 'fotos' && (
           <section className="space-y-10">
             <div className="flex items-end justify-between gap-4">
@@ -774,7 +717,7 @@ function AutoDetailContent({
                           <div className="relative aspect-[16/10] w-full bg-neutral-900 overflow-hidden">
                             <Image
                               src={photo.url}
-                              alt={photo.titel}
+                              alt={photo.titel || `Volvo ${car.model}`}
                               fill
                               unoptimized
                               sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -798,6 +741,97 @@ function AutoDetailContent({
                   </div>
                 ))}
               </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 2: TIJDLIJN */}
+        {activeTab === 'tijdlijn' && (
+          <section className="space-y-6">
+            {timeline.length === 0 ? (
+              <div className="py-12 border-b border-neutral-800 text-sm text-neutral-500 flex items-center justify-between gap-4">
+                <span>
+                  {tr(
+                    'Nog geen gebeurtenissen vastgelegd op de tijdlijn.',
+                    'No events recorded on the timeline yet.'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={openContributionModal}
+                  className="text-xs text-white border-b border-white/60 hover:border-white pb-0.5"
+                >
+                  {tr('Eerste hoofdstuk toevoegen', 'Add first chapter')}
+                </button>
+              </div>
+            ) : (
+              <ul className="divide-y divide-neutral-800 border-b border-neutral-800">
+                {timeline.map((event) => {
+                  const eventPhotoUrl = event.afbeeldingen?.[0];
+                  return (
+                    <li
+                      key={event.id}
+                      className="grid grid-cols-1 md:grid-cols-12 gap-x-8 gap-y-3 py-6"
+                    >
+                      <div className="md:col-span-3 space-y-1">
+                        <div className="text-lg font-light text-white tabular-nums">{event.jaar}</div>
+                        <div className="text-xs text-neutral-500">{tVal(event.datum)}</div>
+                        <div className="text-[11px] uppercase tracking-[0.14em] text-neutral-500 pt-1">
+                          {eventTypeLabel[event.type]}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-9 flex flex-col sm:flex-row items-start justify-between gap-5">
+                        <div className="space-y-2 flex-1 min-w-0">
+                          <h3 className="text-base text-white">{event.titel}</h3>
+                          <p className="text-sm text-neutral-400 leading-relaxed max-w-2xl">
+                            {event.omschrijving}
+                          </p>
+                          <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+                            <span>
+                              {tr('Door', 'By')} {formatPublicAuthorName(event.auteur)}
+                            </span>
+                            {typeof event.kilometerstand === 'number' && (
+                              <span className="tabular-nums">
+                                · {event.kilometerstand.toLocaleString(numLocale)} km
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {eventPhotoUrl && (
+                          <div
+                            onClick={() =>
+                              setSelectedPhoto({
+                                id: `ev-${event.id}`,
+                                carKenteken: event.carKenteken,
+                                jaar: event.jaar,
+                                datum: event.datum,
+                                titel: event.titel,
+                                omschrijving: event.omschrijving,
+                                url: eventPhotoUrl,
+                                toegevoegdDoor: event.auteur,
+                                tijdperk: `${event.jaar}`,
+                              })
+                            }
+                            className="cursor-pointer shrink-0 group/thumb relative w-24 h-16 sm:w-28 sm:h-20 bg-neutral-900 border border-neutral-800 hover:border-neutral-500 overflow-hidden rounded-sm transition-colors"
+                            title={tr('Klik om foto groot te bekijken', 'Click to view photo enlarged')}
+                          >
+                            <Image
+                              src={eventPhotoUrl}
+                              alt={event.titel}
+                              fill
+                              unoptimized
+                              sizes="120px"
+                              className="object-cover group-hover/thumb:scale-105 transition-transform duration-300"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </section>
         )}

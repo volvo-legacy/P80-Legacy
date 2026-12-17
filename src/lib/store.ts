@@ -596,6 +596,31 @@ export const VolvoStore = {
           }
         }
 
+        // Koppel afbeeldingen op tijdlijnregels automatisch aan bijbehorende foto's
+        if (snap.timeline !== null && snap.photos !== null) {
+          const photoByCleanPlate = new Map<string, string>();
+          for (const p of snap.photos) {
+            const ck = cleanKenteken(p.carKenteken);
+            if (ck && p.url && !photoByCleanPlate.has(ck)) {
+              photoByCleanPlate.set(ck, p.url);
+            }
+          }
+          snap.timeline = snap.timeline.map((ev) => {
+            if (ev.type === 'foto' && (!ev.afbeeldingen || ev.afbeeldingen.length === 0)) {
+              const matchedPhoto = (snap.photos || []).find(
+                (p) =>
+                  cleanKenteken(p.carKenteken) === cleanKenteken(ev.carKenteken) &&
+                  (ev.titel.includes(p.titel) || p.datum === ev.datum || p.jaar === ev.jaar)
+              );
+              const fallbackUrl = matchedPhoto?.url || photoByCleanPlate.get(cleanKenteken(ev.carKenteken));
+              if (fallbackUrl) {
+                return { ...ev, afbeeldingen: [fallbackUrl] };
+              }
+            }
+            return ev;
+          });
+        }
+
         // 5. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache,
         //    activeer automatisch elke auto met een project/eigenaar/bijdrage,
         //    en houd tellers exact gelijk aan de daadwerkelijke archiefrecords
@@ -1404,6 +1429,7 @@ export const VolvoStore = {
       auteur,
       auteurRol: 'Lid',
       badge: 'Nieuwe Foto',
+      afbeeldingen: data.url ? [data.url] : undefined,
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
     syncTimelineEventToSupabase(newEvent).catch(() => {});
