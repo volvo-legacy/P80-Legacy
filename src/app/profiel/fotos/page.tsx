@@ -188,9 +188,23 @@ export default function ToegevoegdeFotosPage() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-neutral-800/70 text-xs text-neutral-400 group-hover:text-white transition-colors">
-                  <span>{tr('Naar fotoarchief', 'View photo archive')}</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                <div className="flex items-center justify-between pt-2 border-t border-neutral-800/70 text-xs text-neutral-400">
+                  <span className="group-hover:text-white transition-colors inline-flex items-center gap-1">
+                    <span>{tr('Naar fotoarchief', 'View photo archive')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      VolvoStore.deleteOwnPhoto(photo.id);
+                      load();
+                    }}
+                    className="text-neutral-500 hover:text-rose-300 transition-colors"
+                  >
+                    {tr('Verwijderen', 'Delete')}
+                  </button>
                 </div>
               </div>
             </Link>

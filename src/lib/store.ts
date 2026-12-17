@@ -50,6 +50,7 @@ import {
   signUpWithSupabase,
   signInWithSupabase,
   signOutFromSupabase,
+  deleteOwnAccountInSupabase,
   getActiveSupabaseAuthProfile,
   fetchProfileFromSupabase,
   fetchAllMembersFromSupabase,
@@ -117,6 +118,37 @@ const STORAGE_KEYS = {
 
 let epochChecked = false;
 let inFlightCloudSync: Promise<void> | null = null;
+
+// Alleen in-memory bewaard tijdens een actieve /admin sessie (nooit in localStorage!)
+let inMemoryAdminMembers: AdminMemberRecord[] | null = null;
+let inMemoryAdminIdentityMap: Record<
+  string,
+  { userId?: string; userEmail?: string; fullName?: string }
+> = {};
+let inMemoryAdminServiceRoleConfigured: boolean | null = null;
+
+async function adminServerMutate(body: {
+  action: 'upsert' | 'update' | 'delete';
+  table: string;
+  payload?: Record<string, unknown>;
+  onConflict?: string;
+  matchColumn?: string;
+  matchValue?: string;
+}): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const res = await fetch('/api/admin/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { ok?: boolean; serviceRoleConfigured?: boolean };
+    return Boolean(data.ok && data.serviceRoleConfigured);
+  } catch {
+    return false;
+  }
+}
 
 function ensureCleanStorageEpoch(): void {
   if (epochChecked || typeof window === 'undefined') return;
@@ -817,6 +849,173 @@ export const VolvoStore = {
       inMemoryNodeStore.delete(STORAGE_KEYS.SESSION);
       inMemoryNodeStore.delete(STORAGE_KEYS.CLOUD_PROFILE);
     }
+  },
+
+  /**
+   * AVG Art. 17 — Recht op vergetelheid: verwijder een eigen geplaatste bezitsperiode,
+   * foto, verhaal, onderhoudsregel of het volledige eigen account.
+   */
+  deleteOwnClaim(ownerId: string): boolean {
+    const current = this.getCurrentUser();
+    if (!current) return false;
+    const all = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+    const target = all.find((o) => o.id === ownerId);
+    if (!target || !matchesUserIdentity(target.userId, target.userEmail, target.naam, current)) {
+      return false;
+    }
+    safeSet(
+      STORAGE_KEYS.OWNERS,
+      all.filter((o) => o.id !== ownerId)
+    );
+    deleteRecordFromSupabase('owners', 'id', ownerId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+    return true;
+  },
+
+  deleteOwnPhoto(photoId: string): boolean {
+    const current = this.getCurrentUser();
+    if (!current) return false;
+    const all = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+    const target = all.find((p) => p.id === photoId);
+    if (
+      !target ||
+      !matchesUserIdentity(target.userId, target.userEmail, target.toegevoegdDoor, current)
+    ) {
+      return false;
+    }
+    safeSet(
+      STORAGE_KEYS.PHOTOS,
+      all.filter((p) => p.id !== photoId)
+    );
+    deleteRecordFromSupabase('photos', 'id', photoId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+    return true;
+  },
+
+  deleteOwnStory(storyId: string): boolean {
+    const current = this.getCurrentUser();
+    if (!current) return false;
+    const all = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+    const target = all.find((s) => s.id === storyId);
+    if (!target || !matchesUserIdentity(target.userId, target.userEmail, target.auteur, current)) {
+      return false;
+    }
+    safeSet(
+      STORAGE_KEYS.STORIES,
+      all.filter((s) => s.id !== storyId)
+    );
+    deleteRecordFromSupabase('stories', 'id', storyId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+    return true;
+  },
+
+  deleteOwnMaintenance(maintId: string): boolean {
+    const current = this.getCurrentUser();
+    if (!current) return false;
+    const all = safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
+    const target = all.find((m) => m.id === maintId);
+    if (
+      !target ||
+      !matchesUserIdentity(target.userId, target.userEmail, target.toegevoegdDoor, current)
+    ) {
+      return false;
+    }
+    safeSet(
+      STORAGE_KEYS.MAINTENANCE,
+      all.filter((m) => m.id !== maintId)
+    );
+    deleteRecordFromSupabase('maintenance', 'id', maintId).catch(() => {});
+    this.syncCarStatsFromRecords(target.carKenteken);
+    return true;
+  },
+
+  async deleteMyAccount(removeContributions: boolean): Promise<{ ok: boolean; error?: string }> {
+    const current = this.getCurrentUser();
+    if (!current) return { ok: false, error: 'Niet ingelogd.' };
+
+    if (isSupabaseConfigured) {
+      const sbRes = await deleteOwnAccountInSupabase(removeContributions, current.id);
+      if (!sbRes.ok) {
+        return sbRes;
+      }
+    }
+
+    if (removeContributions) {
+      const affectedPlates = new Set<string>();
+      const owners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+      safeSetSilent(
+        STORAGE_KEYS.OWNERS,
+        owners.filter((o) => {
+          const mine = matchesUserIdentity(o.userId, o.userEmail, o.naam, current);
+          if (mine) affectedPlates.add(cleanKenteken(o.carKenteken));
+          return !mine;
+        })
+      );
+
+      const photos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+      safeSetSilent(
+        STORAGE_KEYS.PHOTOS,
+        photos.filter((p) => {
+          const mine = matchesUserIdentity(p.userId, p.userEmail, p.toegevoegdDoor, current);
+          if (mine) affectedPlates.add(cleanKenteken(p.carKenteken));
+          return !mine;
+        })
+      );
+
+      const stories = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+      safeSetSilent(
+        STORAGE_KEYS.STORIES,
+        stories.filter((s) => {
+          const mine = matchesUserIdentity(s.userId, s.userEmail, s.auteur, current);
+          if (mine) affectedPlates.add(cleanKenteken(s.carKenteken));
+          return !mine;
+        })
+      );
+
+      const maint = safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
+      safeSetSilent(
+        STORAGE_KEYS.MAINTENANCE,
+        maint.filter((m) => {
+          const mine = matchesUserIdentity(m.userId, m.userEmail, m.toegevoegdDoor, current);
+          if (mine) affectedPlates.add(cleanKenteken(m.carKenteken));
+          return !mine;
+        })
+      );
+
+      const projects = safeGet<ProjectMelding[]>(STORAGE_KEYS.PROJECTS, []);
+      safeSetSilent(
+        STORAGE_KEYS.PROJECTS,
+        projects.filter((pr) => !matchesUserIdentity(pr.userId, pr.userEmail, pr.gemeldDoor, current))
+      );
+
+      for (const plate of affectedPlates) {
+        this.syncCarStatsFromRecords(plate);
+      }
+    }
+
+    const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+    if (accounts.length > 0) {
+      safeSetSilent(
+        STORAGE_KEYS.ACCOUNTS,
+        accounts.filter(
+          (a) =>
+            a.id !== current.id &&
+            (!current.email || normalizeEmail(a.email) !== normalizeEmail(current.email))
+        )
+      );
+    }
+
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.SESSION);
+      localStorage.removeItem(STORAGE_KEYS.CLOUD_PROFILE);
+      localStorage.removeItem(STORAGE_KEYS.READ_NOTIF_IDS);
+      window.dispatchEvent(new Event('p80legacy_storage_updated'));
+    } else {
+      inMemoryNodeStore.delete(STORAGE_KEYS.SESSION);
+      inMemoryNodeStore.delete(STORAGE_KEYS.CLOUD_PROFILE);
+    }
+
+    return { ok: true };
   },
 
   setUserRole(rol: UserRole): void {
@@ -1601,8 +1800,20 @@ export const VolvoStore = {
   // ADMIN BEHEERFUNCTIES
   // ============================================================================
 
+  isAdminServiceRoleConfigured(): boolean | null {
+    return inMemoryAdminServiceRoleConfigured;
+  },
+
+  clearAdminMemoryCache(): void {
+    inMemoryAdminMembers = null;
+    inMemoryAdminIdentityMap = {};
+  },
+
   getAllMembers(): AdminMemberRecord[] {
-    const cloudMembers = safeGet<AdminMemberRecord[]>(STORAGE_KEYS.MEMBERS, []);
+    const cloudMembers =
+      inMemoryAdminMembers !== null
+        ? inMemoryAdminMembers
+        : safeGet<AdminMemberRecord[]>(STORAGE_KEYS.MEMBERS, []);
     const localAccounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
 
     const byKey = new Map<string, AdminMemberRecord>();
@@ -1667,22 +1878,68 @@ export const VolvoStore = {
 
   async refreshMembers(): Promise<void> {
     if (!isSupabaseConfigured || typeof window === 'undefined') return;
+
+    try {
+      const res = await fetch('/api/admin/data', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          serviceRoleConfigured?: boolean;
+          members?: AdminMemberRecord[];
+          identityByRecordId?: Record<
+            string,
+            { userId?: string; userEmail?: string; fullName?: string }
+          >;
+        };
+        inMemoryAdminServiceRoleConfigured = Boolean(data.serviceRoleConfigured);
+
+        if (data.serviceRoleConfigured && Array.isArray(data.members)) {
+          inMemoryAdminMembers = data.members;
+          inMemoryAdminIdentityMap = data.identityByRecordId || {};
+          try {
+            localStorage.removeItem(STORAGE_KEYS.MEMBERS);
+          } catch {
+            // ignore
+          }
+          window.dispatchEvent(new Event('p80legacy_storage_updated'));
+          return;
+        }
+      }
+    } catch {
+      // fallback naar client query zolang SUPABASE_SERVICE_ROLE_KEY nog niet ingesteld is
+    }
+
     const members = await fetchAllMembersFromSupabase();
     if (members !== null) {
-      safeSet(STORAGE_KEYS.MEMBERS, members);
+      inMemoryAdminMembers = members;
+      window.dispatchEvent(new Event('p80legacy_storage_updated'));
     }
   },
 
   updateMemberRole(memberId: string, email: string, rol: UserRole): void {
     const normEmail = email ? normalizeEmail(email) : '';
+    if (inMemoryAdminMembers) {
+      inMemoryAdminMembers = inMemoryAdminMembers.map((m) =>
+        (memberId && m.id === memberId) || (normEmail && normalizeEmail(m.email) === normEmail)
+          ? { ...m, rol }
+          : m
+      );
+    }
     const existing = safeGet<AdminMemberRecord[]>(STORAGE_KEYS.MEMBERS, []);
-    const next = existing.map((m) => {
-      if ((memberId && m.id === memberId) || (normEmail && normalizeEmail(m.email) === normEmail)) {
-        return { ...m, rol };
-      }
-      return m;
-    });
-    safeSet(STORAGE_KEYS.MEMBERS, next);
+    if (existing.length > 0) {
+      const next = existing.map((m) => {
+        if (
+          (memberId && m.id === memberId) ||
+          (normEmail && normalizeEmail(m.email) === normEmail)
+        ) {
+          return { ...m, rol };
+        }
+        return m;
+      });
+      safeSetSilent(STORAGE_KEYS.MEMBERS, next);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('p80legacy_storage_updated'));
+    }
 
     // Werk ook actieve sessie bij indien de beheerder zijn eigen rol aanpast
     const current = this.getCurrentUser();
@@ -1694,7 +1951,19 @@ export const VolvoStore = {
       this.updateUserProfile({ rol });
     }
 
-    updateMemberRoleInSupabase(memberId, normEmail, rol).catch(() => {});
+    adminServerMutate({
+      action: 'update',
+      table: 'profiles',
+      payload: { rol },
+      matchColumn: memberId && memberId.includes('-') ? 'id' : 'email',
+      matchValue: memberId && memberId.includes('-') ? memberId : normEmail,
+    })
+      .then((handled) => {
+        if (!handled) {
+          return updateMemberRoleInSupabase(memberId, normEmail, rol);
+        }
+      })
+      .catch(() => {});
   },
 
   linkContributionToAccount(
@@ -1807,27 +2076,87 @@ export const VolvoStore = {
   },
 
   getAllOwners(): EigenaarRecord[] {
-    return safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+    const raw = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+    return raw.map((o) => {
+      const idInfo = inMemoryAdminIdentityMap[o.id];
+      if (!idInfo) return o;
+      return {
+        ...o,
+        userId: o.userId || idInfo.userId,
+        userEmail: o.userEmail || idInfo.userEmail,
+        naam: idInfo.fullName || o.naam,
+      };
+    });
   },
 
   getAllPhotos(): FotoItem[] {
-    return safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+    const raw = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+    return raw.map((p) => {
+      const idInfo = inMemoryAdminIdentityMap[p.id];
+      if (!idInfo) return p;
+      return {
+        ...p,
+        userId: p.userId || idInfo.userId,
+        userEmail: p.userEmail || idInfo.userEmail,
+        toegevoegdDoor: idInfo.fullName || p.toegevoegdDoor,
+      };
+    });
   },
 
   getAllMaintenance(): OnderhoudRecord[] {
-    return safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
+    const raw = safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE);
+    return raw.map((m) => {
+      const idInfo = inMemoryAdminIdentityMap[m.id];
+      if (!idInfo) return m;
+      return {
+        ...m,
+        userId: m.userId || idInfo.userId,
+        userEmail: m.userEmail || idInfo.userEmail,
+        toegevoegdDoor: idInfo.fullName || m.toegevoegdDoor,
+      };
+    });
   },
 
   getAllMods(): ModificatieRecord[] {
-    return safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS);
+    const raw = safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS);
+    return raw.map((m) => {
+      const idInfo = inMemoryAdminIdentityMap[m.id];
+      if (!idInfo) return m;
+      return {
+        ...m,
+        userId: m.userId || idInfo.userId,
+        userEmail: m.userEmail || idInfo.userEmail,
+        toegevoegdDoor: idInfo.fullName || m.toegevoegdDoor,
+      };
+    });
   },
 
   getAllDamages(): SchadeRecord[] {
-    return safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES);
+    const raw = safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES);
+    return raw.map((d) => {
+      const idInfo = inMemoryAdminIdentityMap[d.id];
+      if (!idInfo) return d;
+      return {
+        ...d,
+        userId: d.userId || idInfo.userId,
+        userEmail: d.userEmail || idInfo.userEmail,
+        toegevoegdDoor: idInfo.fullName || d.toegevoegdDoor,
+      };
+    });
   },
 
   getAllStories(): VerhaalRecord[] {
-    return safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+    const raw = safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES);
+    return raw.map((s) => {
+      const idInfo = inMemoryAdminIdentityMap[s.id];
+      if (!idInfo) return s;
+      return {
+        ...s,
+        userId: s.userId || idInfo.userId,
+        userEmail: s.userEmail || idInfo.userEmail,
+        auteur: idInfo.fullName || s.auteur,
+      };
+    });
   },
 
   getAllTimeline(): TimelineEvent[] {

@@ -296,7 +296,10 @@ export function AddContributionModal({
                               {tr('Klik om een foto te kiezen', 'Click to select a photo')}
                             </div>
                             <div className="text-[11px] text-neutral-500">
-                              {tr('JPG, PNG of WEBP', 'JPG, PNG or WEBP')}
+                              {tr(
+                                'JPG, PNG of WEBP · Verborgen GPS/EXIF-locatiedata wordt automatisch gewist',
+                                'JPG, PNG or WEBP · Hidden GPS/EXIF location metadata is automatically stripped'
+                              )}
                             </div>
                           </div>
                         )}
@@ -400,6 +403,12 @@ export function AddContributionModal({
                       className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
                       required
                     />
+                    <p className="text-[11px] text-neutral-500">
+                      {tr(
+                        'AVG-tip: vermeld geen woonadressen, telefoonnummers of bankgegevens van facturen.',
+                        'Privacy tip: do not include home addresses, phone numbers or bank details from invoices.'
+                      )}
+                    </p>
                   </div>
 
                   <div className="border border-neutral-800 p-3.5 space-y-2.5 text-xs">

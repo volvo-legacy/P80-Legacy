@@ -159,7 +159,7 @@ export default function GeschrevenVerhalenPage() {
                   </div>
                 </div>
 
-                <div className="md:col-span-6 min-w-0 space-y-1.5">
+                <div className="md:col-span-5 min-w-0 space-y-1.5">
                   <div className="text-base font-light text-white group-hover:underline underline-offset-4 decoration-neutral-600">
                     {story.titel}
                   </div>
@@ -175,8 +175,20 @@ export default function GeschrevenVerhalenPage() {
                   <div className="text-neutral-500 font-mono">{story.datum}</div>
                 </div>
 
-                <div className="md:col-span-1 hidden md:flex justify-end pt-1 text-neutral-500 group-hover:text-white transition-colors">
-                  <ArrowRight className="w-4 h-4" />
+                <div className="md:col-span-2 flex items-center md:justify-end gap-3 pt-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      VolvoStore.deleteOwnStory(story.id);
+                      load();
+                    }}
+                    className="text-neutral-500 hover:text-rose-300 transition-colors py-0.5"
+                  >
+                    {tr('Verwijderen', 'Delete')}
+                  </button>
+                  <ArrowRight className="w-4 h-4 hidden md:inline text-neutral-500 group-hover:text-white transition-colors" />
                 </div>
               </Link>
             </li>

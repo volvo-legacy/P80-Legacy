@@ -192,4 +192,40 @@ describe('Supabase Client & Media Fallback', () => {
     assert.equal(assigned.isHuidig, true);
     assert.equal(assigned.naam, 'Dirk Doornbos');
   });
+
+  it('supports AVG Art. 17 right to erasure (deleting own claims and deleting entire account)', async () => {
+    const reg = await VolvoStore.registerUser({
+      naam: 'AVG Gebruiker',
+      email: 'avg.gebruiker@example.com',
+      password: 'veilig-wachtwoord',
+    });
+    assert.equal(reg.ok, true);
+
+    VolvoStore.claimVolvo({
+      kenteken: 'SL-HL-86',
+      naam: 'AVG Gebruiker',
+      periode: '2018 - 2021',
+      isHuidig: false,
+      slotType: 'tussenliggend',
+      verificatieNiveau: 1,
+    });
+    assert.equal(VolvoStore.getUserClaimedCars().length, 1);
+
+    // Kan NIET de claim van iemand anders verwijderen
+    const otherOwner = VolvoStore.getOwners('SL-HL-86').find(
+      (o) => o.userEmail === 'dirk.doornbos@hotmail.com'
+    );
+    assert.ok(otherOwner);
+    assert.equal(VolvoStore.deleteOwnClaim(otherOwner.id), false);
+
+    // Volledig account + eigen bijdragen wissen
+    const delRes = await VolvoStore.deleteMyAccount(true);
+    assert.equal(delRes.ok, true);
+    assert.equal(VolvoStore.getCurrentUser(), null);
+
+    const remainingForDeletedUser = VolvoStore.getOwners('SL-HL-86').filter(
+      (o) => o.userEmail === 'avg.gebruiker@example.com'
+    );
+    assert.equal(remainingForDeletedUser.length, 0);
+  });
 });

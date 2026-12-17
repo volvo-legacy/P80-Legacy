@@ -31,12 +31,18 @@ export default function ProfielPage() {
   const [naamInput, setNaamInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
   // Profielnaam wijzigen
   const [isEditingName, setIsEditingName] = useState(false);
   const [newName, setNewName] = useState('');
+
+  // AVG Account verwijderen
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
+  const [removeContributionsOnDelete, setRemoveContributionsOnDelete] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const load = () => {
     const current = VolvoStore.getCurrentUser();
@@ -84,6 +90,15 @@ export default function ProfielPage() {
 
     try {
       if (authMode === 'registreren') {
+        if (!privacyAccepted) {
+          setAuthError(
+            tr(
+              'Ga eerst akkoord met de privacyverklaring om een account aan te maken.',
+              'Please accept the privacy policy first to create an account.'
+            )
+          );
+          return;
+        }
         const res = await VolvoStore.registerUser({
           naam: naamInput,
           email: emailInput,
@@ -235,6 +250,35 @@ export default function ProfielPage() {
                 required
               />
             </div>
+
+            {authMode === 'registreren' && (
+              <label className="flex items-start gap-2.5 text-xs text-neutral-400 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={privacyAccepted}
+                  onChange={(e) => {
+                    setPrivacyAccepted(e.target.checked);
+                    if (authError) setAuthError(null);
+                  }}
+                  className="mt-0.5 accent-white"
+                  required
+                />
+                <span className="leading-relaxed">
+                  {tr('Ik ga akkoord met de ', 'I agree to the ')}
+                  <Link
+                    href="/privacy"
+                    target="_blank"
+                    className="text-white underline underline-offset-4 hover:text-neutral-300"
+                  >
+                    {tr('Privacyverklaring (AVG)', 'Privacy Policy (GDPR)')}
+                  </Link>
+                  {tr(
+                    '. Mijn achternaam wordt openbaar afgekort (bijv. Jan V.) en mijn e-mailadres blijft privé.',
+                    '. My surname is abbreviated publicly and my email remains private.'
+                  )}
+                </span>
+              </label>
+            )}
 
             {authError && (
               <p className="text-xs text-rose-300 border border-rose-900 bg-rose-950/40 px-3 py-2 rounded-sm">
@@ -519,6 +563,100 @@ export default function ProfielPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      {/* 4. AVG / Privacy & Account verwijderen */}
+      <section className="border-t border-neutral-800 pt-8 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+              {tr('Privacy & AVG-rechten', 'Privacy & GDPR Rights')}
+            </div>
+            <p className="text-xs text-neutral-400 max-w-2xl leading-relaxed">
+              {tr(
+                'Op openbare pagina’s wordt je achternaam automatisch afgekort en blijft je e-mailadres verborgen. Lees alle details in onze ',
+                'On public pages your surname is automatically abbreviated and your email stays private. Read full details in our '
+              )}
+              <Link
+                href="/privacy"
+                className="text-white underline underline-offset-4 hover:text-neutral-300"
+              >
+                {tr('Privacyverklaring', 'Privacy Policy')}
+              </Link>
+              .
+            </p>
+          </div>
+
+          {!confirmDeleteAccount && (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteAccount(true)}
+              className="self-start sm:self-auto text-xs border border-neutral-800 hover:border-rose-900 text-neutral-400 hover:text-rose-300 px-3.5 py-2 rounded-sm transition-colors shrink-0"
+            >
+              {tr('Mijn account verwijderen', 'Delete my account')}
+            </button>
+          )}
+        </div>
+
+        {confirmDeleteAccount && (
+          <div className="border border-rose-900/70 bg-rose-950/20 p-5 space-y-4 text-xs">
+            <div className="space-y-1">
+              <div className="text-rose-200 font-medium">
+                {tr(
+                  'Weet je zeker dat je jouw P80 Legacy-account definitief wilt verwijderen?',
+                  'Are you sure you want to permanently delete your P80 Legacy account?'
+                )}
+              </div>
+              <p className="text-neutral-400 leading-relaxed">
+                {tr(
+                  'Je e-mailadres, inloggegevens en profielvoorkeuren worden onomkeerbaar gewist uit onze database.',
+                  'Your email address, credentials and profile settings will be permanently erased from our database.'
+                )}
+              </p>
+            </div>
+
+            <label className="flex items-start gap-2.5 text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={removeContributionsOnDelete}
+                onChange={(e) => setRemoveContributionsOnDelete(e.target.checked)}
+                className="mt-0.5 accent-white"
+              />
+              <span>
+                {tr(
+                  "Verwijder ook al mijn eerder geplaatste bezitsperiodes, foto's, verhalen en onderhoudsregels uit het archief.",
+                  'Also delete all my previously submitted ownership periods, photos, stories and maintenance records from the archive.'
+                )}
+              </span>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={isDeletingAccount}
+                onClick={async () => {
+                  setIsDeletingAccount(true);
+                  await VolvoStore.deleteMyAccount(removeContributionsOnDelete);
+                  setIsDeletingAccount(false);
+                  setConfirmDeleteAccount(false);
+                  load();
+                }}
+                className="bg-rose-900 hover:bg-rose-800 text-white font-medium px-4 py-2 rounded-sm transition-colors disabled:opacity-40"
+              >
+                {isDeletingAccount
+                  ? tr('Verwijderen...', 'Deleting...')
+                  : tr('Ja, definitief verwijderen', 'Yes, permanently delete')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteAccount(false)}
+                className="text-neutral-400 hover:text-white px-3 py-2"
+              >
+                {tr('Annuleren', 'Cancel')}
+              </button>
+            </div>
+          </div>
         )}
       </section>
     </div>

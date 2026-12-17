@@ -196,13 +196,25 @@ export default function GeclaimdeVolvosPage() {
                     )}
                   </div>
 
-                  <div className="md:col-span-3 text-xs space-y-0.5">
+                  <div className="md:col-span-2 text-xs space-y-0.5">
                     <div className="text-neutral-200">{getRoleLabel(claim)}</div>
                     <div className="text-neutral-500 font-mono truncate">{tVal(claim.periode)}</div>
                   </div>
 
-                  <div className="md:col-span-1 hidden md:flex justify-end text-neutral-500 group-hover:text-white transition-colors">
-                    <ArrowRight className="w-4 h-4" />
+                  <div className="md:col-span-2 flex items-center md:justify-end gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        VolvoStore.deleteOwnClaim(claim.id);
+                        load();
+                      }}
+                      className="text-neutral-500 hover:text-rose-300 transition-colors py-1"
+                    >
+                      {tr('Verwijderen', 'Delete')}
+                    </button>
+                    <ArrowRight className="w-4 h-4 hidden md:inline text-neutral-500 group-hover:text-white transition-colors" />
                   </div>
                 </Link>
               </li>

@@ -24,6 +24,7 @@ import type {
   UserRole,
 } from '../types/volvo.ts';
 import { cleanKenteken } from '../utils/kenteken.ts';
+import { formatPublicAuthorName } from '../utils/privacy.ts';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -406,15 +407,135 @@ export async function signOutFromSupabase(): Promise<void> {
   await client.auth.signOut().catch(() => {});
 }
 
+export async function deleteOwnAccountInSupabase(
+  removeContributions: boolean,
+  userId?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = await getSupabaseClient();
+  if (!client) return { ok: true };
+
+  try {
+    const { error: rpcError } = await client.rpc('delete_my_account', {
+      remove_contributions: removeContributions,
+    });
+
+    if (rpcError) {
+      // Fallback indien SQL-upgrade nog niet is gedraaid: wis direct profiel & eigen items
+      if (userId) {
+        if (removeContributions) {
+          await Promise.allSettled([
+            client.from('owners').delete().eq('user_id', userId),
+            client.from('photos').delete().eq('user_id', userId),
+            client.from('stories').delete().eq('user_id', userId),
+            client.from('maintenance').delete().eq('user_id', userId),
+            client.from('modifications').delete().eq('user_id', userId),
+            client.from('damages').delete().eq('user_id', userId),
+            client.from('project_vehicles').delete().eq('user_id', userId),
+          ]);
+        }
+        if (isUuid(userId)) {
+          await client.from('profiles').delete().eq('id', userId);
+        }
+      }
+    }
+
+    await client.auth.signOut().catch(() => {});
+    return { ok: true };
+  } catch (err) {
+    console.warn('Supabase deleteOwnAccount error:', err);
+    return { ok: false, error: 'Kon account niet volledig verwijderen in de cloud.' };
+  }
+}
+
 /**
- * Uploadt een mediabestand naar Supabase Storage (bucket: p80-legacy-media).
+ * Verwijdert alle verborgen EXIF- en GPS-locatiemetadata uit afbeeldingsbestanden
+ * in de browser via een schoon HTML5 Canvas en schaalt extreem grote foto's terug naar max 2048px.
+ */
+export async function stripExifFromImageFile(file: File): Promise<File> {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    !file.type.startsWith('image/')
+  ) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new window.Image();
+
+    img.onload = () => {
+      try {
+        const maxDim = 2048;
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
+
+        if (width <= 0 || height <= 0) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(objectUrl);
+
+        const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const outExt = outMime === 'image/png' ? 'png' : 'jpg';
+
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const baseName = file.name.replace(/\.[^.]+$/, '') || 'volvo-p80';
+            resolve(new File([blob], `${baseName}.${outExt}`, { type: outMime }));
+          },
+          outMime,
+          0.88
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+/**
+ * Uploadt een mediabestand naar Supabase Storage (bucket: p80-legacy-media)
+ * nadat automatisch alle EXIF/GPS-locatiemetadata zijn verwijderd.
  * Indien Supabase niet is geconfigureerd, converteert de functie het bestand
  * automatisch naar een direct bruikbare data-URL (Base64).
  */
 export async function uploadVehicleMedia(
-  file: File,
+  rawFile: File,
   cleanKentekenStr: string
 ): Promise<{ url: string; error?: string }> {
+  const file = await stripExifFromImageFile(rawFile);
   const client = await getSupabaseClient();
   if (client) {
     try {
@@ -752,15 +873,50 @@ export async function fetchFullArchiveFromSupabase(): Promise<CloudArchiveSnapsh
       notifsRes,
     ] = await Promise.all([
       client.from('cars').select('*').order('updated_at', { ascending: false }),
-      client.from('owners').select('*').order('created_at', { ascending: false }),
+      client
+        .from('owners')
+        .select(
+          'id,car_kenteken,clean_kenteken,user_id,naam,periode,is_huidig,slot_type,verificatie_niveau,verificatie_label,bijdragen_aantal,opmerking,created_at'
+        )
+        .order('created_at', { ascending: false }),
       client.from('timeline_events').select('*').order('created_at', { ascending: false }),
-      client.from('photos').select('*').order('created_at', { ascending: false }),
-      client.from('maintenance').select('*').order('created_at', { ascending: false }),
-      client.from('modifications').select('*').order('created_at', { ascending: false }),
-      client.from('damages').select('*').order('created_at', { ascending: false }),
-      client.from('stories').select('*').order('created_at', { ascending: false }),
+      client
+        .from('photos')
+        .select(
+          'id,car_kenteken,clean_kenteken,user_id,jaar,datum,titel,omschrijving,url,toegevoegd_door,tijdperk,created_at'
+        )
+        .order('created_at', { ascending: false }),
+      client
+        .from('maintenance')
+        .select(
+          'id,car_kenteken,clean_kenteken,user_id,datum,kilometerstand,onderdeel,omschrijving,heeft_factuur,factuur_referentie,afbeeldingen,toegevoegd_door,created_at'
+        )
+        .order('created_at', { ascending: false }),
+      client
+        .from('modifications')
+        .select(
+          'id,car_kenteken,clean_kenteken,user_id,datum,categorie,titel,omschrijving,afbeeldingen,toegevoegd_door,created_at'
+        )
+        .order('created_at', { ascending: false }),
+      client
+        .from('damages')
+        .select(
+          'id,car_kenteken,clean_kenteken,user_id,datum,omschrijving,herstelstatus,afbeeldingen,toegevoegd_door,created_at'
+        )
+        .order('created_at', { ascending: false }),
+      client
+        .from('stories')
+        .select(
+          'id,car_kenteken,clean_kenteken,user_id,datum,titel,tekst,auteur,periode,afbeeldingen,created_at'
+        )
+        .order('created_at', { ascending: false }),
       client.from('scrapped_vehicles').select('*').order('created_at', { ascending: false }),
-      client.from('project_vehicles').select('*').order('created_at', { ascending: false }),
+      client
+        .from('project_vehicles')
+        .select(
+          'id,kenteken,clean_kenteken,user_id,model,handelsbenaming,bouwjaar,fase,streefjaar,toelichting,jaar,datum,gemeld_door,project_foto_url,verificatie_status,created_at'
+        )
+        .order('created_at', { ascending: false }),
       client.from('notifications').select('*').order('created_at', { ascending: false }).limit(200),
     ]);
 
@@ -825,75 +981,107 @@ export async function fetchFullArchiveFromSupabase(): Promise<CloudArchiveSnapsh
 // VOLLEDIGE CLOUD WRITES (UPSERT & DELETE NAAR SUPABASE)
 // ============================================================================
 
-export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
+async function isOnAdminPageAndTryServerMutate(body: {
+  action: 'upsert' | 'delete';
+  table: string;
+  payload?: Record<string, unknown>;
+  onConflict?: string;
+  matchColumn?: string;
+  matchValue?: string;
+}): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.location.pathname.startsWith('/admin')) {
+    return false;
+  }
   try {
-    await client.from('cars').upsert(
-      {
-        kenteken: car.kenteken,
-        clean_kenteken: car.cleanKenteken,
-        model: car.model,
-        generatie: car.generatie,
-        uitvoering: car.uitvoering,
-        bouwjaar: car.bouwjaar,
-        kleur: car.kleur,
-        kleurcode: car.kleurcode || null,
-        rdw_kleur: car.rdwKleur || null,
-        p80_kleur_code: car.p80KleurCode || null,
-        is_rdw_register_only: Boolean(car.isRdwRegisterOnly),
-        specs_geverifieerd_door_eigenaar: Boolean(car.specsGeverifieerdDoorEigenaar),
-        motor: car.motor,
-        motorcode: car.motorcode || null,
-        motor_type: car.motorType,
-        aandrijving: car.aandrijving,
-        speciale_editie: car.specialeEditie || 'Classic',
-        brandstof: car.brandstof,
-        transmissie: car.transmissie,
-        apk_status: car.apkStatus,
-        apk_geldig_tot: car.apkGeldigTot || '',
-        apk_is_geldig: Boolean(car.apkIsGeldig),
-        tellerstand_oordeel: car.tellerstandOordeel,
-        historie_score: car.historieScore,
-        hero_image: car.heroImage || '',
-        rdw_gegevens: car.rdwGegevens,
-        statistieken: car.statistieken,
-        volgers_aantal: car.volgersAantal,
-        laatst_bijgewerkt: car.laatstBijgewerkt || 'Zojuist',
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'clean_kenteken' }
-    );
-  } catch (err) {
-    console.warn('Supabase car sync error:', err);
+    const res = await fetch('/api/admin/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { ok?: boolean; serviceRoleConfigured?: boolean };
+    return Boolean(data.ok && data.serviceRoleConfigured);
+  } catch {
+    return false;
   }
 }
 
-export async function syncTimelineEventToSupabase(event: TimelineEvent): Promise<void> {
+async function upsertRow(
+  table: string,
+  payload: Record<string, unknown>,
+  onConflict: string
+): Promise<void> {
+  if (await isOnAdminPageAndTryServerMutate({ action: 'upsert', table, payload, onConflict })) {
+    return;
+  }
   const client = await getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('timeline_events').upsert(
-      {
-        id: event.id,
-        car_kenteken: event.carKenteken,
-        clean_kenteken: cleanKenteken(event.carKenteken),
-        jaar: event.jaar,
-        datum: event.datum,
-        type: event.type,
-        titel: event.titel,
-        omschrijving: event.omschrijving,
-        auteur: event.auteur,
-        auteur_rol: event.auteurRol || null,
-        badge: event.badge || null,
-        kilometerstand: event.kilometerstand ?? null,
-        afbeeldingen: event.afbeeldingen || [],
-      },
-      { onConflict: 'id' }
-    );
+    await client.from(table).upsert(payload, { onConflict });
   } catch (err) {
-    console.warn('Supabase timeline sync error:', err);
+    console.warn(`Supabase ${table} sync error:`, err);
   }
+}
+
+export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
+  await upsertRow(
+    'cars',
+    {
+      kenteken: car.kenteken,
+      clean_kenteken: car.cleanKenteken,
+      model: car.model,
+      generatie: car.generatie,
+      uitvoering: car.uitvoering,
+      bouwjaar: car.bouwjaar,
+      kleur: car.kleur,
+      kleurcode: car.kleurcode || null,
+      rdw_kleur: car.rdwKleur || null,
+      p80_kleur_code: car.p80KleurCode || null,
+      is_rdw_register_only: Boolean(car.isRdwRegisterOnly),
+      specs_geverifieerd_door_eigenaar: Boolean(car.specsGeverifieerdDoorEigenaar),
+      motor: car.motor,
+      motorcode: car.motorcode || null,
+      motor_type: car.motorType,
+      aandrijving: car.aandrijving,
+      speciale_editie: car.specialeEditie || 'Classic',
+      brandstof: car.brandstof,
+      transmissie: car.transmissie,
+      apk_status: car.apkStatus,
+      apk_geldig_tot: car.apkGeldigTot || '',
+      apk_is_geldig: Boolean(car.apkIsGeldig),
+      tellerstand_oordeel: car.tellerstandOordeel,
+      historie_score: car.historieScore,
+      hero_image: car.heroImage || '',
+      rdw_gegevens: car.rdwGegevens,
+      statistieken: car.statistieken,
+      volgers_aantal: car.volgersAantal,
+      laatst_bijgewerkt: car.laatstBijgewerkt || 'Zojuist',
+      updated_at: new Date().toISOString(),
+    },
+    'clean_kenteken'
+  );
+}
+
+export async function syncTimelineEventToSupabase(event: TimelineEvent): Promise<void> {
+  await upsertRow(
+    'timeline_events',
+    {
+      id: event.id,
+      car_kenteken: event.carKenteken,
+      clean_kenteken: cleanKenteken(event.carKenteken),
+      jaar: event.jaar,
+      datum: event.datum,
+      type: event.type,
+      titel: event.titel,
+      omschrijving: event.omschrijving,
+      auteur: formatPublicAuthorName(event.auteur),
+      auteur_rol: event.auteurRol || null,
+      badge: event.badge || null,
+      kilometerstand: event.kilometerstand ?? null,
+      afbeeldingen: event.afbeeldingen || [],
+    },
+    'id'
+  );
 }
 
 export async function deleteTimelineEventsByTypeFromSupabase(
@@ -914,237 +1102,192 @@ export async function deleteTimelineEventsByTypeFromSupabase(
 }
 
 export async function syncPhotoToSupabase(photo: FotoItem): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('photos').upsert(
-      {
-        id: photo.id,
-        car_kenteken: photo.carKenteken,
-        clean_kenteken: cleanKenteken(photo.carKenteken),
-        user_id: photo.userId || null,
-        user_email: photo.userEmail ? photo.userEmail.trim().toLowerCase() : null,
-        jaar: photo.jaar,
-        datum: photo.datum,
-        titel: photo.titel,
-        omschrijving: photo.omschrijving || '',
-        url: photo.url,
-        toegevoegd_door: photo.toegevoegdDoor,
-        tijdperk: photo.tijdperk || '',
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase photo sync error:', err);
-  }
+  await upsertRow(
+    'photos',
+    {
+      id: photo.id,
+      car_kenteken: photo.carKenteken,
+      clean_kenteken: cleanKenteken(photo.carKenteken),
+      user_id: photo.userId || null,
+      user_email: photo.userEmail ? photo.userEmail.trim().toLowerCase() : null,
+      jaar: photo.jaar,
+      datum: photo.datum,
+      titel: photo.titel,
+      omschrijving: photo.omschrijving || '',
+      url: photo.url,
+      toegevoegd_door: formatPublicAuthorName(photo.toegevoegdDoor),
+      tijdperk: photo.tijdperk || '',
+    },
+    'id'
+  );
 }
 
 export async function syncMaintenanceToSupabase(item: OnderhoudRecord): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('maintenance').upsert(
-      {
-        id: item.id,
-        car_kenteken: item.carKenteken,
-        clean_kenteken: cleanKenteken(item.carKenteken),
-        user_id: item.userId || null,
-        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
-        datum: item.datum,
-        kilometerstand: item.kilometerstand,
-        onderdeel: item.onderdeel,
-        omschrijving: item.omschrijving,
-        heeft_factuur: Boolean(item.heeftFactuur),
-        factuur_referentie: item.factuurReferentie || null,
-        afbeeldingen: item.afbeeldingen || [],
-        toegevoegd_door: item.toegevoegdDoor,
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase maintenance sync error:', err);
-  }
+  await upsertRow(
+    'maintenance',
+    {
+      id: item.id,
+      car_kenteken: item.carKenteken,
+      clean_kenteken: cleanKenteken(item.carKenteken),
+      user_id: item.userId || null,
+      user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+      datum: item.datum,
+      kilometerstand: item.kilometerstand,
+      onderdeel: item.onderdeel,
+      omschrijving: item.omschrijving,
+      heeft_factuur: Boolean(item.heeftFactuur),
+      factuur_referentie: item.factuurReferentie || null,
+      afbeeldingen: item.afbeeldingen || [],
+      toegevoegd_door: formatPublicAuthorName(item.toegevoegdDoor),
+    },
+    'id'
+  );
 }
 
 export async function syncModToSupabase(item: ModificatieRecord): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('modifications').upsert(
-      {
-        id: item.id,
-        car_kenteken: item.carKenteken,
-        clean_kenteken: cleanKenteken(item.carKenteken),
-        user_id: item.userId || null,
-        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
-        datum: item.datum,
-        categorie: item.categorie,
-        titel: item.titel,
-        omschrijving: item.omschrijving,
-        afbeeldingen: item.afbeeldingen || [],
-        toegevoegd_door: item.toegevoegdDoor,
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase mod sync error:', err);
-  }
+  await upsertRow(
+    'modifications',
+    {
+      id: item.id,
+      car_kenteken: item.carKenteken,
+      clean_kenteken: cleanKenteken(item.carKenteken),
+      user_id: item.userId || null,
+      user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+      datum: item.datum,
+      categorie: item.categorie,
+      titel: item.titel,
+      omschrijving: item.omschrijving,
+      afbeeldingen: item.afbeeldingen || [],
+      toegevoegd_door: formatPublicAuthorName(item.toegevoegdDoor),
+    },
+    'id'
+  );
 }
 
 export async function syncDamageToSupabase(item: SchadeRecord): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('damages').upsert(
-      {
-        id: item.id,
-        car_kenteken: item.carKenteken,
-        clean_kenteken: cleanKenteken(item.carKenteken),
-        user_id: item.userId || null,
-        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
-        datum: item.datum,
-        omschrijving: item.omschrijving,
-        herstelstatus: item.herstelstatus,
-        afbeeldingen: item.afbeeldingen || [],
-        toegevoegd_door: item.toegevoegdDoor,
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase damage sync error:', err);
-  }
+  await upsertRow(
+    'damages',
+    {
+      id: item.id,
+      car_kenteken: item.carKenteken,
+      clean_kenteken: cleanKenteken(item.carKenteken),
+      user_id: item.userId || null,
+      user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+      datum: item.datum,
+      omschrijving: item.omschrijving,
+      herstelstatus: item.herstelstatus,
+      afbeeldingen: item.afbeeldingen || [],
+      toegevoegd_door: formatPublicAuthorName(item.toegevoegdDoor),
+    },
+    'id'
+  );
 }
 
 export async function syncStoryToSupabase(item: VerhaalRecord): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('stories').upsert(
-      {
-        id: item.id,
-        car_kenteken: item.carKenteken,
-        clean_kenteken: cleanKenteken(item.carKenteken),
-        user_id: item.userId || null,
-        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
-        datum: item.datum,
-        titel: item.titel,
-        tekst: item.tekst,
-        auteur: item.auteur,
-        periode: item.periode || null,
-        afbeeldingen: item.afbeeldingen || [],
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase story sync error:', err);
-  }
+  await upsertRow(
+    'stories',
+    {
+      id: item.id,
+      car_kenteken: item.carKenteken,
+      clean_kenteken: cleanKenteken(item.carKenteken),
+      user_id: item.userId || null,
+      user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+      datum: item.datum,
+      titel: item.titel,
+      tekst: item.tekst,
+      auteur: formatPublicAuthorName(item.auteur),
+      periode: item.periode || null,
+      afbeeldingen: item.afbeeldingen || [],
+    },
+    'id'
+  );
 }
 
 export async function syncOwnerToSupabase(item: EigenaarRecord): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('owners').upsert(
-      {
-        id: item.id,
-        car_kenteken: item.carKenteken,
-        clean_kenteken: cleanKenteken(item.carKenteken),
-        user_id: item.userId || null,
-        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
-        naam: item.naam,
-        periode: item.periode,
-        is_huidig: Boolean(item.isHuidig),
-        slot_type: item.slotType || null,
-        verificatie_niveau: item.verificatieNiveau,
-        verificatie_label: item.verificatieLabel,
-        bijdragen_aantal: item.bijdragenAantal || 1,
-        opmerking: item.opmerking || null,
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase owner sync error:', err);
-  }
+  await upsertRow(
+    'owners',
+    {
+      id: item.id,
+      car_kenteken: item.carKenteken,
+      clean_kenteken: cleanKenteken(item.carKenteken),
+      user_id: item.userId || null,
+      user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+      naam: formatPublicAuthorName(item.naam),
+      periode: item.periode,
+      is_huidig: Boolean(item.isHuidig),
+      slot_type: item.slotType || null,
+      verificatie_niveau: item.verificatieNiveau,
+      verificatie_label: item.verificatieLabel,
+      bijdragen_aantal: item.bijdragenAantal || 1,
+      opmerking: item.opmerking || null,
+    },
+    'id'
+  );
 }
 
 export async function syncScrappedToSupabase(item: SloopMelding): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('scrapped_vehicles').upsert(
-      {
-        id: item.id,
-        kenteken: item.kenteken,
-        clean_kenteken: item.cleanKenteken,
-        model: item.model,
-        handelsbenaming: item.handelsbenaming || null,
-        bouwjaar: item.bouwjaar || null,
-        was_apk_geldig: Boolean(item.wasApkGeldig),
-        reden: item.reden,
-        toelichting: item.toelichting || null,
-        jaar: item.jaar,
-        datum: item.datum,
-        gemeld_door: item.gemeldDoor,
-        bewijs_foto_url: item.bewijsFotoUrl || null,
-        verificatie_status: item.verificatieStatus,
-      },
-      { onConflict: 'clean_kenteken' }
-    );
-  } catch (err) {
-    console.warn('Supabase scrapped sync error:', err);
-  }
+  await upsertRow(
+    'scrapped_vehicles',
+    {
+      id: item.id,
+      kenteken: item.kenteken,
+      clean_kenteken: item.cleanKenteken,
+      model: item.model,
+      handelsbenaming: item.handelsbenaming || null,
+      bouwjaar: item.bouwjaar || null,
+      was_apk_geldig: Boolean(item.wasApkGeldig),
+      reden: item.reden,
+      toelichting: item.toelichting || null,
+      jaar: item.jaar,
+      datum: item.datum,
+      gemeld_door: formatPublicAuthorName(item.gemeldDoor),
+      bewijs_foto_url: item.bewijsFotoUrl || null,
+      verificatie_status: item.verificatieStatus,
+    },
+    'clean_kenteken'
+  );
 }
 
 export async function syncProjectToSupabase(item: ProjectMelding): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('project_vehicles').upsert(
-      {
-        id: item.id,
-        kenteken: item.kenteken,
-        clean_kenteken: item.cleanKenteken,
-        user_id: item.userId || null,
-        user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
-        model: item.model,
-        handelsbenaming: item.handelsbenaming || null,
-        bouwjaar: item.bouwjaar || null,
-        fase: item.fase,
-        streefjaar: item.streefjaar || null,
-        toelichting: item.toelichting || null,
-        jaar: item.jaar,
-        datum: item.datum,
-        gemeld_door: item.gemeldDoor,
-        project_foto_url: item.projectFotoUrl || null,
-        verificatie_status: item.verificatieStatus,
-      },
-      { onConflict: 'clean_kenteken' }
-    );
-  } catch (err) {
-    console.warn('Supabase project sync error:', err);
-  }
+  await upsertRow(
+    'project_vehicles',
+    {
+      id: item.id,
+      kenteken: item.kenteken,
+      clean_kenteken: item.cleanKenteken,
+      user_id: item.userId || null,
+      user_email: item.userEmail ? item.userEmail.trim().toLowerCase() : null,
+      model: item.model,
+      handelsbenaming: item.handelsbenaming || null,
+      bouwjaar: item.bouwjaar || null,
+      fase: item.fase,
+      streefjaar: item.streefjaar || null,
+      toelichting: item.toelichting || null,
+      jaar: item.jaar,
+      datum: item.datum,
+      gemeld_door: formatPublicAuthorName(item.gemeldDoor),
+      project_foto_url: item.projectFotoUrl || null,
+      verificatie_status: item.verificatieStatus,
+    },
+    'clean_kenteken'
+  );
 }
 
 export async function syncNotificationToSupabase(notif: Melding): Promise<void> {
-  const client = await getSupabaseClient();
-  if (!client) return;
-  try {
-    await client.from('notifications').upsert(
-      {
-        id: notif.id,
-        kenteken: notif.kenteken,
-        clean_kenteken: cleanKenteken(notif.kenteken),
-        auto_model: notif.autoModel,
-        titel: notif.titel,
-        bericht: notif.bericht,
-        tijd: notif.tijd,
-        type: notif.type,
-      },
-      { onConflict: 'id' }
-    );
-  } catch (err) {
-    console.warn('Supabase notification sync error:', err);
-  }
+  await upsertRow(
+    'notifications',
+    {
+      id: notif.id,
+      kenteken: notif.kenteken,
+      clean_kenteken: cleanKenteken(notif.kenteken),
+      auto_model: notif.autoModel,
+      titel: notif.titel,
+      bericht: notif.bericht,
+      tijd: notif.tijd,
+      type: notif.type,
+    },
+    'id'
+  );
 }
 
 export async function deleteRecordFromSupabase(
@@ -1163,6 +1306,16 @@ export async function deleteRecordFromSupabase(
   column: string,
   value: string
 ): Promise<void> {
+  if (
+    await isOnAdminPageAndTryServerMutate({
+      action: 'delete',
+      table,
+      matchColumn: column,
+      matchValue: value,
+    })
+  ) {
+    return;
+  }
   const client = await getSupabaseClient();
   if (!client) return;
   try {

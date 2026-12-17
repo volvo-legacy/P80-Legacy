@@ -66,6 +66,24 @@ export function Footer() {
               </li>
             </ul>
           </div>
+
+          <div>
+            <h4 className="text-white font-medium mb-4 text-xs uppercase tracking-[0.14em]">
+              {tr('Privacy & Contact', 'Privacy & Contact')}
+            </h4>
+            <ul className="space-y-2.5 text-sm">
+              <li>
+                <Link href="/privacy" className="hover:text-white transition-colors">
+                  {tr('Privacyverklaring (AVG)', 'Privacy Policy (GDPR)')}
+                </Link>
+              </li>
+              <li>
+                <a href="mailto:info@p80legacy.nl" className="hover:text-white transition-colors">
+                  info@p80legacy.nl
+                </a>
+              </li>
+            </ul>
+          </div>
         </div>
 
         <div className="border-t border-neutral-800 pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-neutral-500">
@@ -81,6 +99,10 @@ export function Footer() {
             <span className="block sm:inline">
               {tr('Gebaseerd op RDW Open Data', 'Powered by Dutch RDW Open Data')}
             </span>
+            <span className="hidden sm:inline text-neutral-700">·</span>
+            <Link href="/privacy" className="block sm:inline hover:text-white transition-colors">
+              {tr('Privacy & AVG', 'Privacy & GDPR')}
+            </Link>
           </div>
 
           {/* Taalschakelaar met vlaggetjes helemaal onderaan alle pagina's */}

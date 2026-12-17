@@ -189,6 +189,7 @@ export default function AdminPage() {
 
   const handleLogout = async () => {
     await fetch('/api/admin/auth', { method: 'DELETE' }).catch(() => {});
+    VolvoStore.clearAdminMemoryCache();
     setIsAuthenticated(false);
   };
 
@@ -2353,7 +2354,38 @@ export default function AdminPage() {
 
       {/* TAB 4: BACK-UP & SYSTEEM */}
       {activeTab === 'systeem' && (
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <section className="space-y-6">
+          <div className="border border-neutral-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+            <div className="space-y-1">
+              <div className="uppercase tracking-[0.14em] text-neutral-500">
+                {tr('AVG Server-beveiliging', 'GDPR Server Security')}
+              </div>
+              <div className="text-sm text-white font-medium">
+                {VolvoStore.isAdminServiceRoleConfigured()
+                  ? tr(
+                      'Actief — Ledenlijst & e-mailadressen lopen uitsluitend via de beveiligde server-API',
+                      'Active — Member list & emails run strictly via the protected server API'
+                    )
+                  : tr(
+                      'Optioneel: voeg SUPABASE_SERVICE_ROLE_KEY toe in Vercel en draai avg_security_upgrade.sql om publieke RLS volledig dicht te zetten.',
+                      'Optional: add SUPABASE_SERVICE_ROLE_KEY in Vercel and run avg_security_upgrade.sql to lock down public RLS.'
+                    )}
+              </div>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-sm border shrink-0 self-start sm:self-auto ${
+                VolvoStore.isAdminServiceRoleConfigured()
+                  ? 'border-emerald-800 bg-emerald-950/40 text-emerald-300'
+                  : 'border-amber-800 bg-amber-950/30 text-amber-200'
+              }`}
+            >
+              {VolvoStore.isAdminServiceRoleConfigured()
+                ? tr('AVG Strikte Modus', 'GDPR Strict Mode')
+                : tr('Standaard Modus', 'Standard Mode')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="border border-neutral-800 p-6 space-y-4 flex flex-col justify-between">
             <div className="space-y-2">
               <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">Export</div>
@@ -2458,6 +2490,7 @@ export default function AdminPage() {
                 </button>
               </div>
             )}
+          </div>
           </div>
         </section>
       )}

@@ -174,7 +174,7 @@ export default function OnderhoudsRegistratiesPage() {
                   <p className="text-xs text-neutral-400 line-clamp-1">{record.omschrijving}</p>
                 </div>
 
-                <div className="md:col-span-3 text-xs space-y-0.5">
+                <div className="md:col-span-2 text-xs space-y-0.5">
                   <div className="text-neutral-200 font-mono tabular-nums">
                     {record.kilometerstand > 0
                       ? `${record.kilometerstand.toLocaleString(numLocale)} km`
@@ -183,8 +183,20 @@ export default function OnderhoudsRegistratiesPage() {
                   <div className="text-neutral-500 font-mono">{record.datum}</div>
                 </div>
 
-                <div className="md:col-span-1 hidden md:flex justify-end text-neutral-500 group-hover:text-white transition-colors">
-                  <ArrowRight className="w-4 h-4" />
+                <div className="md:col-span-2 flex items-center md:justify-end gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      VolvoStore.deleteOwnMaintenance(record.id);
+                      load();
+                    }}
+                    className="text-neutral-500 hover:text-rose-300 transition-colors py-1"
+                  >
+                    {tr('Verwijderen', 'Delete')}
+                  </button>
+                  <ArrowRight className="w-4 h-4 hidden md:inline text-neutral-500 group-hover:text-white transition-colors" />
                 </div>
               </Link>
             </li>
