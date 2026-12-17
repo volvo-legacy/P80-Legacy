@@ -65,6 +65,10 @@ export default function AdminPage() {
   const [showRdwOnlyCars, setShowRdwOnlyCars] = useState(false);
 
   // Inline edit states
+  const [linkingOwnerId, setLinkingOwnerId] = useState<string | null>(null);
+  const [ownerLinkDraft, setOwnerLinkDraft] = useState({ email: '', naam: '' });
+  const [ownerLinkError, setOwnerLinkError] = useState<string | null>(null);
+
   const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null);
   const [photoDraft, setPhotoDraft] = useState({ titel: '', omschrijving: '', jaar: 1998 });
 
@@ -669,87 +673,248 @@ export default function AdminPage() {
             </p>
           ) : (
             <div className="divide-y divide-neutral-800 border-y border-neutral-800">
-              {filteredOwners.map((owner) => (
-                <div
-                  key={owner.id}
-                  className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
-                >
-                  <div className="lg:col-span-2 flex items-center gap-3">
-                    <Link href={`/auto/${cleanKenteken(owner.carKenteken)}`}>
-                      <KentekenBadge kenteken={owner.carKenteken} size="sm" />
-                    </Link>
-                  </div>
+              {filteredOwners.map((owner) => {
+                const isLinkingThisOwner = linkingOwnerId === owner.id;
+                return (
+                  <div key={owner.id} className="py-5 space-y-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center">
+                      <div className="lg:col-span-2 flex items-center gap-3">
+                        <Link href={`/auto/${cleanKenteken(owner.carKenteken)}`}>
+                          <KentekenBadge kenteken={owner.carKenteken} size="sm" />
+                        </Link>
+                      </div>
 
-                  <div className="lg:col-span-5 space-y-1">
-                    <div className="text-sm text-white font-medium">
-                      {owner.naam}{' '}
-                      <span className="text-neutral-500 font-normal">
-                        · {tVal(owner.periode)} (
-                        {owner.isHuidig
-                          ? tr('Huidige eigenaar', 'Current owner')
-                          : tr('Oud-eigenaar', 'Former owner')}
-                        )
-                      </span>
-                    </div>
-                    {owner.userEmail && (
-                      <div className="text-xs text-neutral-500 font-mono">{owner.userEmail}</div>
-                    )}
-                    {owner.opmerking && (
-                      <p className="text-xs text-neutral-400 leading-relaxed">{owner.opmerking}</p>
-                    )}
-                  </div>
+                      <div className="lg:col-span-4 space-y-1">
+                        <div className="text-sm text-white font-medium">
+                          {owner.naam}{' '}
+                          <span className="text-neutral-500 font-normal">
+                            · {tVal(owner.periode)} (
+                            {owner.isHuidig
+                              ? tr('Huidige eigenaar', 'Current owner')
+                              : tr('Oud-eigenaar', 'Former owner')}
+                            )
+                          </span>
+                        </div>
+                        {owner.userEmail ? (
+                          <div className="text-xs text-neutral-400 font-mono">{owner.userEmail}</div>
+                        ) : (
+                          <div className="text-xs text-amber-300/90">
+                            {tr(
+                              'Nog niet aan account gekoppeld',
+                              'Not linked to an account yet'
+                            )}
+                          </div>
+                        )}
+                        {owner.opmerking && (
+                          <p className="text-xs text-neutral-400 leading-relaxed">
+                            {owner.opmerking}
+                          </p>
+                        )}
+                      </div>
 
-                  <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
-                    {([1, 2, 3] as VerificationLevel[]).map((lvl) => {
-                      const active = owner.verificatieNiveau === lvl;
-                      const lbl =
-                        lvl === 1
-                          ? tr('Niv. 1 · Onbevestigd', 'Lvl 1 · Unconfirmed')
-                          : lvl === 2
-                          ? tr('Niv. 2 · Community', 'Lvl 2 · Community')
-                          : tr('Niv. 3 · Geverifieerd', 'Lvl 3 · Verified');
-                      return (
+                      <div className="lg:col-span-6 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                        {([1, 2, 3] as VerificationLevel[]).map((lvl) => {
+                          const active = owner.verificatieNiveau === lvl;
+                          const lbl =
+                            lvl === 1
+                              ? tr('Niv. 1 · Onbevestigd', 'Lvl 1 · Unconfirmed')
+                              : lvl === 2
+                              ? tr('Niv. 2 · Community', 'Lvl 2 · Community')
+                              : tr('Niv. 3 · Geverifieerd', 'Lvl 3 · Verified');
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => {
+                                VolvoStore.updateOwnerVerification(owner.id, lvl);
+                                showNotice(
+                                  tr(
+                                    `Verificatieniveau voor ${owner.naam} ingesteld op niveau ${lvl}.`,
+                                    `Verification level for ${owner.naam} set to level ${lvl}.`
+                                  )
+                                );
+                              }}
+                              className={`px-2.5 py-1.5 rounded-sm border transition-colors ${
+                                active
+                                  ? 'bg-white text-neutral-950 border-white font-medium'
+                                  : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-white hover:border-neutral-600'
+                              }`}
+                            >
+                              {lbl}
+                            </button>
+                          );
+                        })}
+
                         <button
-                          key={lvl}
                           type="button"
                           onClick={() => {
-                            VolvoStore.updateOwnerVerification(owner.id, lvl);
+                            if (isLinkingThisOwner) {
+                              setLinkingOwnerId(null);
+                              setOwnerLinkError(null);
+                            } else {
+                              setLinkingOwnerId(owner.id);
+                              setOwnerLinkDraft({
+                                email: owner.userEmail || '',
+                                naam: owner.naam,
+                              });
+                              setOwnerLinkError(null);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-sm border transition-colors ${
+                            !owner.userEmail
+                              ? 'border-amber-800/80 text-amber-200 hover:border-amber-500'
+                              : 'border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600'
+                          }`}
+                        >
+                          {owner.userEmail
+                            ? tr('Account wijzigen', 'Change account')
+                            : tr('Koppel account', 'Link account')}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            VolvoStore.deleteOwner(owner.id);
                             showNotice(
                               tr(
-                                `Verificatieniveau voor ${owner.naam} ingesteld op niveau ${lvl}.`,
-                                `Verification level for ${owner.naam} set to level ${lvl}.`
+                                `Claim van ${owner.naam} verwijderd.`,
+                                `Removed claim by ${owner.naam}.`
                               )
                             );
                           }}
-                          className={`px-2.5 py-1.5 rounded-sm border transition-colors ${
-                            active
-                              ? 'bg-white text-neutral-950 border-white font-medium'
-                              : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-white hover:border-neutral-600'
-                          }`}
+                          className="px-2.5 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors"
                         >
-                          {lbl}
+                          {tr('Verwijderen', 'Delete')}
                         </button>
-                      );
-                    })}
+                      </div>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        VolvoStore.deleteOwner(owner.id);
-                        showNotice(
-                          tr(
-                            `Claim van ${owner.naam} verwijderd.`,
-                            `Removed claim by ${owner.naam}.`
-                          )
-                        );
-                      }}
-                      className="px-2.5 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors"
-                    >
-                      {tr('Verwijderen', 'Delete')}
-                    </button>
+                    {isLinkingThisOwner && (
+                      <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                        <div className="text-neutral-300 font-medium">
+                          {tr(
+                            `Claim op ${owner.carKenteken} koppelen aan een gebruikersaccount`,
+                            `Link claim on ${owner.carKenteken} to a user account`
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Kies bestaand lid (optioneel)', 'Select existing member (optional)')}
+                            </label>
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const selectedEmail = e.target.value;
+                                if (!selectedEmail) return;
+                                const found = members.find((m) => m.email === selectedEmail);
+                                setOwnerLinkDraft({
+                                  email: selectedEmail,
+                                  naam: found?.naam || ownerLinkDraft.naam,
+                                });
+                                setOwnerLinkError(null);
+                              }}
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              <option value="">
+                                {tr('— Selecteer uit ledenlijst —', '— Pick from member list —')}
+                              </option>
+                              {members
+                                .filter((m) => Boolean(m.email))
+                                .map((m) => (
+                                  <option key={m.id || m.email} value={m.email}>
+                                    {m.naam} ({m.email})
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('E-mailadres van account', 'Account email address')}
+                            </label>
+                            <input
+                              type="email"
+                              value={ownerLinkDraft.email}
+                              onChange={(e) => {
+                                setOwnerLinkDraft({ ...ownerLinkDraft, email: e.target.value });
+                                if (ownerLinkError) setOwnerLinkError(null);
+                              }}
+                              placeholder="naam@voorbeeld.nl"
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm font-mono"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Weergavenaam bij claim', 'Display name on claim')}
+                            </label>
+                            <input
+                              type="text"
+                              value={ownerLinkDraft.naam}
+                              onChange={(e) =>
+                                setOwnerLinkDraft({ ...ownerLinkDraft, naam: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                        </div>
+
+                        {ownerLinkError && (
+                          <p className="text-rose-300">{ownerLinkError}</p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-neutral-500">
+                            {tr(
+                              'Tip: ook als dit e-mailadres zich later pas registreert, verschijnt de auto dan automatisch in dat profiel.',
+                              'Tip: even if this email registers later, the car will automatically appear in their profile.'
+                            )}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const res = VolvoStore.linkOwnerToAccount(
+                                  owner.id,
+                                  ownerLinkDraft.email,
+                                  ownerLinkDraft.naam
+                                );
+                                if (!res.ok) {
+                                  setOwnerLinkError(res.error || 'Koppelen mislukt.');
+                                  return;
+                                }
+                                setLinkingOwnerId(null);
+                                setOwnerLinkError(null);
+                                loadArchiveData();
+                                showNotice(
+                                  tr(
+                                    `Claim op ${owner.carKenteken} gekoppeld aan ${res.linkedEmail}.`,
+                                    `Claim on ${owner.carKenteken} linked to ${res.linkedEmail}.`
+                                  )
+                                );
+                              }}
+                              className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                            >
+                              {tr('Koppeling opslaan', 'Save link')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLinkingOwnerId(null);
+                                setOwnerLinkError(null);
+                              }}
+                              className="text-neutral-400 hover:text-white px-3 py-2"
+                            >
+                              {tr('Annuleren', 'Cancel')}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

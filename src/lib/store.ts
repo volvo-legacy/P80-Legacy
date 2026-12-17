@@ -1756,6 +1756,40 @@ export const VolvoStore = {
     }
   },
 
+  linkOwnerToAccount(
+    ownerId: string,
+    emailInput: string,
+    naamInput?: string
+  ): { ok: boolean; error?: string; linkedEmail?: string } {
+    const normEmail = normalizeEmail(emailInput);
+    if (!normEmail || !normEmail.includes('@') || !normEmail.includes('.')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+
+    const all = this.getAllOwners();
+    const target = all.find((o) => o.id === ownerId);
+    if (!target) {
+      return { ok: false, error: 'Claim niet gevonden.' };
+    }
+
+    const matchedMember = this.getAllMembers().find(
+      (m) => m.email && normalizeEmail(m.email) === normEmail
+    );
+
+    const updatedRecord: EigenaarRecord = {
+      ...target,
+      userId: matchedMember?.id || undefined,
+      userEmail: normEmail,
+      naam: naamInput && naamInput.trim() ? naamInput.trim() : target.naam,
+    };
+
+    const next = all.map((o) => (o.id === ownerId ? updatedRecord : o));
+    safeSet(STORAGE_KEYS.OWNERS, next);
+    syncOwnerToSupabase(updatedRecord).catch(() => {});
+
+    return { ok: true, linkedEmail: normEmail };
+  },
+
   deleteOwner(ownerId: string): void {
     const all = this.getAllOwners();
     const target = all.find((o) => o.id === ownerId);

@@ -56,4 +56,22 @@ describe('Supabase Client & Media Fallback', () => {
     assert.ok(profile);
     assert.equal(profile.volvosGehad, 1);
   });
+
+  it('allows admin to link an unlinked claim to an account email via linkOwnerToAccount', () => {
+    const ownersBefore = VolvoStore.getAllOwners();
+    assert.ok(ownersBefore.length > 0);
+    const targetId = ownersBefore[0].id;
+
+    const invalid = VolvoStore.linkOwnerToAccount(targetId, 'geen-geldig-email');
+    assert.equal(invalid.ok, false);
+
+    const linked = VolvoStore.linkOwnerToAccount(targetId, '  Johan@VolvoClub.NL ', 'Johan');
+    assert.equal(linked.ok, true);
+    assert.equal(linked.linkedEmail, 'johan@volvoclub.nl');
+
+    const updated = VolvoStore.getAllOwners().find((o) => o.id === targetId);
+    assert.ok(updated);
+    assert.equal(updated.userEmail, 'johan@volvoclub.nl');
+    assert.equal(updated.naam, 'Johan');
+  });
 });
