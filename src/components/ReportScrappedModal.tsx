@@ -57,6 +57,7 @@ export function ReportScrappedModal({
 
   const [isLookingUpRdw, setIsLookingUpRdw] = useState(false);
   const [lookupMessage, setLookupMessage] = useState<string | null>(null);
+  const [projectLockError, setProjectLockError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -73,6 +74,7 @@ export function ReportScrappedModal({
     setUploadedFileName(null);
     setFormError(null);
     setLookupMessage(null);
+    setProjectLockError(null);
     setSuccess(false);
 
     if (initialVehicle) {
@@ -81,6 +83,16 @@ export function ReportScrappedModal({
       setHandelsbenaming(initialVehicle.handelsbenaming || '');
       setBouwjaar(initialVehicle.bouwjaar);
       setWasApkGeldig(initialVehicle.apkIsGeldig);
+
+      const scrapCheck = VolvoStore.canReportScrapped(initialVehicle.kenteken);
+      if (!scrapCheck.allowed && scrapCheck.project) {
+        setProjectLockError(
+          tr(
+            `Deze Volvo (${initialVehicle.kenteken}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+            `This Volvo (${initialVehicle.kenteken}) is registered as an active restoration project by ${scrapCheck.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+          )
+        );
+      }
     } else {
       setKentekenInput('');
       setModel('850');
@@ -88,7 +100,7 @@ export function ReportScrappedModal({
       setBouwjaar(undefined);
       setWasApkGeldig(false);
     }
-  }, [isOpen, initialVehicle, currentYear]);
+  }, [isOpen, initialVehicle, currentYear, tr]);
 
   if (!isOpen) return null;
 
@@ -104,8 +116,21 @@ export function ReportScrappedModal({
     }
 
     setFormError(null);
+    setProjectLockError(null);
     setIsLookingUpRdw(true);
     setLookupMessage(null);
+
+    const scrapCheck = VolvoStore.canReportScrapped(cleanPlate);
+    if (!scrapCheck.allowed && scrapCheck.project) {
+      setProjectLockError(
+        tr(
+          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${scrapCheck.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+        )
+      );
+      setIsLookingUpRdw(false);
+      return;
+    }
 
     const local = VolvoStore.getCar(cleanPlate);
     if (local) {
@@ -178,7 +203,19 @@ export function ReportScrappedModal({
       return;
     }
 
+    const scrapCheck = VolvoStore.canReportScrapped(cleanPlate);
+    if (!scrapCheck.allowed && scrapCheck.project) {
+      setProjectLockError(
+        tr(
+          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${scrapCheck.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+        )
+      );
+      return;
+    }
+
     setFormError(null);
+    setProjectLockError(null);
     setIsSubmitting(true);
 
     const todayFormatted = new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'nl-NL', {
@@ -272,8 +309,22 @@ export function ReportScrappedModal({
                         type="text"
                         value={kentekenInput}
                         onChange={(e) => {
-                          setKentekenInput(e.target.value.toUpperCase());
+                          const val = e.target.value.toUpperCase();
+                          setKentekenInput(val);
                           if (formError) setFormError(null);
+                          if (projectLockError) setProjectLockError(null);
+                          const cleanVal = cleanKenteken(val);
+                          if (cleanVal.length >= 4) {
+                            const check = VolvoStore.canReportScrapped(cleanVal);
+                            if (!check.allowed && check.project) {
+                              setProjectLockError(
+                                tr(
+                                  `Deze Volvo (${formatKenteken(cleanVal)}) staat geregistreerd als actief project door ${check.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+                                  `This Volvo (${formatKenteken(cleanVal)}) is registered as an active restoration project by ${check.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+                                )
+                              );
+                            }
+                          }
                         }}
                         placeholder={tr('Bijv. XB-JD-69', 'E.g. XB-JD-69')}
                         className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white font-mono uppercase focus:outline-none"
@@ -411,6 +462,15 @@ export function ReportScrappedModal({
                 </label>
               </div>
 
+              {projectLockError && (
+                <div className="text-xs text-amber-300 border border-amber-800/70 bg-amber-950/25 p-3.5 space-y-1">
+                  <div className="font-medium text-amber-200">
+                    {tr('🔒 Projectauto beveiligd', '🔒 Project car protected')}
+                  </div>
+                  <p className="leading-relaxed">{projectLockError}</p>
+                </div>
+              )}
+
               {formError && <p className="text-xs text-rose-300">{formError}</p>}
 
               <div className="pt-4 border-t border-neutral-800 flex items-center justify-end gap-3 text-xs">
@@ -423,7 +483,7 @@ export function ReportScrappedModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || isUploading}
+                  disabled={isSubmitting || isUploading || Boolean(projectLockError)}
                   className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm transition-colors disabled:opacity-40"
                 >
                   {isSubmitting

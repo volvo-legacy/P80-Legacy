@@ -24,6 +24,7 @@ export default function MeldingenPage() {
     onderhoud: tr('Onderhoud', 'Maintenance'),
     bijdrage: tr('Bijdrage', 'Contribution'),
     claim: tr('Claim', 'Claim'),
+    project: tr('Projectauto', 'Project car'),
     sloop: tr('Sloopmelding', 'Scrapped'),
   };
 

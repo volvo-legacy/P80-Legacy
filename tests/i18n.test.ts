@@ -21,6 +21,10 @@ describe('NL / EN Bilingual Support', () => {
       'Orange (non-standard / fleet color)'
     );
     assert.equal(translateDynamicValue('Stationwagen', 'en'), 'Estate');
+    assert.equal(
+      translateDynamicValue('Bijna klaar voor APK-keuring', 'en'),
+      'Nearly ready for MOT inspection'
+    );
   });
 
   it('translates RDW owner slots into English when lang is en', () => {

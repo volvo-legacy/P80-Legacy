@@ -112,6 +112,7 @@ export interface RdwRegisterFilters {
   herkomst?: string;
   sort?: string;
   excludePlates?: string[];
+  onlyPlates?: string[];
 }
 
 export interface RdwRegisterResponse {
@@ -206,7 +207,16 @@ export interface TimelineEvent {
   carKenteken: string;
   jaar: number;
   datum: string;
-  type: 'levering' | 'eigenaar' | 'onderhoud' | 'modificatie' | 'schade' | 'verhaal' | 'foto' | 'sloop';
+  type:
+    | 'levering'
+    | 'eigenaar'
+    | 'onderhoud'
+    | 'modificatie'
+    | 'schade'
+    | 'verhaal'
+    | 'foto'
+    | 'project'
+    | 'sloop';
   titel: string;
   omschrijving: string;
   auteur: string;
@@ -219,6 +229,8 @@ export interface TimelineEvent {
 export interface FotoItem {
   id: string;
   carKenteken: string;
+  userId?: string;
+  userEmail?: string;
   jaar: number;
   datum: string;
   titel: string;
@@ -248,6 +260,8 @@ export interface EigenaarRecord {
 export interface OnderhoudRecord {
   id: string;
   carKenteken: string;
+  userId?: string;
+  userEmail?: string;
   datum: string;
   kilometerstand: number;
   onderdeel: 'Distributieriem' | 'Remmen' | 'Olie' | 'Automaat' | 'Airco' | 'Elektronica' | 'Onderstel' | 'Overig';
@@ -282,6 +296,8 @@ export interface SchadeRecord {
 export interface VerhaalRecord {
   id: string;
   carKenteken: string;
+  userId?: string;
+  userEmail?: string;
   datum: string;
   titel: string;
   tekst: string;
@@ -314,6 +330,34 @@ export interface SloopMelding {
   verificatieStatus: 'gemeld' | 'geverifieerd';
 }
 
+export type ProjectFase =
+  | 'Demontage & inspectie'
+  | 'Plaatwerk & spuitwerk'
+  | 'Technisch herstel (motor / bak / onderstel)'
+  | 'Elektronica & interieur'
+  | 'Wachten op onderdelen'
+  | 'Opbouwen & afstellen'
+  | 'Bijna klaar voor APK-keuring';
+
+export interface ProjectMelding {
+  id: string;
+  kenteken: string;
+  cleanKenteken: string;
+  userId?: string;
+  userEmail?: string;
+  model: VolvoModel;
+  handelsbenaming?: string;
+  bouwjaar?: number;
+  fase: ProjectFase;
+  streefjaar?: number;
+  toelichting?: string;
+  jaar: number;
+  datum: string;
+  gemeldDoor: string;
+  projectFotoUrl?: string;
+  verificatieStatus: 'gemeld' | 'geverifieerd';
+}
+
 export interface Melding {
   id: string;
   kenteken: string;
@@ -321,7 +365,7 @@ export interface Melding {
   titel: string;
   bericht: string;
   tijd: string;
-  type: 'eigenaar' | 'foto' | 'onderhoud' | 'bijdrage' | 'claim' | 'sloop';
+  type: 'eigenaar' | 'foto' | 'onderhoud' | 'bijdrage' | 'claim' | 'project' | 'sloop';
   gelezen: boolean;
 }
 

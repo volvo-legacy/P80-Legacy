@@ -18,6 +18,15 @@ export async function GET(request: NextRequest) {
         .filter(Boolean)
     : undefined;
 
+  const hasOnlyPlatesParam = sp.has('onlyPlates');
+  const rawOnlyPlates = sp.get('onlyPlates') || '';
+  const onlyPlates = hasOnlyPlatesParam
+    ? rawOnlyPlates
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
+
   const filters: RdwRegisterFilters = {
     q: sp.get('q') || '',
     model: sp.get('model') || 'ALL',
@@ -31,6 +40,7 @@ export async function GET(request: NextRequest) {
     herkomst: sp.get('herkomst') || 'ALL',
     sort: sp.get('sort') || 'bouwjaar_asc',
     excludePlates,
+    onlyPlates,
   };
 
   const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);

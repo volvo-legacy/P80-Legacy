@@ -92,9 +92,8 @@ function SearchContent() {
       const data = await res.json();
 
       if (res.ok && data.car) {
-        const enrichedCar: VolvoCar = { ...data.car, isRdwRegisterOnly: false };
-        VolvoStore.saveCar(enrichedCar);
-        setRdwResult({ car: enrichedCar });
+        VolvoStore.saveCar(data.car);
+        setRdwResult({ car: data.car });
       } else {
         setRdwResult({
           error:

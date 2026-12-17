@@ -10,6 +10,7 @@ import {
   queryRegisterVehiclesInMemory,
 } from '../src/utils/rdwRegister.ts';
 import { getCompleteSurvivalRegister } from '../src/data/rdwSurvivalRegister.ts';
+import { VolvoStore } from '../src/lib/store.ts';
 import type { RdwP80Stats, SloopMelding } from '../src/types/volvo.ts';
 
 describe('P80 Overlevingsregister RDW Query & Mapping', () => {
@@ -741,5 +742,110 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     );
     assert.equal(regIt850R.handelsbenaming, '850 2.0 R');
     assert.equal(regIt850R.motorLabel, '2.0 R (211 pk)');
+
+    // 15. TJ-FN-04: C70 Saffron (RDW handelsbenaming enkel "C70", variant NK56, uitvoering NK5606)
+    //     behoudt ook na lokale opslag / sloop-herstel of eigenaar-check volledig "C70 2.5T Aut."
+    const fullTjfn04 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'TJFN04',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        variant: 'NK56',
+        uitvoering: 'NK5606',
+        inrichting: 'coupe',
+        eerste_kleur: 'GEEL',
+        cilinderinhoud: '2435',
+        datum_eerste_toelating: '19980506',
+        datum_eerste_tenaamstelling_in_nederland: '19980506',
+        vervaldatum_apk: '20240609',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '142.00' }],
+      '20261216'
+    );
+    assert.equal(fullTjfn04.ok, true);
+    if (!fullTjfn04.ok) return;
+
+    const localUnverifiedTjfn04 = mapLocalCarToRegisterVehicle({
+      ...fullTjfn04.car,
+      isRdwRegisterOnly: false,
+    });
+    assert.equal(localUnverifiedTjfn04.handelsbenaming, 'C70 2.5T Aut.');
+    assert.equal(localUnverifiedTjfn04.p80KleurCode, '435');
+    assert.equal(localUnverifiedTjfn04.transmissie, 'AUTOMAAT');
+
+    const localVerifiedTjfn04 = mapLocalCarToRegisterVehicle({
+      ...fullTjfn04.car,
+      isRdwRegisterOnly: false,
+      specsGeverifieerdDoorEigenaar: true,
+    });
+    assert.equal(localVerifiedTjfn04.handelsbenaming, 'C70 2.5T Aut.');
+    assert.equal(
+      matchesRegisterFilters(localVerifiedTjfn04, { model: 'C70', kleur: 'CODE:435' }),
+      true
+    );
+
+    // 16. Projectauto filter (apk: 'PROJECT' + onlyPlates): toont exact geregistreerde auto's zonder geldige APK
+    assert.equal(
+      matchesRegisterFilters(localVerifiedTjfn04, {
+        apk: 'PROJECT',
+        onlyPlates: ['TJFN04'],
+      }),
+      true
+    );
+    assert.equal(
+      matchesRegisterFilters(localVerifiedTjfn04, {
+        apk: 'PROJECT',
+        onlyPlates: [],
+      }),
+      false
+    );
+    assert.equal(
+      matchesRegisterFilters(reg77, {
+        apk: 'PROJECT',
+        onlyPlates: ['77PZN3'],
+      }),
+      false
+    );
+
+    // 17. Beveiliging projectauto tegen sloopmelding door onbevoegden
+    // (A) Wanneer GEEN projectauto: iedereen mag sloop melden
+    assert.equal(VolvoStore.canReportScrapped('XX-YY-00').allowed, true);
+
+    // (B) Wanneer WEL geregistreerd als projectauto: geblokkeerd voor derden
+    VolvoStore.reportProject({
+      kenteken: 'TJ-FN-04',
+      model: 'C70',
+      fase: 'Technisch herstel (motor / bak / onderstel)',
+      gemeldDoor: 'C70 Eigenaar',
+      jaar: 2026,
+      datum: '17 december 2026',
+    });
+    assert.ok(VolvoStore.getProjectRecord('TJ-FN-04') !== null);
+
+    // Zonder actieve sessie van 'C70 Eigenaar' is sloopmelding verboden:
+    const blockedCheck = VolvoStore.canReportScrapped('TJ-FN-04');
+    assert.equal(blockedCheck.allowed, false);
+    assert.equal(blockedCheck.project?.gemeldDoor, 'C70 Eigenaar');
+
+    // Aanroepen van reportScrapped door derde gooit een duidelijke foutmelding:
+    assert.throws(
+      () => {
+        VolvoStore.reportScrapped({
+          kenteken: 'TJ-FN-04',
+          model: 'C70',
+          wasApkGeldig: false,
+          reden: 'Gedemonteerd / donorauto',
+          jaar: 2026,
+          datum: '17 december 2026',
+          gemeldDoor: 'Vreemde Gebruiker',
+        });
+      },
+      /geregistreerd als actief project/
+    );
+
+    // Opruimen teststate
+    VolvoStore.removeProject('TJ-FN-04');
+    assert.equal(VolvoStore.getProjectRecord('TJ-FN-04'), null);
+    assert.equal(VolvoStore.canReportScrapped('TJ-FN-04').allowed, true);
   });
 });

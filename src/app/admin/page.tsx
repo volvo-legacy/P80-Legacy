@@ -13,6 +13,7 @@ import {
   OnderhoudRecord,
   ModificatieRecord,
   SchadeRecord,
+  ProjectMelding,
   SloopMelding,
   VerificationLevel,
   TransmissieType,
@@ -21,7 +22,7 @@ import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-type AdminTab = 'claims' | 'sloop' | 'bijdragen' | 'autos' | 'systeem';
+type AdminTab = 'claims' | 'projecten' | 'sloop' | 'bijdragen' | 'autos' | 'systeem';
 type ContributionFilter = 'alle' | 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade';
 
 export default function AdminPage() {
@@ -45,11 +46,13 @@ export default function AdminPage() {
   const [mods, setMods] = useState<ModificatieRecord[]>([]);
   const [damages, setDamages] = useState<SchadeRecord[]>([]);
   const [scrapped, setScrapped] = useState<SloopMelding[]>([]);
+  const [projects, setProjects] = useState<ProjectMelding[]>([]);
 
   // Filters
   const [claimFilter, setClaimFilter] = useState<'alle' | 'open' | 'geverifieerd'>('alle');
   const [claimQuery, setClaimQuery] = useState('');
   const [scrapQuery, setScrapQuery] = useState('');
+  const [projectQuery, setProjectQuery] = useState('');
 
   const [contribType, setContribType] = useState<ContributionFilter>('alle');
   const [contribQuery, setContribQuery] = useState('');
@@ -96,6 +99,7 @@ export default function AdminPage() {
     setMods(VolvoStore.getAllMods());
     setDamages(VolvoStore.getAllDamages());
     setScrapped(VolvoStore.getAllScrapped());
+    setProjects(VolvoStore.getAllProjects());
   };
 
   useEffect(() => {
@@ -426,6 +430,11 @@ export default function AdminPage() {
       id: 'claims',
       label: tr('Claims & verificatie', 'Claims & verification'),
       count: unverifiedClaimsCount,
+    },
+    {
+      id: 'projecten',
+      label: tr("Projectauto's", 'Project cars'),
+      count: projects.length,
     },
     {
       id: 'sloop',
@@ -787,6 +796,141 @@ export default function AdminPage() {
                         className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
                       >
                         {tr('Terugzetten in register', 'Restore to register')}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* TAB: PROJECTAUTO'S IN HERSTEL */}
+      {activeTab === 'projecten' && (
+        <section className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-neutral-400">
+              {tr(
+                "Overzicht van geschorste P80's zonder geldige APK die zijn aangemeld als actief restauratie- of herstelproject.",
+                'Overview of SORN / non-MOT P80s registered as active restoration or rebuild projects.'
+              )}
+            </p>
+            <input
+              type="text"
+              value={projectQuery}
+              onChange={(e) => setProjectQuery(e.target.value)}
+              placeholder={tr('Zoek op kenteken, fase of naam...', 'Search plate, stage or name...')}
+              className="bg-neutral-950 border border-neutral-800 focus:border-white rounded-sm px-3 py-1.5 text-xs text-white focus:outline-none sm:w-64"
+            />
+          </div>
+
+          {projects.length === 0 ? (
+            <p className="py-8 text-sm text-neutral-500">
+              {tr(
+                "Nog geen projectauto's in herstel aangemeld.",
+                'No project cars in restoration registered yet.'
+              )}
+            </p>
+          ) : (
+            <div className="divide-y divide-neutral-800 border-y border-neutral-800">
+              {projects
+                .filter((p) => {
+                  if (!projectQuery.trim()) return true;
+                  const q = projectQuery.toLowerCase().trim();
+                  const cleanQ = cleanKenteken(q);
+                  return (
+                    p.cleanKenteken.toLowerCase().includes(cleanQ.toLowerCase()) ||
+                    p.kenteken.toLowerCase().includes(q) ||
+                    p.model.toLowerCase().includes(q) ||
+                    p.fase.toLowerCase().includes(q) ||
+                    p.gemeldDoor.toLowerCase().includes(q)
+                  );
+                })
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
+                  >
+                    <div className="lg:col-span-3 flex items-center gap-3">
+                      {item.projectFotoUrl && (
+                        <div className="relative w-16 h-12 bg-neutral-900 shrink-0 overflow-hidden rounded-sm border border-neutral-800">
+                          <Image
+                            src={item.projectFotoUrl}
+                            alt={`Project ${item.kenteken}`}
+                            fill
+                            unoptimized
+                            sizes="64px"
+                            className="object-cover"
+                          />
+                        </div>
+                      )}
+                      <div className="space-y-1">
+                        <Link href={`/auto/${item.cleanKenteken}`}>
+                          <KentekenBadge kenteken={item.kenteken} size="sm" />
+                        </Link>
+                        <div className="text-[11px] text-neutral-400">
+                          Volvo {item.model}
+                          {item.bouwjaar ? ` · ${item.bouwjaar}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-5 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-white font-medium">
+                        <span>{tVal(item.fase)}</span>
+                        <span className="text-neutral-500 font-normal">
+                          {item.streefjaar
+                            ? `· ${tr('Streefjaar APK', 'Target MOT')} ${item.streefjaar} `
+                            : ''}
+                          ·{' '}
+                          {item.verificatieStatus === 'geverifieerd'
+                            ? tr('Geverifieerd', 'Verified')
+                            : tr('Community-melding', 'Community report')}
+                        </span>
+                      </div>
+                      {item.toelichting && (
+                        <p className="text-xs text-neutral-300 leading-relaxed">
+                          {item.toelichting}
+                        </p>
+                      )}
+                      <div className="text-xs text-neutral-500">
+                        {tr('Gemeld door', 'Reported by')} {item.gemeldDoor} ({item.datum})
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                      {item.verificatieStatus !== 'geverifieerd' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            VolvoStore.verifyProject(item.id);
+                            showNotice(
+                              tr(
+                                `Projectstatus voor ${item.kenteken} geverifieerd.`,
+                                `Project status for ${item.kenteken} verified.`
+                              )
+                            );
+                          }}
+                          className="px-3 py-1.5 rounded-sm bg-white text-neutral-950 font-medium hover:bg-neutral-200 transition-colors"
+                        >
+                          {tr('Verifiëren', 'Verify')}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          VolvoStore.removeProject(item.id);
+                          showNotice(
+                            tr(
+                              `Projectstatus voor ${item.kenteken} afgemeld.`,
+                              `Project status for ${item.kenteken} removed.`
+                            )
+                          );
+                        }}
+                        className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                      >
+                        {tr('Projectstatus afmelden', 'Remove project status')}
                       </button>
                     </div>
                   </div>

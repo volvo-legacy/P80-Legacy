@@ -78,6 +78,16 @@ export function translateDynamicValue(raw: string | undefined | null, lang: Lang
     'Gesloopt (roest / technisch)': 'Scrapped (rust / mechanical)',
     'Geëxporteerd in onderdelen': 'Exported in parts',
 
+    // Projectfasen
+    'Demontage & inspectie': 'Disassembly & inspection',
+    'Plaatwerk & spuitwerk': 'Bodywork & paint',
+    'Technisch herstel (motor / bak / onderstel)':
+      'Mechanical rebuild (engine / gearbox / chassis)',
+    'Elektronica & interieur': 'Electronics & interior',
+    'Wachten op onderdelen': 'Waiting for parts',
+    'Opbouwen & afstellen': 'Reassembly & tuning',
+    'Bijna klaar voor APK-keuring': 'Nearly ready for MOT inspection',
+
     // Auth foutmeldingen
     'Vul een geldig e-mailadres in.': 'Please enter a valid email address.',
     'Vul je naam in.': 'Please enter your name.',

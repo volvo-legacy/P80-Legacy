@@ -15,6 +15,7 @@ import {
   ModificatieRecord,
   SchadeRecord,
   VerhaalRecord,
+  ProjectMelding,
   SloopMelding,
 } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
@@ -22,6 +23,7 @@ import { HistorieScoreMeter } from '@/components/HistorieScoreMeter';
 import { ClaimVolvoModal } from '@/components/ClaimVolvoModal';
 import { AddContributionModal } from '@/components/AddContributionModal';
 import { ReportScrappedModal } from '@/components/ReportScrappedModal';
+import { ReportProjectModal } from '@/components/ReportProjectModal';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { ClaimSlotPreset, resolveOwnerSlots } from '@/utils/ownerSlots';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -56,6 +58,7 @@ function AutoDetailContent({
     schade: tr('Schade', 'Damage'),
     verhaal: tr('Verhaal', 'Story'),
     foto: tr('Foto', 'Photo'),
+    project: tr('Projectauto', 'Project car'),
     sloop: tr('Gesloopt', 'Scrapped'),
   };
 
@@ -83,16 +86,30 @@ function AutoDetailContent({
   const [damages, setDamages] = useState<SchadeRecord[]>([]);
   const [stories, setStories] = useState<VerhaalRecord[]>([]);
   const [scrappedInfo, setScrappedInfo] = useState<SloopMelding | null>(null);
+  const [projectInfo, setProjectInfo] = useState<ProjectMelding | null>(null);
+
+  const initialFilterParam = searchParams.get('filter');
+  const initialHistorieFilter: HistorieSubFilter =
+    initialFilterParam === 'onderhoud' ||
+    initialFilterParam === 'modificatie' ||
+    initialFilterParam === 'schade' ||
+    initialFilterParam === 'verhalen' ||
+    initialFilterParam === 'documenten' ||
+    initialFilterParam === 'alle'
+      ? initialFilterParam
+      : 'alle';
 
   const [isFollowing, setIsFollowing] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
-  const [historieSubFilter, setHistorieSubFilter] = useState<HistorieSubFilter>('alle');
+  const [historieSubFilter, setHistorieSubFilter] =
+    useState<HistorieSubFilter>(initialHistorieFilter);
 
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
   const [claimModalMode, setClaimModalMode] = useState<'claim' | 'verify_only'>('claim');
   const [claimPreset, setClaimPreset] = useState<ClaimSlotPreset | null>(null);
   const [isContributionModalOpen, setIsContributionModalOpen] = useState(false);
   const [isScrapModalOpen, setIsScrapModalOpen] = useState(false);
+  const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
 
   const [selectedPhoto, setSelectedPhoto] = useState<FotoItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -154,6 +171,7 @@ function AutoDetailContent({
       setDamages(VolvoStore.getDamages(existingCar.kenteken));
       setStories(VolvoStore.getStories(existingCar.kenteken));
       setScrappedInfo(VolvoStore.getScrappedRecord(existingCar.kenteken));
+      setProjectInfo(VolvoStore.getProjectRecord(existingCar.kenteken));
       setIsFollowing(VolvoStore.isFollowing(existingCar.kenteken));
     }
     setIsLoading(false);
@@ -175,6 +193,7 @@ function AutoDetailContent({
           setDamages(VolvoStore.getDamages(updatedCar.kenteken));
           setStories(VolvoStore.getStories(updatedCar.kenteken));
           setScrappedInfo(VolvoStore.getScrappedRecord(updatedCar.kenteken));
+          setProjectInfo(VolvoStore.getProjectRecord(updatedCar.kenteken));
           setIsFollowing(VolvoStore.isFollowing(updatedCar.kenteken));
         }
       }
@@ -423,7 +442,19 @@ function AutoDetailContent({
                   : `${tr('Volgen', 'Follow')} (${car.volgersAantal})`}
               </button>
 
-              {!scrappedInfo && (
+              {!car.apkIsGeldig && !scrappedInfo && (
+                <button
+                  type="button"
+                  onClick={() => setIsProjectModalOpen(true)}
+                  className="border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white px-3.5 py-2.5 rounded-sm transition-colors"
+                >
+                  {projectInfo
+                    ? tr('Projectstatus wijzigen', 'Update project status')
+                    : tr('Projectauto melden', 'Report project car')}
+                </button>
+              )}
+
+              {!scrappedInfo && (!projectInfo || VolvoStore.isProjectOwner(car.kenteken)) && (
                 <button
                   type="button"
                   onClick={() => setIsScrapModalOpen(true)}
@@ -434,6 +465,47 @@ function AutoDetailContent({
               )}
             </div>
           </div>
+
+          {/* Statusmelding bij actieve projectauto zonder geldige APK */}
+          {projectInfo && !car.apkIsGeldig && !scrappedInfo && (
+            <div className="border border-amber-900/60 bg-amber-950/15 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+              <div className="space-y-1">
+                <div className="text-amber-200 font-medium flex flex-wrap items-center gap-2">
+                  <span>
+                    {tr(
+                      'Projectauto in herstel — Wordt aan gewerkt om weer op de weg te krijgen',
+                      'Project car in restoration — Being worked on to return to the road'
+                    )}
+                  </span>
+                  {projectInfo.streefjaar && (
+                    <span className="text-amber-300 font-normal">
+                      · {tr('Streefjaar APK', 'Target MOT')}: {projectInfo.streefjaar}
+                    </span>
+                  )}
+                  {!VolvoStore.isProjectOwner(car.kenteken) && (
+                    <span className="text-neutral-400 font-normal">
+                      · {tr('🔒 Beveiligd tegen sloopmelding', '🔒 Protected against scrap reports')}
+                    </span>
+                  )}
+                </div>
+                <p className="text-neutral-300 leading-relaxed">
+                  {tr('Huidige fase', 'Current stage')}: {tVal(projectInfo.fase)} (
+                  {tr('gemeld door', 'reported by')} {projectInfo.gemeldDoor}
+                  {projectInfo.datum ? ` · ${projectInfo.datum}` : ''}).
+                  {projectInfo.toelichting ? ` "${projectInfo.toelichting}"` : ''}
+                </p>
+              </div>
+              {VolvoStore.isProjectOwner(car.kenteken) && (
+                <button
+                  type="button"
+                  onClick={() => setIsProjectModalOpen(true)}
+                  className="border border-amber-800/70 hover:border-amber-500 text-amber-200 px-3.5 py-2 rounded-sm shrink-0 self-start sm:self-auto transition-colors"
+                >
+                  {tr('Fase bijwerken', 'Update stage')}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Statusmelding bij gesloopte auto */}
           {scrappedInfo && (
@@ -1284,6 +1356,18 @@ function AutoDetailContent({
           handelsbenaming: car.rdwGegevens.handelsbenaming || `${car.model} ${car.uitvoering}`,
           bouwjaar: car.bouwjaar,
           apkIsGeldig: car.apkIsGeldig,
+        }}
+      />
+
+      <ReportProjectModal
+        isOpen={isProjectModalOpen}
+        onClose={() => setIsProjectModalOpen(false)}
+        onSuccess={loadData}
+        initialVehicle={{
+          kenteken: car.kenteken,
+          model: car.model,
+          handelsbenaming: car.rdwGegevens.handelsbenaming || `${car.model} ${car.uitvoering}`,
+          bouwjaar: car.bouwjaar,
         }}
       />
 

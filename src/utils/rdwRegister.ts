@@ -1193,13 +1193,42 @@ export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle 
   const isAuto = car.transmissie.startsWith('Automaat');
   const isManual = car.transmissie.startsWith('Handgeschakeld');
 
+  const cleanUitvoering = car.uitvoering
+    .replace(/^VOLVO[\s\-]+/i, '')
+    .replace(new RegExp(`^${car.model}[\\s\\-]*`, 'i'), '')
+    .trim();
+  const trimWithoutRedundantBody = cleanUitvoering
+    .replace(/\s+(Coupé|Coupe|Cabriolet|Stationwagen|Sedan|Personenauto)$/i, '')
+    .trim();
+  const effectiveTrim = trimWithoutRedundantBody || cleanUitvoering;
+
+  const rawRdwHb = (car.rdwGegevens.handelsbenaming || '').trim();
+  const upperRdwHb = rawRdwHb.toUpperCase();
+  const isBareRdwHb =
+    !rawRdwHb || upperRdwHb === car.model || upperRdwHb === `VOLVO ${car.model}`;
+  const isUpgradedSpecial =
+    (car.specialeEditie === 'T-5R' && !hasT5RInName(upperRdwHb)) ||
+    (car.specialeEditie === 'R' && !hasRInName(upperRdwHb)) ||
+    (car.specialeEditie === 'AWD / Cross Country' && !/\b(AWD|XC|CROSS)\b/.test(upperRdwHb));
+
+  let handelsbenaming =
+    car.specsGeverifieerdDoorEigenaar || isBareRdwHb || isUpgradedSpecial
+      ? effectiveTrim
+        ? `${car.model} ${effectiveTrim}`
+        : car.model
+      : rawRdwHb;
+
+  if (isAuto && !/\b(AUT|AUTO|AUTOMAAT|AUTOMATIC|GEARTRONIC)\b/i.test(handelsbenaming)) {
+    handelsbenaming = `${handelsbenaming} Aut.`;
+  } else if (isManual && car.specsGeverifieerdDoorEigenaar) {
+    handelsbenaming = handelsbenaming.replace(/\s+\b(AUT\.?|AUTOMAAT)\b/gi, '').trim();
+  }
+
   return {
     kenteken: car.kenteken,
     cleanKenteken: car.cleanKenteken,
     model: car.model,
-    handelsbenaming: car.specsGeverifieerdDoorEigenaar
-      ? `${car.model} ${car.uitvoering}`.trim()
-      : car.rdwGegevens.handelsbenaming || `${car.model} ${car.uitvoering}`.toUpperCase(),
+    handelsbenaming,
     carrosserie: normalizeCarrosserieLabel(car.rdwGegevens.inrichting),
     motorLabel: car.motor,
     transmissie: isAuto ? 'AUTOMAAT' : isManual ? 'HANDGESCHAKELD' : 'ONBEKEND',
@@ -1234,6 +1263,12 @@ export function matchesRegisterFilters(
     if (isExcluded) return false;
   }
 
+  if (filters.onlyPlates !== undefined) {
+    if (filters.onlyPlates.length === 0) return false;
+    const isIncluded = filters.onlyPlates.some((p) => cleanKenteken(p) === v.cleanKenteken);
+    if (!isIncluded) return false;
+  }
+
   const model = (filters.model || 'ALL').toUpperCase();
   if (model !== 'ALL' && v.model !== model) return false;
 
@@ -1245,7 +1280,7 @@ export function matchesRegisterFilters(
 
   const apk = (filters.apk || 'ALL').toUpperCase();
   if (apk === 'MET_APK' && !v.apkIsGeldig) return false;
-  if (apk === 'ZONDER_APK' && v.apkIsGeldig) return false;
+  if ((apk === 'ZONDER_APK' || apk === 'PROJECT') && v.apkIsGeldig) return false;
 
   const kleur = (filters.kleur || 'ALL').toUpperCase();
   if (kleur !== 'ALL') {

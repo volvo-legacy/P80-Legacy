@@ -12,6 +12,11 @@ import {
   ScrappedInitialVehicle,
 } from '@/components/ReportScrappedModal';
 import {
+  ReportProjectModal,
+  ProjectInitialVehicle,
+} from '@/components/ReportProjectModal';
+import {
+  ProjectMelding,
   RdwRegisterFilters,
   RdwRegisterResponse,
   RdwRegisterVehicle,
@@ -90,10 +95,16 @@ function RegisterContent() {
   const [photosMap, setPhotosMap] = useState<Record<string, { count: number; coverUrl: string }>>(
     {}
   );
-  const [localClaimedCars, setLocalClaimedCars] = useState<RdwRegisterVehicle[]>([]);
+  const [localVerifiedCars, setLocalVerifiedCars] = useState<RdwRegisterVehicle[]>([]);
+  const [localPhotoCars, setLocalPhotoCars] = useState<RdwRegisterVehicle[]>([]);
   const [scrappedList, setScrappedList] = useState<SloopMelding[]>([]);
+  const [projectsMap, setProjectsMap] = useState<Record<string, ProjectMelding>>({});
   const [isScrapModalOpen, setIsScrapModalOpen] = useState<boolean>(false);
   const [scrapModalVehicle, setScrapModalVehicle] = useState<ScrappedInitialVehicle | null>(null);
+  const [isProjectModalOpen, setIsProjectModalOpen] = useState<boolean>(false);
+  const [projectModalVehicle, setProjectModalVehicle] = useState<ProjectInitialVehicle | null>(
+    null
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -116,7 +127,7 @@ function RegisterContent() {
       setDebouncedQuery(q);
     }
     const a = searchParams.get('apk');
-    if (a === 'MET_APK' || a === 'ZONDER_APK') setApk(a);
+    if (a === 'MET_APK' || a === 'ZONDER_APK' || a === 'PROJECT') setApk(a);
     const k = searchParams.get('kleur');
     if (k) setKleur(k.toUpperCase());
     setPage(1);
@@ -126,20 +137,22 @@ function RegisterContent() {
     const syncLocalData = () => {
       const pMap = VolvoStore.getAllPhotosMap();
       setPhotosMap(pMap);
+      setProjectsMap(VolvoStore.getProjectsMap());
 
       const scrapped = VolvoStore.getAllScrapped();
       setScrappedList(scrapped);
       const scrappedPlates = new Set(scrapped.map((s) => s.cleanKenteken));
 
       const allLocal = VolvoStore.getCars();
-      const claimedOrEnriched = allLocal
-        .filter(
-          (c) =>
-            (!c.isRdwRegisterOnly || Boolean(pMap[c.cleanKenteken]?.count)) &&
-            !scrappedPlates.has(c.cleanKenteken)
-        )
+      const verified = allLocal
+        .filter((c) => Boolean(c.specsGeverifieerdDoorEigenaar) && !scrappedPlates.has(c.cleanKenteken))
         .map(mapLocalCarToRegisterVehicle);
-      setLocalClaimedCars(claimedOrEnriched);
+      setLocalVerifiedCars(verified);
+
+      const withPhotos = allLocal
+        .filter((c) => Boolean(pMap[c.cleanKenteken]?.count) && !scrappedPlates.has(c.cleanKenteken))
+        .map(mapLocalCarToRegisterVehicle);
+      setLocalPhotoCars(withPhotos);
     };
 
     syncLocalData();
@@ -151,6 +164,8 @@ function RegisterContent() {
     () => scrappedList.map((s) => s.cleanKenteken),
     [scrappedList]
   );
+
+  const projectPlates = useMemo(() => Object.keys(projectsMap), [projectsMap]);
 
   const activeFilters: RdwRegisterFilters = useMemo(
     () => ({
@@ -166,6 +181,7 @@ function RegisterContent() {
       herkomst,
       sort,
       excludePlates: excludedPlates,
+      onlyPlates: apk === 'PROJECT' ? projectPlates : undefined,
     }),
     [
       debouncedQuery,
@@ -180,6 +196,7 @@ function RegisterContent() {
       herkomst,
       sort,
       excludedPlates,
+      projectPlates,
     ]
   );
 
@@ -210,6 +227,9 @@ function RegisterContent() {
         if (activeFilters.excludePlates && activeFilters.excludePlates.length > 0) {
           params.set('exclude', activeFilters.excludePlates.join(','));
         }
+        if (activeFilters.onlyPlates !== undefined) {
+          params.set('onlyPlates', activeFilters.onlyPlates.join(','));
+        }
         params.set('page', String(page));
         params.set('limit', '50');
 
@@ -239,14 +259,14 @@ function RegisterContent() {
   const { displayedVehicles, countDelta, apkDelta, noApkDelta } = useMemo(() => {
     const scrappedSet = new Set(excludedPlates);
     const localOverrideMap = new Map<string, RdwRegisterVehicle>();
-    for (const lv of localClaimedCars) {
+    for (const lv of localVerifiedCars) {
       if (!scrappedSet.has(lv.cleanKenteken)) {
         localOverrideMap.set(lv.cleanKenteken, lv);
       }
     }
 
     if (onlyWithPhotos) {
-      const matchingPhotoCars = localClaimedCars.filter(
+      const matchingPhotoCars = localPhotoCars.filter(
         (v) =>
           !scrappedSet.has(v.cleanKenteken) &&
           Boolean(photosMap[v.cleanKenteken]?.count) &&
@@ -275,7 +295,7 @@ function RegisterContent() {
     let aDelta = 0;
     let nDelta = 0;
 
-    // Vervang ruwe RDW-regels door de door de eigenaar bevestigde/gecorrigeerde voertuiggegevens
+    // Vervang ruwe RDW-regels uitsluitend door de door de eigenaar bevestigde/gecorrigeerde voertuiggegevens
     const rdwList: RdwRegisterVehicle[] = [];
     for (const rawV of data?.vehicles || []) {
       if (scrappedSet.has(rawV.cleanKenteken)) continue;
@@ -295,7 +315,7 @@ function RegisterContent() {
     }
 
     const rdwPlates = new Set((data?.vehicles || []).map((v) => v.cleanKenteken));
-    const newlyMatchingOverrides = localClaimedCars.filter(
+    const newlyMatchingOverrides = localVerifiedCars.filter(
       (lv) =>
         !scrappedSet.has(lv.cleanKenteken) &&
         !rdwPlates.has(lv.cleanKenteken) &&
@@ -316,7 +336,16 @@ function RegisterContent() {
       apkDelta: aDelta,
       noApkDelta: nDelta,
     };
-  }, [data, localClaimedCars, activeFilters, onlyWithPhotos, photosMap, page, excludedPlates]);
+  }, [
+    data,
+    localVerifiedCars,
+    localPhotoCars,
+    activeFilters,
+    onlyWithPhotos,
+    photosMap,
+    page,
+    excludedPlates,
+  ]);
 
   const hasActiveFilters =
     Boolean(searchInput.trim()) ||
@@ -413,6 +442,26 @@ function RegisterContent() {
         </div>
       </div>
 
+      {/* 1B. Disclaimer over RDW-interpretatie & Voertuig-check */}
+      <div className="border border-neutral-800 bg-neutral-900/30 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-neutral-400 leading-relaxed">
+        <p className="max-w-4xl">
+          <span className="text-neutral-200 font-medium">
+            {tr('Toelichting bij de gegevens: ', 'Note on vehicle data: ')}
+          </span>
+          {tr(
+            'we doen ons uiterste best om de openbare RDW-gegevens zo nauwkeurig mogelijk te interpreteren en te verrijken met officiële typecodes. Desondanks kunnen registraties onvolledig zijn of afwijken. Ben je (oud-)eigenaar van een voertuig? Dan kun je na het claimen van je tijdslot via de Voertuig-check alle specificaties — zoals uitvoering, versnellingsbak of fabriekslakcode — zelf controleren en corrigeren.',
+            'we do our best to interpret and enrich public Dutch RDW data with official type-approval codes as accurately as possible. Nonetheless, registrations may contain inaccuracies or omissions. Are you a (former) owner of a vehicle? After claiming your time slot, you can verify and correct all specifications — such as trim, transmission or factory paint code — via the Vehicle Check.'
+          )}
+        </p>
+        <Link
+          href="/tips"
+          className="inline-flex items-center gap-1.5 text-neutral-200 hover:text-white border-b border-neutral-700 hover:border-white pb-0.5 shrink-0 self-start sm:self-auto transition-colors"
+        >
+          <span>{tr('Meer over de Voertuig-check', 'More about the Vehicle Check')}</span>
+          <ArrowRight className="w-3 h-3" />
+        </Link>
+      </div>
+
       {/* 2. Filterpaneel */}
       <div className="border border-neutral-800 p-5 space-y-5">
         <div className="flex flex-col lg:flex-row gap-3">
@@ -499,6 +548,9 @@ function RegisterContent() {
               <option value="ALL">{tr('Alle', 'All')}</option>
               <option value="MET_APK">{tr('Geldige APK', 'Valid MOT')}</option>
               <option value="ZONDER_APK">{tr('Zonder APK', 'No MOT')}</option>
+              <option value="PROJECT">
+                {tr("Projectauto's (in herstel)", 'Project cars (in restoration)')}
+              </option>
             </select>
           </div>
 
@@ -656,6 +708,17 @@ function RegisterContent() {
             <button
               type="button"
               onClick={() => {
+                setProjectModalVehicle(null);
+                setIsProjectModalOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-300 hover:text-white transition-colors"
+            >
+              {tr('Projectauto aanmelden', 'Register project car')}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setScrapModalVehicle(null);
                 setIsScrapModalOpen(true);
               }}
@@ -678,7 +741,15 @@ function RegisterContent() {
       </div>
 
       {/* 3. Resultatenlijst */}
-      <div className="space-y-6">
+      <div className="space-y-4">
+        {!isInitialLoad && displayedVehicles.length > 0 && (
+          <div className="text-[11px] text-neutral-500">
+            {tr(
+              'Door (oud-)eigenaren gecontroleerde specificaties krijgen automatisch voorrang op de ruwe RDW-registratie.',
+              'Specifications verified by (former) owners automatically take precedence over raw RDW data.'
+            )}
+          </div>
+        )}
         {isInitialLoad ? (
           <div className="py-16 text-center text-sm text-neutral-500 border-y border-neutral-800">
             {tr('RDW P80-register wordt geraadpleegd...', 'Querying RDW P80 register...')}
@@ -711,13 +782,16 @@ function RegisterContent() {
               <div className="col-span-2">{tr('Kenteken', 'Plate')}</div>
               <div className="col-span-3">{tr('Model & uitvoering', 'Model & trim')}</div>
               <div className="col-span-2">{tr('Bouwjaar & kleur', 'Year & color')}</div>
-              <div className="col-span-2">{tr('Motor & carrosserie', 'Engine & body')}</div>
-              <div className="col-span-3 text-right">{tr('Status & acties', 'Status & actions')}</div>
+              <div className="col-span-3">{tr('Motor & carrosserie', 'Engine & body')}</div>
+              <div className="col-span-2 text-right">{tr('Status & acties', 'Status & actions')}</div>
             </div>
 
             {displayedVehicles.map((v) => {
               const photoInfo = photosMap[v.cleanKenteken];
               const hasUserPhotos = Boolean(photoInfo && photoInfo.count > 0);
+              const projectInfo = !v.apkIsGeldig ? projectsMap[v.cleanKenteken] : undefined;
+              const isProjOwner = projectInfo ? VolvoStore.isProjectOwner(v.cleanKenteken) : false;
+              const canScrap = !projectInfo || isProjOwner;
 
               return (
                 <div
@@ -761,63 +835,100 @@ function RegisterContent() {
                     </div>
                   </div>
 
-                  <div className="md:col-span-2 text-xs text-neutral-400 space-y-0.5">
-                    <div className="text-neutral-200">{tVal(v.motorLabel)}</div>
-                    <div className="text-neutral-500 tabular-nums">
+                  <div className="md:col-span-3 min-w-0 text-xs text-neutral-400 space-y-0.5">
+                    <div className="text-neutral-200 truncate">{tVal(v.motorLabel)}</div>
+                    <div className="text-neutral-500 tabular-nums whitespace-nowrap truncate">
                       {tVal(v.carrosserie)}
                       {v.transmissieLabel ? ` · ${tVal(v.transmissieLabel)}` : ''}
-                      {v.cilinderinhoud ? ` · ${v.cilinderinhoud.toLocaleString(numLocale)} cc` : ''}
+                      {v.cilinderinhoud
+                        ? ` · ${v.cilinderinhoud.toLocaleString(numLocale)}\u00A0cc`
+                        : ''}
                     </div>
                   </div>
 
-                  <div className="md:col-span-3 flex flex-wrap items-center justify-between md:justify-end gap-3 text-xs">
-                    <span className={v.apkIsGeldig ? 'text-neutral-200' : 'text-neutral-500'}>
-                      {v.apkIsGeldig
-                        ? tr(`APK t/m ${v.apkGeldigTot}`, `MOT until ${v.apkGeldigTot}`)
-                        : tr('Geen APK', 'No MOT')}
-                    </span>
-
-                    {hasUserPhotos && photoInfo && (
+                  <div className="md:col-span-2 flex flex-row md:flex-col items-center md:items-end justify-between gap-1 text-xs">
+                    {v.apkIsGeldig ? (
+                      <span className="whitespace-nowrap text-neutral-200">
+                        {tr(`APK t/m ${v.apkGeldigTot}`, `MOT until ${v.apkGeldigTot}`)}
+                      </span>
+                    ) : projectInfo ? (
                       <Link
-                        href={`/auto/${v.cleanKenteken}?tab=fotos`}
-                        className="inline-flex items-center gap-2 border border-neutral-700 hover:border-white text-white pl-1.5 pr-2.5 py-1 rounded-sm transition-colors"
+                        href={`/auto/${v.cleanKenteken}`}
+                        title={tVal(projectInfo.fase)}
+                        className="whitespace-nowrap inline-flex items-center gap-1.5 border border-amber-800/70 bg-amber-950/25 hover:border-amber-600 text-amber-200 px-2 py-0.5 rounded-sm text-[11px] transition-colors"
                       >
-                        <span className="relative w-5 h-5 overflow-hidden bg-neutral-900 shrink-0">
-                          <Image
-                            src={photoInfo.coverUrl}
-                            alt={`Foto ${v.kenteken}`}
-                            fill
-                            unoptimized
-                            sizes="20px"
-                            className="object-cover"
-                          />
-                        </span>
-                        <span className="tabular-nums">
-                          {photoInfo.count}{' '}
-                          {photoInfo.count === 1
-                            ? tr('foto', 'photo')
-                            : tr("foto's", 'photos')}
-                        </span>
-                        <ArrowRight className="w-3 h-3" />
+                        <span>{tr('Project · In herstel', 'Project · Restoring')}</span>
                       </Link>
+                    ) : (
+                      <span className="whitespace-nowrap text-neutral-500">
+                        {tr('Geen APK', 'No MOT')}
+                      </span>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setScrapModalVehicle({
-                          kenteken: v.kenteken,
-                          model: v.model,
-                          handelsbenaming: v.handelsbenaming,
-                          bouwjaar: v.bouwjaar,
-                          apkIsGeldig: v.apkIsGeldig,
-                        });
-                        setIsScrapModalOpen(true);
-                      }}
-                      className="text-neutral-500 hover:text-white transition-colors"
-                    >
-                      {tr('Gesloopt?', 'Scrapped?')}
-                    </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2.5">
+                      {hasUserPhotos && photoInfo && (
+                        <Link
+                          href={`/auto/${v.cleanKenteken}?tab=fotos`}
+                          className="inline-flex items-center gap-1.5 border border-neutral-700 hover:border-white text-white pl-1 pr-2 py-0.5 rounded-sm transition-colors"
+                        >
+                          <span className="relative w-4 h-4 overflow-hidden bg-neutral-900 shrink-0">
+                            <Image
+                              src={photoInfo.coverUrl}
+                              alt={`Foto ${v.kenteken}`}
+                              fill
+                              unoptimized
+                              sizes="16px"
+                              className="object-cover"
+                            />
+                          </span>
+                          <span className="tabular-nums text-[11px]">
+                            {photoInfo.count}{' '}
+                            {photoInfo.count === 1
+                              ? tr('foto', 'photo')
+                              : tr("foto's", 'photos')}
+                          </span>
+                        </Link>
+                      )}
+
+                      {!v.apkIsGeldig && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProjectModalVehicle({
+                              kenteken: v.kenteken,
+                              model: v.model,
+                              handelsbenaming: v.handelsbenaming,
+                              bouwjaar: v.bouwjaar,
+                            });
+                            setIsProjectModalOpen(true);
+                          }}
+                          className="whitespace-nowrap text-neutral-400 hover:text-white transition-colors"
+                        >
+                          {projectInfo
+                            ? tr('Project wijzigen', 'Edit project')
+                            : tr('Project?', 'Project?')}
+                        </button>
+                      )}
+
+                      {canScrap && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScrapModalVehicle({
+                              kenteken: v.kenteken,
+                              model: v.model,
+                              handelsbenaming: v.handelsbenaming,
+                              bouwjaar: v.bouwjaar,
+                              apkIsGeldig: v.apkIsGeldig,
+                            });
+                            setIsScrapModalOpen(true);
+                          }}
+                          className="whitespace-nowrap text-neutral-500 hover:text-white transition-colors"
+                        >
+                          {tr('Gesloopt?', 'Scrapped?')}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -861,6 +972,12 @@ function RegisterContent() {
         isOpen={isScrapModalOpen}
         onClose={() => setIsScrapModalOpen(false)}
         initialVehicle={scrapModalVehicle}
+      />
+
+      <ReportProjectModal
+        isOpen={isProjectModalOpen}
+        onClose={() => setIsProjectModalOpen(false)}
+        initialVehicle={projectModalVehicle}
       />
     </div>
   );

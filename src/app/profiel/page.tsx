@@ -17,6 +17,9 @@ export default function ProfielPage() {
   const [profile, setProfile] = useState<GebruikerProfiel | null>(null);
   const [followedCars, setFollowedCars] = useState<VolvoCar[]>([]);
   const [claimedCount, setClaimedCount] = useState(0);
+  const [photosCount, setPhotosCount] = useState(0);
+  const [storiesCount, setStoriesCount] = useState(0);
+  const [maintenanceCount, setMaintenanceCount] = useState(0);
 
   // Auth formulier state
   const [authMode, setAuthMode] = useState<AuthMode>('inloggen');
@@ -41,9 +44,15 @@ export default function ProfielPage() {
       );
       setFollowedCars(followed);
       setClaimedCount(VolvoStore.getUserClaimedCars().length);
+      setPhotosCount(VolvoStore.getUserPhotos().length);
+      setStoriesCount(VolvoStore.getUserStories().length);
+      setMaintenanceCount(VolvoStore.getUserMaintenance().length);
     } else {
       setFollowedCars([]);
       setClaimedCount(0);
+      setPhotosCount(0);
+      setStoriesCount(0);
+      setMaintenanceCount(0);
     }
   };
 
@@ -326,30 +335,36 @@ export default function ProfielPage() {
             </div>
             <div className="text-3xl font-light text-white tabular-nums">{claimedCount}</div>
           </Link>
-          <div className="border-r border-b border-neutral-800 p-5 space-y-1">
-            <div className="text-xs text-neutral-500">
-              {tr("Foto's toegevoegd", 'Photos added')}
+          <Link
+            href="/profiel/fotos"
+            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+              <span>{tr("Foto's toegevoegd", 'Photos added')}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
             </div>
-            <div className="text-3xl font-light text-white tabular-nums">
-              {profile.fotosToegevoegd}
+            <div className="text-3xl font-light text-white tabular-nums">{photosCount}</div>
+          </Link>
+          <Link
+            href="/profiel/verhalen"
+            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+              <span>{tr('Verhalen geschreven', 'Stories written')}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
             </div>
-          </div>
-          <div className="border-r border-b border-neutral-800 p-5 space-y-1">
-            <div className="text-xs text-neutral-500">
-              {tr('Verhalen geschreven', 'Stories written')}
+            <div className="text-3xl font-light text-white tabular-nums">{storiesCount}</div>
+          </Link>
+          <Link
+            href="/profiel/onderhoud"
+            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+          >
+            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+              <span>{tr('Onderhoudsregistraties', 'Maintenance entries')}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
             </div>
-            <div className="text-3xl font-light text-white tabular-nums">
-              {profile.verhalenGeschreven}
-            </div>
-          </div>
-          <div className="border-r border-b border-neutral-800 p-5 space-y-1">
-            <div className="text-xs text-neutral-500">
-              {tr('Onderhoudsregistraties', 'Maintenance entries')}
-            </div>
-            <div className="text-3xl font-light text-white tabular-nums">
-              {profile.onderhoudsActies}
-            </div>
-          </div>
+            <div className="text-3xl font-light text-white tabular-nums">{maintenanceCount}</div>
+          </Link>
         </div>
       </section>
 

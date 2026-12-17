@@ -36,6 +36,7 @@ export default function HomePage() {
     schade: tr('Schade', 'Damage'),
     verhaal: tr('Verhaal', 'Story'),
     foto: tr('Foto', 'Photo'),
+    project: tr('Projectauto', 'Project car'),
     sloop: tr('Gesloopt', 'Scrapped'),
   };
 
