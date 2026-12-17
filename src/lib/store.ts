@@ -596,26 +596,56 @@ export const VolvoStore = {
           }
         }
 
-        // Koppel afbeeldingen op tijdlijnregels automatisch aan bijbehorende foto's
+        // Koppel afbeeldingen op historische tijdlijnregels 1-op-1 aan bijbehorende foto's (op datum, jaar of chronologische volgorde)
         if (snap.timeline !== null && snap.photos !== null) {
-          const photoByCleanPlate = new Map<string, string>();
+          const photosByPlate = new Map<string, FotoItem[]>();
           for (const p of snap.photos) {
             const ck = cleanKenteken(p.carKenteken);
-            if (ck && p.url && !photoByCleanPlate.has(ck)) {
-              photoByCleanPlate.set(ck, p.url);
-            }
+            if (!ck || !p.url) continue;
+            if (!photosByPlate.has(ck)) photosByPlate.set(ck, []);
+            photosByPlate.get(ck)!.push(p);
           }
+
           snap.timeline = snap.timeline.map((ev) => {
-            if (ev.type === 'foto' && (!ev.afbeeldingen || ev.afbeeldingen.length === 0)) {
-              const matchedPhoto = (snap.photos || []).find(
-                (p) =>
-                  cleanKenteken(p.carKenteken) === cleanKenteken(ev.carKenteken) &&
-                  (ev.titel.includes(p.titel) || p.datum === ev.datum || p.jaar === ev.jaar)
-              );
-              const fallbackUrl = matchedPhoto?.url || photoByCleanPlate.get(cleanKenteken(ev.carKenteken));
-              if (fallbackUrl) {
-                return { ...ev, afbeeldingen: [fallbackUrl] };
+            if (ev.type === 'foto') {
+              const ck = cleanKenteken(ev.carKenteken);
+              const carPhotos = photosByPlate.get(ck) || [];
+              if (carPhotos.length === 0) return ev;
+
+              // 1. Als de tijdlijnregel al een geldige afbeeldings-URL heeft die in carPhotos voorkomt, behoud die
+              if (ev.afbeeldingen?.[0]) {
+                const urlMatch = carPhotos.find((p) => p.url === ev.afbeeldingen![0]);
+                if (urlMatch) return ev;
               }
+
+              // 2. Zoek op titel (bijv. "2000" of "2001")
+              const cleanTitleSuffix = ev.titel.replace(/^Foto toegevoegd:\s*/i, '').trim();
+              if (cleanTitleSuffix) {
+                const titleMatch = carPhotos.find(
+                  (p) =>
+                    p.titel.toLowerCase() === cleanTitleSuffix.toLowerCase() ||
+                    p.titel.toLowerCase().includes(cleanTitleSuffix.toLowerCase())
+                );
+                if (titleMatch) {
+                  return { ...ev, afbeeldingen: [titleMatch.url] };
+                }
+              }
+
+              // 3. Zoek op exacte datum of jaartal
+              const dateMatch = carPhotos.find(
+                (p) => p.datum === ev.datum || p.jaar === ev.jaar
+              );
+              if (dateMatch) {
+                return { ...ev, afbeeldingen: [dateMatch.url] };
+              }
+
+              // Alleen als er in totaal maar 1 foto voor deze auto bestaat, mag die als fallback dienen
+              if (carPhotos.length === 1) {
+                return { ...ev, afbeeldingen: [carPhotos[0].url] };
+              }
+
+              // Geen willekeurige duplicaten als er meerdere foto's zijn en er geen match is
+              return { ...ev, afbeeldingen: [] };
             }
             return ev;
           });
