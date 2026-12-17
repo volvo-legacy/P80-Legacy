@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 
+const isMac = process.platform === "darwin";
+const isVercel = Boolean(process.env.VERCEL);
+
 const nextConfig: NextConfig = {
   /* .nosync voorkomt dat macOS iCloud Drive (in Documents/Desktop) build-bestanden lockt of leegmaakt */
-  distDir: ".next.nosync",
+  ...(isMac && !isVercel ? { distDir: ".next.nosync" } : {}),
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
