@@ -545,6 +545,29 @@ export const VolvoStore = {
             snap.projects = [recoveredProject, ...snap.projects];
             existingProjectPlates.add(ck);
             syncProjectToSupabase(recoveredProject).catch(() => {});
+
+            // Koppel de melder van een herstelde projectmelding direct als huidige eigenaar
+            if (snap.owners !== null && !snap.owners.some((o) => cleanKenteken(o.carKenteken) === ck && o.isHuidig)) {
+              const suggestedPeriod = matchedCar?.rdwGegevens.datumTenaamstelling
+                ? `${matchedCar.rdwGegevens.datumTenaamstelling} - heden`
+                : `${ev.jaar} - heden`;
+              const autoOwnerRecord: EigenaarRecord = {
+                id: `owner-${recoveredProject.id}`,
+                carKenteken: formatKenteken(ck),
+                userId: undefined,
+                userEmail: undefined,
+                naam: recoveredProject.gemeldDoor,
+                periode: suggestedPeriod,
+                isHuidig: true,
+                slotType: 'huidig',
+                verificatieNiveau: 1,
+                verificatieLabel: 'Niet bevestigd',
+                bijdragenAantal: 1,
+                opmerking: 'Geregistreerd als eigenaar bij projectmelding',
+              };
+              snap.owners = [autoOwnerRecord, ...snap.owners];
+              syncOwnerToSupabase(autoOwnerRecord).catch(() => {});
+            }
           }
         }
 
@@ -2941,6 +2964,22 @@ export const VolvoStore = {
     return matchesUserIdentity(project.userId, project.userEmail, project.gemeldDoor, current);
   },
 
+  canReportProject(kenteken: string): { allowed: boolean; ownerName?: string } {
+    const clean = cleanKenteken(kenteken);
+    const current = this.getCurrentUser();
+    if (!current) return { allowed: false };
+
+    const owners = this.getOwners(clean);
+    const curOwner = owners.find((o) => o.isHuidig);
+    if (!curOwner) {
+      // Auto heeft nog geen geregistreerde eigenaar -> lid mag zichzelf als eigenaar registreren en project melden
+      return { allowed: true };
+    }
+
+    const isOwner = matchesUserIdentity(curOwner.userId, curOwner.userEmail, curOwner.naam, current);
+    return { allowed: isOwner, ownerName: curOwner.naam };
+  },
+
   canReportScrapped(kenteken: string): { allowed: boolean; project?: ProjectMelding } {
     const project = this.getProjectRecord(kenteken);
     if (!project) return { allowed: true };
@@ -2960,6 +2999,7 @@ export const VolvoStore = {
     datum: string;
     gemeldDoor: string;
     projectFotoUrl?: string;
+    claimPeriodIfUnclaimed?: string;
   }): ProjectMelding {
     const clean = cleanKenteken(data.kenteken);
     const formatted = formatKenteken(clean);
@@ -2967,7 +3007,35 @@ export const VolvoStore = {
     const existingRecord = existing.find((p) => p.cleanKenteken === clean);
     const currentUser = this.getCurrentUser();
     assertAuthenticatedInBrowser(currentUser);
-    const isCurrentOwner = this.isCurrentCarOwner(clean);
+
+    const projectCheck = this.canReportProject(clean);
+    if (!projectCheck.allowed && projectCheck.ownerName) {
+      throw new Error(
+        `Deze Volvo (${formatted}) heeft al een geregistreerde huidige eigenaar (${projectCheck.ownerName}). Alleen de eigenaar kan de projectstatus beheren.`
+      );
+    }
+
+    const isCurrentOwnerBefore = this.isCurrentCarOwner(clean);
+
+    // Als de melder nog niet als eigenaar geregistreerd staat, registreer hem direct als huidige eigenaar
+    if (!isCurrentOwnerBefore && currentUser) {
+      const existingCarData = this.getCar(clean);
+      const suggestedPeriod =
+        data.claimPeriodIfUnclaimed?.trim() ||
+        (existingCarData?.rdwGegevens.datumTenaamstelling
+          ? `${existingCarData.rdwGegevens.datumTenaamstelling} - heden`
+          : `${data.bouwjaar || existingCarData?.bouwjaar || 1998} - heden`);
+
+      this.claimVolvo({
+        kenteken: formatted,
+        naam: data.gemeldDoor.trim() || currentUser.naam,
+        periode: suggestedPeriod,
+        isHuidig: true,
+        slotType: 'huidig',
+        verificatieNiveau: 1,
+        bewijsOmschrijving: 'Aangemeld als projectauto in herstel',
+      });
+    }
 
     const record: ProjectMelding = {
       id: existingRecord?.id || `proj-${Date.now()}`,
@@ -2987,10 +3055,7 @@ export const VolvoStore = {
       datum: data.datum,
       gemeldDoor: data.gemeldDoor.trim() || currentUser?.naam || 'Community lid',
       projectFotoUrl: data.projectFotoUrl?.trim() || existingRecord?.projectFotoUrl || undefined,
-      verificatieStatus:
-        isCurrentOwner || existingRecord?.verificatieStatus === 'geverifieerd'
-          ? 'geverifieerd'
-          : 'gemeld',
+      verificatieStatus: 'geverifieerd',
     };
 
     const filtered = existing.filter((p) => p.cleanKenteken !== clean);

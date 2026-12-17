@@ -62,6 +62,8 @@ export function ReportProjectModal({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [confirmOwnership, setConfirmOwnership] = useState(false);
+  const [ownershipPeriod, setOwnershipPeriod] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,6 +79,8 @@ export function ReportProjectModal({
     setLookupMessage(null);
     setApkValidBlocked(false);
     setSuccess(false);
+    setConfirmOwnership(false);
+    setOwnershipPeriod('');
 
     if (initialVehicle) {
       setKentekenInput(initialVehicle.kenteken);
@@ -111,6 +115,7 @@ export function ReportProjectModal({
   const cleanPlate = cleanKenteken(kentekenInput);
   const isPlateLocked = Boolean(initialVehicle);
   const isCurrentOwner = VolvoStore.isCurrentCarOwner(cleanPlate);
+  const projectCheck = VolvoStore.canReportProject(cleanPlate);
 
   const handleRdwCheck = async () => {
     if (cleanPlate.length < 4) {
@@ -216,6 +221,15 @@ export function ReportProjectModal({
     if (apkValidBlocked) {
       return;
     }
+    if (!isCurrentOwner && !confirmOwnership) {
+      setFormError(
+        tr(
+          'Bevestig dat jij de huidige eigenaar bent van deze Volvo om de projectstatus vast te leggen.',
+          'Please confirm you are the current owner of this Volvo to register project status.'
+        )
+      );
+      return;
+    }
 
     setFormError(null);
     setIsSubmitting(true);
@@ -240,6 +254,7 @@ export function ReportProjectModal({
       datum: todayFormatted,
       gemeldDoor: gemeldDoor.trim() || tr('Deelnemer', 'Contributor'),
       projectFotoUrl: projectFotoUrl || undefined,
+      claimPeriodIfUnclaimed: ownershipPeriod.trim() || undefined,
     });
 
     setSuccess(true);
@@ -295,6 +310,23 @@ export function ReportProjectModal({
             </div>
           ) : (
             <>
+              {!projectCheck.allowed && (
+                <div className="border border-rose-900/60 bg-rose-950/20 p-4 text-xs text-rose-300 space-y-1">
+                  <div className="font-medium text-rose-200">
+                    {tr(
+                      'Alleen de huidige eigenaar kan de projectstatus beheren',
+                      'Only the current owner can manage project status'
+                    )}
+                  </div>
+                  <p className="text-neutral-300">
+                    {tr(
+                      `Deze auto heeft al een geregistreerde huidige eigenaar (${projectCheck.ownerName || 'bekend'}). Alleen de eigenaar kan de projectstatus wijzigen.`,
+                      `This vehicle already has a registered owner (${projectCheck.ownerName || 'known'}). Only the owner can manage project status.`
+                    )}
+                  </p>
+                </div>
+              )}
+
               {isCurrentOwner && (
                 <div className="border border-emerald-800/60 bg-emerald-950/20 px-3.5 py-2.5 rounded-sm text-xs text-emerald-300">
                   {tr(
@@ -461,6 +493,57 @@ export function ReportProjectModal({
                 )}
               </div>
 
+              {!isCurrentOwner && (
+                <div className="border border-neutral-800 bg-neutral-900/60 p-4 space-y-3 text-xs">
+                  <div className="space-y-1">
+                    <div className="text-white font-medium">
+                      {tr(
+                        'Eigenaarschap koppelen aan project',
+                        'Link ownership to this project'
+                      )}
+                    </div>
+                    <p className="text-neutral-400 leading-relaxed">
+                      {tr(
+                        'Alleen de huidige eigenaar kan een Volvo op projectstatus zetten. Omdat deze auto nog geen geregistreerde eigenaar heeft, wordt deze direct aan jouw profiel gekoppeld.',
+                        'Only the current owner can set a Volvo to project status. Since this car has no registered owner yet, it will be linked to your profile.'
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-neutral-400">
+                      {tr('Sinds welk jaar/datum heb je deze Volvo?', 'Since which year/date have you owned this Volvo?')}
+                    </label>
+                    <input
+                      type="text"
+                      value={ownershipPeriod}
+                      onChange={(e) => setOwnershipPeriod(e.target.value)}
+                      placeholder={tr('Bijv. 2021 - heden of 14-06-2022', 'E.g. 2021 - present')}
+                      className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm text-xs focus:outline-none"
+                    />
+                  </div>
+
+                  <label className="flex items-start gap-2.5 pt-1 text-neutral-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confirmOwnership}
+                      onChange={(e) => {
+                        setConfirmOwnership(e.target.checked);
+                        if (formError) setFormError(null);
+                      }}
+                      className="mt-0.5 accent-white"
+                      required
+                    />
+                    <span className="leading-relaxed">
+                      {tr(
+                        'Ik bevestig dat ik de huidige eigenaar ben van deze Volvo en dat deze auto bij mij in herstel staat.',
+                        'I confirm that I am the current owner of this Volvo and that I am restoring this car.'
+                      )}
+                    </span>
+                  </label>
+                </div>
+              )}
+
               {formError && (
                 <div className="text-xs text-rose-400 border border-rose-900/60 bg-rose-950/20 px-3 py-2">
                   {formError}
@@ -477,7 +560,7 @@ export function ReportProjectModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || isUploading || apkValidBlocked}
+                  disabled={isSubmitting || isUploading || apkValidBlocked || !projectCheck.allowed}
                   className="bg-white hover:bg-neutral-200 disabled:opacity-40 text-neutral-950 font-medium px-5 py-2 rounded-sm text-xs transition-colors"
                 >
                   {isSubmitting
