@@ -478,8 +478,44 @@ export const VolvoStore = {
           }
         }
 
-        // 4. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache
-        //    en houd tellers op elke auto exact gelijk aan het daadwerkelijke aantal archiefrecords
+        // 4. Herstel eventuele projectmeldingen die wel in timeline_events stonden maar nog niet in project_vehicles
+        if (snap.timeline !== null && snap.projects !== null) {
+          const existingProjectPlates = new Set(snap.projects.map((p) => p.cleanKenteken));
+          const scrappedPlates = new Set((snap.scrapped || []).map((s) => s.cleanKenteken));
+
+          for (const ev of snap.timeline) {
+            if (ev.type !== 'project') continue;
+            const ck = cleanKenteken(ev.carKenteken);
+            if (!ck || existingProjectPlates.has(ck) || scrappedPlates.has(ck)) continue;
+
+            const matchedCar = (snap.cars || []).find((c) => c.cleanKenteken === ck);
+            const rawFase = ev.titel.replace(/^Aangemeld als projectauto:\s*/i, '').trim();
+            const recoveredProject: ProjectMelding = {
+              id: ev.id.replace(/^tl-proj-/, 'proj-'),
+              kenteken: formatKenteken(ck),
+              cleanKenteken: ck,
+              model: matchedCar?.model || 'V70',
+              handelsbenaming: matchedCar
+                ? `${matchedCar.model} ${matchedCar.uitvoering}`
+                : undefined,
+              bouwjaar: matchedCar?.bouwjaar,
+              fase: (rawFase as ProjectFase) || 'Technisch herstel (motor / bak / onderstel)',
+              jaar: ev.jaar,
+              datum: ev.datum,
+              gemeldDoor: ev.auteur || 'Community lid',
+              projectFotoUrl: ev.afbeeldingen?.[0] || undefined,
+              verificatieStatus: 'gemeld',
+            };
+
+            snap.projects = [recoveredProject, ...snap.projects];
+            existingProjectPlates.add(ck);
+            syncProjectToSupabase(recoveredProject).catch(() => {});
+          }
+        }
+
+        // 5. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache,
+        //    activeer automatisch elke auto met een project/eigenaar/bijdrage,
+        //    en houd tellers exact gelijk aan de daadwerkelijke archiefrecords
         if (snap.cars !== null) {
           const reconciledCars = snap.cars.map((car) => {
             if (
@@ -492,11 +528,27 @@ export const VolvoStore = {
               return car;
             }
             const ck = car.cleanKenteken;
-            const photoCount = snap.photos.filter((p) => cleanKenteken(p.carKenteken) === ck).length;
+            const carPhotos = snap.photos.filter((p) => cleanKenteken(p.carKenteken) === ck);
+            const photoCount = carPhotos.length;
             const ownerCount = snap.owners.filter((o) => cleanKenteken(o.carKenteken) === ck).length;
             const maintList = snap.maintenance.filter((m) => cleanKenteken(m.carKenteken) === ck);
             const modCount = snap.mods.filter((m) => cleanKenteken(m.carKenteken) === ck).length;
             const storyCount = snap.stories.filter((s) => cleanKenteken(s.carKenteken) === ck).length;
+            const damageCount = (snap.damages || []).filter(
+              (d) => cleanKenteken(d.carKenteken) === ck
+            ).length;
+            const projectRecord = (snap.projects || []).find((p) => p.cleanKenteken === ck);
+            const scrappedRecord = (snap.scrapped || []).find((s) => s.cleanKenteken === ck);
+
+            const hasCommunityActivity =
+              ownerCount > 0 ||
+              photoCount > 0 ||
+              maintList.length > 0 ||
+              modCount > 0 ||
+              storyCount > 0 ||
+              damageCount > 0 ||
+              Boolean(projectRecord) ||
+              Boolean(scrappedRecord);
 
             const nextStats = {
               bekendeEigenaren: Math.max(1, ownerCount),
@@ -507,11 +559,30 @@ export const VolvoStore = {
               aantalDocumenten: 1 + maintList.filter((m) => m.heeftFactuur).length,
             };
 
-            return {
+            const nextIsRdwOnly = hasCommunityActivity ? false : Boolean(car.isRdwRegisterOnly);
+            const nextHeroImage =
+              car.heroImage ||
+              carPhotos[0]?.url ||
+              projectRecord?.projectFotoUrl ||
+              scrappedRecord?.bewijsFotoUrl ||
+              '';
+
+            const updatedCar: VolvoCar = {
               ...car,
+              isRdwRegisterOnly: nextIsRdwOnly,
+              heroImage: nextHeroImage,
               statistieken: nextStats,
               historieScore: calculateHistorieScore(nextStats, car.apkIsGeldig),
             };
+
+            if (
+              car.isRdwRegisterOnly !== nextIsRdwOnly ||
+              (!car.heroImage && Boolean(nextHeroImage))
+            ) {
+              syncCarToSupabase(updatedCar).catch(() => {});
+            }
+
+            return updatedCar;
           });
 
           if (safeSetSilent(STORAGE_KEYS.CARS, reconciledCars)) anyChanged = true;
@@ -2856,6 +2927,31 @@ export const VolvoStore = {
     const filtered = existing.filter((p) => p.cleanKenteken !== clean);
     safeSet(STORAGE_KEYS.PROJECTS, [record, ...filtered]);
     syncProjectToSupabase(record).catch(() => {});
+
+    // Activeer direct de auto-pagina in het archief (zodat deze onder Auto-pagina's in Admin en Zoeken verschijnt)
+    const existingCar = this.getCar(clean);
+    if (existingCar) {
+      this.saveCar({
+        ...existingCar,
+        isRdwRegisterOnly: false,
+        heroImage: existingCar.heroImage || record.projectFotoUrl || '',
+        laatstBijgewerkt: 'Zojuist',
+      });
+    } else if (typeof window !== 'undefined') {
+      fetch(`/api/rdw/${clean}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((rdwData: { car?: VolvoCar } | null) => {
+          if (rdwData?.car) {
+            this.saveCar({
+              ...rdwData.car,
+              isRdwRegisterOnly: false,
+              heroImage: record.projectFotoUrl || rdwData.car.heroImage || '',
+              laatstBijgewerkt: 'Zojuist',
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
     const withoutOldProjectEvent = timeline.filter(

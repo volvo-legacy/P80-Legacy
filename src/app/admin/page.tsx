@@ -1929,6 +1929,31 @@ export default function AdminPage() {
                           </div>
                         );
                       })()}
+                      {(() => {
+                        const proj = projects.find((p) => p.cleanKenteken === car.cleanKenteken);
+                        const scrap = scrapped.find((s) => s.cleanKenteken === car.cleanKenteken);
+                        if (scrap) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 border border-rose-800/80 bg-rose-950/30 text-rose-200 px-2 py-0.5 rounded-sm text-[11px]">
+                                {tr('Gesloopt gemeld', 'Reported scrapped')} · {tVal(scrap.reden)} (
+                                {scrap.gemeldDoor})
+                              </span>
+                            </div>
+                          );
+                        }
+                        if (proj) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 border border-amber-800/80 bg-amber-950/30 text-amber-200 px-2 py-0.5 rounded-sm text-[11px]">
+                                {tr('Projectauto in herstel', 'Project car in restoration')} ·{' '}
+                                {tVal(proj.fase)} ({proj.gemeldDoor})
+                              </span>
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
                     </div>
 
                     <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-2 text-xs">

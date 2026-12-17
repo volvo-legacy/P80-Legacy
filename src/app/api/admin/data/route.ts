@@ -152,6 +152,8 @@ export async function POST(request: NextRequest) {
       onConflict?: string;
       matchColumn?: string;
       matchValue?: string;
+      matchColumn2?: string;
+      matchValue2?: string;
     };
 
     if (!ALLOWED_TABLES.has(body.table)) {
@@ -180,10 +182,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.action === 'delete' && body.matchColumn && body.matchValue) {
-      const { error } = await supabase
-        .from(body.table)
-        .delete()
-        .eq(body.matchColumn, body.matchValue);
+      let q = supabase.from(body.table).delete().eq(body.matchColumn, body.matchValue);
+      if (body.matchColumn2 && body.matchValue2) {
+        q = q.eq(body.matchColumn2, body.matchValue2);
+      }
+      const { error } = await q;
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 400 });
       }

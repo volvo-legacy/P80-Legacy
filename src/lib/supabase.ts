@@ -1014,6 +1014,8 @@ async function isOnAdminPageAndTryServerMutate(body: {
   onConflict?: string;
   matchColumn?: string;
   matchValue?: string;
+  matchColumn2?: string;
+  matchValue2?: string;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || !window.location.pathname.startsWith('/admin')) {
     return false;
@@ -1039,6 +1041,8 @@ async function tryServerArchiveWrite(body: {
   onConflict?: string;
   matchColumn?: string;
   matchValue?: string;
+  matchColumn2?: string;
+  matchValue2?: string;
   actorUserId?: string;
 }): Promise<boolean> {
   if (typeof window === 'undefined') return false;
@@ -1141,13 +1145,38 @@ export async function deleteTimelineEventsByTypeFromSupabase(
   kenteken: string,
   type: TimelineEvent['type']
 ): Promise<void> {
+  const clean = cleanKenteken(kenteken);
+  if (
+    await isOnAdminPageAndTryServerMutate({
+      action: 'delete',
+      table: 'timeline_events',
+      matchColumn: 'clean_kenteken',
+      matchValue: clean,
+      matchColumn2: 'type',
+      matchValue2: type,
+    })
+  ) {
+    return;
+  }
+  if (
+    await tryServerArchiveWrite({
+      action: 'delete',
+      table: 'timeline_events',
+      matchColumn: 'clean_kenteken',
+      matchValue: clean,
+      matchColumn2: 'type',
+      matchValue2: type,
+    })
+  ) {
+    return;
+  }
   const client = await getSupabaseClient();
   if (!client) return;
   try {
     await client
       .from('timeline_events')
       .delete()
-      .eq('clean_kenteken', cleanKenteken(kenteken))
+      .eq('clean_kenteken', clean)
       .eq('type', type);
   } catch (err) {
     console.warn('Supabase timeline delete by type error:', err);
