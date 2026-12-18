@@ -51,7 +51,11 @@ export default function PrivacyPage() {
               className="text-white underline underline-offset-4 font-mono"
             >
               info@p80legacy.nl
-            </a>
+            </a>{' '}
+            {tr('of via het ', 'or via the ')}
+            <Link href="/contact" className="text-white underline underline-offset-4">
+              {tr('contactformulier', 'contact form')}
+            </Link>
             .
           </p>
         </section>

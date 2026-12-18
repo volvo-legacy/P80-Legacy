@@ -24,7 +24,23 @@ import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-type AdminTab = 'claims' | 'leden' | 'projecten' | 'sloop' | 'bijdragen' | 'autos' | 'systeem';
+type AdminTab =
+  | 'claims'
+  | 'leden'
+  | 'projecten'
+  | 'sloop'
+  | 'bijdragen'
+  | 'autos'
+  | 'berichten'
+  | 'systeem';
+
+interface ContactMessageItem {
+  id: string;
+  naam: string;
+  email: string;
+  bericht: string;
+  createdAt: string;
+}
 type ContributionFilter = 'alle' | 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade';
 
 export default function AdminPage() {
@@ -50,6 +66,7 @@ export default function AdminPage() {
   const [scrapped, setScrapped] = useState<SloopMelding[]>([]);
   const [projects, setProjects] = useState<ProjectMelding[]>([]);
   const [members, setMembers] = useState<AdminMemberRecord[]>([]);
+  const [contactMessages, setContactMessages] = useState<ContactMessageItem[]>([]);
 
   // Filters
   const [claimFilter, setClaimFilter] = useState<'alle' | 'open' | 'geverifieerd'>('alle');
@@ -151,9 +168,19 @@ export default function AdminPage() {
       });
   }, []);
 
+  const loadContactMessages = () => {
+    fetch('/api/contact')
+      .then((res) => (res.ok ? res.json() : { messages: [] }))
+      .then((data: { messages?: ContactMessageItem[] }) => {
+        setContactMessages(Array.isArray(data.messages) ? data.messages : []);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
     loadArchiveData();
+    loadContactMessages();
     VolvoStore.syncFromCloud().catch(() => {});
     VolvoStore.refreshMembers().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', loadArchiveData);
@@ -569,6 +596,11 @@ export default function AdminPage() {
       id: 'autos',
       label: tr("Auto-pagina's", 'Car pages'),
       count: activeArchiveCarsCount,
+    },
+    {
+      id: 'berichten',
+      label: tr('Berichten', 'Messages'),
+      count: contactMessages.length,
     },
     { id: 'systeem', label: tr('Back-up & systeem', 'Backup & system') },
   ];
@@ -2374,6 +2406,84 @@ export default function AdminPage() {
               );
             })}
           </div>
+        </section>
+      )}
+
+      {/* TAB: BERICHTEN VIA CONTACTFORMULIER */}
+      {activeTab === 'berichten' && (
+        <section className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-neutral-400">
+              {tr(
+                'Alle inzendingen via het contactformulier (/contact). Berichten worden daarnaast doorgestuurd naar info@p80legacy.nl.',
+                'All submissions via the contact form (/contact). Messages are also forwarded to info@p80legacy.nl.'
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={loadContactMessages}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-sm border border-neutral-800 hover:border-neutral-600 text-xs text-neutral-300 hover:text-white transition-colors"
+            >
+              {tr('Vernieuwen', 'Refresh')}
+            </button>
+          </div>
+
+          {contactMessages.length === 0 ? (
+            <p className="py-12 border-y border-neutral-800 text-sm text-neutral-500">
+              {tr('Nog geen berichten ontvangen via het contactformulier.', 'No contact messages received yet.')}
+            </p>
+          ) : (
+            <div className="divide-y divide-neutral-800 border-y border-neutral-800">
+              {contactMessages.map((msg) => (
+                <div key={msg.id} className="py-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="text-sm text-white font-medium">{msg.naam}</div>
+                      <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-2">
+                        <a
+                          href={`mailto:${msg.email}?subject=${encodeURIComponent('Re: Je bericht op P80 Legacy')}`}
+                          className="underline underline-offset-4 hover:text-white font-mono"
+                        >
+                          {msg.email}
+                        </a>
+                        <span>·</span>
+                        <span>{new Date(msg.createdAt).toLocaleString('nl-NL')}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs">
+                      <a
+                        href={`mailto:${msg.email}?subject=${encodeURIComponent('Re: Je bericht op P80 Legacy')}`}
+                        className="px-3 py-1.5 rounded-sm bg-white hover:bg-neutral-200 text-neutral-950 font-medium transition-colors"
+                      >
+                        {tr('Beantwoorden', 'Reply')}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await fetch(
+                            `/api/contact?id=${encodeURIComponent(msg.id)}`,
+                            { method: 'DELETE' }
+                          );
+                          if (res.ok) {
+                            setContactMessages((prev) => prev.filter((m) => m.id !== msg.id));
+                            showNotice(tr('Bericht verwijderd.', 'Message deleted.'));
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors"
+                      >
+                        {tr('Verwijderen', 'Delete')}
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-sm text-neutral-300 whitespace-pre-wrap leading-relaxed bg-neutral-900/50 border border-neutral-800/80 p-4 rounded-sm">
+                    {msg.bericht}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

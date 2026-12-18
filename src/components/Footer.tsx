@@ -73,6 +73,11 @@ export function Footer() {
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li>
+                <Link href="/contact" className="hover:text-white transition-colors">
+                  {tr('Contactformulier', 'Contact form')}
+                </Link>
+              </li>
+              <li>
                 <Link href="/privacy" className="hover:text-white transition-colors">
                   {tr('Privacyverklaring (AVG)', 'Privacy Policy (GDPR)')}
                 </Link>
