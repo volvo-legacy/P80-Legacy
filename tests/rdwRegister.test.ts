@@ -95,7 +95,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(c70Mapped.motorLabel, '2.3 T5 (240 pk)');
     assert.equal(c70Mapped.transmissie, 'AUTOMAAT');
     assert.equal(c70Mapped.eersteKleur, 'SAFFRAAN');
-    assert.equal(c70Mapped.kleurLabel, 'Saffron Pearl (435)');
+    assert.equal(c70Mapped.kleurLabel, 'Saffron Pearl · 435');
     assert.equal(c70Mapped.cilinderinhoud, 2319);
     assert.equal(
       matchesRegisterFilters(c70Mapped, {
@@ -253,7 +253,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(r1.car.rdwGegevens.vermogenPk, 143);
     assert.equal(r1.car.motor, '2.0 5-cilinder (143 pk)');
     assert.equal(r1.car.transmissie, 'Automaat (4-traps)');
-    assert.equal(r1.car.kleur, 'Nautic Blue / Midnight Blue (417 / 604)');
+    assert.equal(r1.car.kleur, 'Nautic Blue / Midnight Blue · 417 / 604');
     assert.equal(r1.car.tellerstandOordeel, 'Geen oordeel');
 
     // 2. V70 met enkel "V70" als handelsbenaming (184 kW = 250 pk, 2319 cc)
@@ -281,7 +281,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(r2.car.uitvoering, '2.3 R Stationwagen');
     assert.equal(r2.car.specialeEditie, 'R');
     assert.equal(r2.car.motor, '2.3 B5234T4 5-cilinder Turbo (250 pk)');
-    assert.equal(r2.car.kleur, 'Saffron Pearl (435)');
+    assert.equal(r2.car.kleur, 'Saffron Pearl · 435');
 
     // 3. SP-HF-72: C70 waarbij RDW cilinderinhoud & vermogen leeglaat, maar variant NK53 + uitvoering NK5302 meegeeft
     const r3 = mapFullRdwVehicleToVolvoCar(
@@ -317,7 +317,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(r3.car.specialeEditie, 'T5');
     assert.equal(r3.car.rdwKleur, 'SAFFRAAN');
     assert.equal(r3.car.p80KleurCode, '435');
-    assert.equal(r3.car.kleur, 'Saffron Pearl (435)');
+    assert.equal(r3.car.kleur, 'Saffron Pearl · 435');
 
     // 4. PP-RZ-97: 1996 850 2.5T in ORANJE + tweede_kleur GROEN wordt tweekleurig Oranje (nooit Saffron!),
     //    en enkelkleurig 45-LRV-7 valt onder BRUIN / Autumn Gold Pearl (423)
@@ -342,7 +342,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     if (!r4.ok) return;
     assert.equal(r4.car.model, '850');
     assert.equal(r4.car.rdwKleur, 'ORANJE');
-    assert.equal(r4.car.kleur, 'Oranje (tweekleurig / bedrijfskleur)');
+    assert.equal(r4.car.kleur, 'Oranje · tweekleurig / bedrijfskleur');
 
     // 5. SX-JJ-98: 1998 V70 met variant LZ56 + uitvoering LZ5603 wordt herkend als V70 XC AWD Handgeschakeld in Sandstone Pearl (437)
     const r5 = mapFullRdwVehicleToVolvoCar(
@@ -369,7 +369,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(r5.car.specialeEditie, 'AWD / Cross Country');
     assert.equal(r5.car.transmissie, 'Handgeschakeld (5-bak)');
     assert.equal(r5.car.p80KleurCode, '437');
-    assert.equal(r5.car.kleur, 'Sandstone Pearl (437)');
+    assert.equal(r5.car.kleur, 'Sandstone Pearl · 437');
 
     // 6. 77-PZN-3: Geïmporteerde MY1998 S70 R Automaat (handelsbenaming enkel "S70", variant LS53, uitvoering LS5306, eerste_kleur BRUIN)
     //    wordt zowel in het Overlevingsregister (S70 + Oranje/Saffraan) als op de kentekenpagina herkend als S70 2.3 R in Saffron Pearl (435)!
@@ -395,7 +395,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(reg77.handelsbenaming, 'S70 2.3 R Aut.');
     assert.equal(reg77.motorLabel, '2.3 R (240 pk)');
     assert.equal(reg77.eersteKleur, 'SAFFRAAN');
-    assert.equal(reg77.kleurLabel, 'Saffron Pearl (435)');
+    assert.equal(reg77.kleurLabel, 'Saffron Pearl · 435');
 
     // 66-DJ-SR: Origineel Nederlandse 1999 S70 2.4 140pk Aut. met RDW eerste_kleur ORANJE
     // mag NOOIT onder SAFFRAAN verschijnen, maar staat onder afwijkend ORANJE!
@@ -418,7 +418,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
       '20261211'
     );
     assert.equal(reg66.eersteKleur, 'ORANJE');
-    assert.equal(reg66.kleurLabel, 'Oranje (afwijkend / bedrijfskleur)');
+    assert.equal(reg66.kleurLabel, 'Oranje · afwijkend / bedrijfskleur');
 
     // MY1999 ME7 T5 (LW53C6) in BRUIN mag daarentegen NIET op Saffron komen, maar blijft BRUIN / Sandstone Pearl (437)
     const regMe7T5 = mapRdwRowToRegisterVehicle(
@@ -439,7 +439,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
       '20261211'
     );
     assert.equal(regMe7T5.eersteKleur, 'BRUIN');
-    assert.equal(regMe7T5.kleurLabel, 'Sandstone Pearl (437)');
+    assert.equal(regMe7T5.kleurLabel, 'Sandstone Pearl · 437');
 
     const filteredS70Saffron = queryRegisterVehiclesInMemory([reg77, reg66, regMe7T5], {
       model: 'S70',
@@ -472,7 +472,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(r6.car.specialeEditie, 'R');
     assert.equal(r6.car.rdwKleur, 'SAFFRAAN');
     assert.equal(r6.car.p80KleurCode, '435');
-    assert.equal(r6.car.kleur, 'Saffron Pearl (435)');
+    assert.equal(r6.car.kleur, 'Saffron Pearl · 435');
 
     // 7. Eigenaar-geverifieerde specificaties (bv. handbak-ombouw of gecorrigeerde lakcode/uitvoering)
     //    overschrijven de ruwe RDW-gegevens ook voor het Overlevingsregister
@@ -556,7 +556,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(regItT5r.handelsbenaming, '850 2.0 T-5R');
     assert.equal(regItT5r.motorLabel, '2.0 T-5R (211 pk)');
     assert.equal(regItT5r.p80KleurCode, '607');
-    assert.equal(regItT5r.kleurLabel, 'Cream Yellow (607)');
+    assert.equal(regItT5r.kleurLabel, 'Cream Yellow · 607');
     assert.equal(matchesRegisterFilters(regItT5r, { motor: '2.0', q: 'T5R', kleur: 'CODE:607' }), true);
     assert.equal(matchesRegisterFilters(regItT5r, { motor: '2.3' }), false);
 
@@ -639,7 +639,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(reg850RAuto.handelsbenaming, '850 2.3 R Aut.');
     assert.equal(reg850RAuto.motorLabel, '2.3 R (240 pk)');
     assert.equal(reg850RAuto.p80KleurCode, '609');
-    assert.equal(reg850RAuto.kleurLabel, 'Bright Red (609)');
+    assert.equal(reg850RAuto.kleurLabel, 'Bright Red · 609');
 
     // 12. Variantloze MY2000 V70 R AWD (195 kW = 265 pk, wb 265, BLAUW) -> 2.4 R AWD + Laser Blue / Nautic Blue
     const regNoVarV70R = mapRdwRowToRegisterVehicle(
@@ -659,7 +659,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     );
     assert.equal(regNoVarV70R.handelsbenaming, 'V70 2.4 R AWD');
     assert.equal(regNoVarV70R.motorLabel, '2.4 R AWD (265 pk)');
-    assert.equal(regNoVarV70R.kleurLabel, 'Laser Blue / Nautic Blue (441 / 417)');
+    assert.equal(regNoVarV70R.kleurLabel, 'Laser Blue / Nautic Blue · 441 / 417');
 
     // 13. 47-TX-FX: Zwarte Italiaanse 2.0 T-5R import (15-03-1995, ZWART, 1984 cc, 155 kW, bruto_bpm 11239)
     //     wordt herkend als 850 2.0 T-5R (211 pk, Black Stone 019), terwijl een standaard zwarte 850 T-5 2.0 (14-SX-RX, bpm 8992) gewoon T-5 2.0 blijft!

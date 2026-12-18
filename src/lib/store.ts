@@ -35,11 +35,17 @@ import {
   INITIAL_USER_PROFILE,
 } from '../data/mockVolvoData.ts';
 import { getCompleteSurvivalRegister } from '../data/rdwSurvivalRegister.ts';
-import { RDW_KLEUREN, getP80ColorByCode } from '../data/p80Colors.ts';
+import {
+  RDW_KLEUREN,
+  formatP80ColorDisplay,
+  getP80ColorByCode,
+  normalizeColorDisplayLabel,
+} from '../data/p80Colors.ts';
 import { cleanKenteken, formatKenteken } from '../utils/kenteken.ts';
 import { calculateHistorieScore } from '../utils/score.ts';
 import {
   formatPublicAuthorName,
+  formatPublicTimelineDescription,
   formatPublicTimelineTitle,
   sanitizeNotificationMessage,
 } from '../utils/privacy.ts';
@@ -600,13 +606,14 @@ export const VolvoStore = {
           }
         }
 
-        // Laat losse foto-toevoegingen weg uit de tijdlijn en waarborg dat namen altijd afgekort zijn
+        // Laat losse foto-toevoegingen weg uit de tijdlijn en waarborg dat namen en omschrijvingen strak zijn
         if (snap.timeline !== null) {
           snap.timeline = snap.timeline
             .filter((ev) => ev.type !== 'foto')
             .map((ev) => ({
               ...ev,
               titel: formatPublicTimelineTitle(ev.titel),
+              omschrijving: formatPublicTimelineDescription(ev.omschrijving, ev.type),
               auteur: formatPublicAuthorName(ev.auteur),
             }));
         }
@@ -739,7 +746,10 @@ export const VolvoStore = {
   },
 
   getCars(): VolvoCar[] {
-    return safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS);
+    return safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS).map((c) => ({
+      ...c,
+      kleur: normalizeColorDisplayLabel(c.kleur, c.p80KleurCode),
+    }));
   },
 
   getCar(kenteken: string): VolvoCar | null {
@@ -784,6 +794,7 @@ export const VolvoStore = {
       .map((e) => ({
         ...e,
         titel: formatPublicTimelineTitle(e.titel),
+        omschrijving: formatPublicTimelineDescription(e.omschrijving, e.type),
         auteur: formatPublicAuthorName(e.auteur),
       }))
       .sort((a, b) => b.jaar - a.jaar);
@@ -1668,9 +1679,7 @@ export const VolvoStore = {
     if (specs.colorMode === 'oem' && specs.p80KleurCode) {
       const chosen = getP80ColorByCode(specs.p80KleurCode);
       if (chosen) {
-        nextKleur = chosen.naam.includes(chosen.code)
-          ? chosen.naam
-          : `${chosen.naam} (${chosen.code})`;
+        nextKleur = formatP80ColorDisplay(chosen);
         nextKleurcode = chosen.hex;
         nextP80Code = chosen.code;
         nextRdwKleur = chosen.rdwKleur;
@@ -1680,7 +1689,7 @@ export const VolvoStore = {
         specs.customRdwKleur && specs.customRdwKleur in RDW_KLEUREN
           ? specs.customRdwKleur
           : (existingCar.rdwKleur as RdwColor) || 'DIVERSEN';
-      nextKleur = specs.customKleurNaam?.trim() || existingCar.kleur;
+      nextKleur = normalizeColorDisplayLabel(specs.customKleurNaam?.trim() || existingCar.kleur);
       nextRdwKleur = rk;
       nextKleurcode = RDW_KLEUREN[rk]?.representativeHex || existingCar.kleurcode;
       nextP80Code = undefined;
@@ -1857,27 +1866,16 @@ export const VolvoStore = {
       syncOwnerToSupabase(d).catch(() => {});
     }
 
-    let specNote = '';
     if (data.specsDraft) {
-      const { changes } = this.updateCarSpecs(clean, data.specsDraft, data.naam, false);
-      specNote =
-        changes.length > 0
-          ? ` Voertuiggegevens gecontroleerd en gecorrigeerd (${changes.join(', ')}).`
-          : ' Voertuiggegevens gecontroleerd en bevestigd.';
+      this.updateCarSpecs(clean, data.specsDraft, data.naam, false);
     } else {
       const chosenP80Color = data.p80KleurCode ? getP80ColorByCode(data.p80KleurCode) : undefined;
-      if (chosenP80Color) {
-        specNote = ` Fabriekskleur vastgelegd: ${chosenP80Color.naam} (${chosenP80Color.code}).`;
-      }
       const existingCar = this.getCar(clean);
       if (existingCar) {
         if (chosenP80Color) {
-          const cleanColorName = chosenP80Color.naam.includes(chosenP80Color.code)
-            ? chosenP80Color.naam
-            : `${chosenP80Color.naam} (${chosenP80Color.code})`;
           this.saveCar({
             ...existingCar,
-            kleur: cleanColorName,
+            kleur: formatP80ColorDisplay(chosenP80Color),
             kleurcode: chosenP80Color.hex,
             p80KleurCode: chosenP80Color.code,
             rdwKleur: chosenP80Color.rdwKleur,
@@ -1900,14 +1898,17 @@ export const VolvoStore = {
         ? 'Huidige eigenaar'
         : 'Voormalige eigenaar';
 
+    const cleanOwnerNote = data.bewijsOmschrijving?.trim();
     const newEvent: TimelineEvent = {
       id: `tl-${Date.now()}`,
       carKenteken: data.kenteken,
       jaar: eventYear,
       datum: `${data.periode}`,
       type: 'eigenaar',
-      titel: `Eigenaar: ${formatPublicAuthorName(data.naam)} (${roleLabel})`,
-      omschrijving: `Periode: ${data.periode}.${specNote}`,
+      titel: `Eigenaar: ${formatPublicAuthorName(data.naam)} · ${roleLabel}`,
+      omschrijving: cleanOwnerNote
+        ? `Bezitsperiode: ${data.periode} · ${cleanOwnerNote}`
+        : `Bezitsperiode: ${data.periode}`,
       auteur: formatPublicAuthorName(data.naam),
       badge: 'Eigendom',
     };
@@ -2514,7 +2515,7 @@ export const VolvoStore = {
       datum: newOwner.periode,
       type: 'eigenaar',
       titel: `Eigenaar: ${formatPublicAuthorName(newOwner.naam)}`,
-      omschrijving: `Periode: ${newOwner.periode}. Toegewezen en geverifieerd door beheerder.`,
+      omschrijving: `Bezitsperiode: ${newOwner.periode}`,
       auteur: 'Beheerder',
       badge: 'Geverifieerd',
     };

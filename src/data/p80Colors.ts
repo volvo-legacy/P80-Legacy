@@ -9,10 +9,10 @@ export const P80_COLORS: P80ColorInfo[] = [
   // GEEL
   {
     code: '607',
-    naam: 'Cream Yellow (T-Gul)',
+    naam: 'Cream Yellow',
     hex: '#E8D26C',
     rdwKleur: 'GEEL',
-    beschrijving: 'De legendarische introductiekleur van uitsluitend de Volvo 850 T-5R (MY1995).',
+    beschrijving: 'De legendarische introductiekleur van uitsluitend de Volvo 850 T-5R (MY1995, T-Gul).',
     populairOp: '850 T-5R',
     modellen: ['850'],
     jaren: [1994, 1996],
@@ -31,7 +31,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // SAFFRAAN / KOPER / GOUD
   {
     code: '423',
-    naam: 'Autumn Gold Pearl Metallic',
+    naam: 'Autumn Gold Pearl',
     hex: '#B45309',
     rdwKleur: 'BRUIN',
     beschrijving: 'Warme koper-goud parelmoerlak, geleverd op de latere Volvo 850 (1995–1997).',
@@ -41,7 +41,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '435',
-    naam: 'Saffron Pearl (Saffraan)',
+    naam: 'Saffron Pearl',
     hex: '#C76E2A',
     rdwKleur: 'SAFFRAAN',
     beschrijving: 'Parelmoer saffraan-oranje, introductiekleur van de C70 (1997–2000) en MY1998 V70 R / S70 R.',
@@ -53,7 +53,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // ROOD
   {
     code: '601',
-    naam: 'Classic Red (Signal Red)',
+    naam: 'Classic Red',
     hex: '#B91C1C',
     rdwKleur: 'ROOD',
     beschrijving: 'Klassiek effen signaalrood op de 850, S70, V70 en vroege C70.',
@@ -63,7 +63,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '609',
-    naam: 'Bright Red (Flame Red)',
+    naam: 'Bright Red',
     hex: '#DC2626',
     rdwKleur: 'ROOD',
     beschrijving: 'Helder effen sportrood, de officiële rode introductiekleur van de Volvo 850 R (1996–1997).',
@@ -93,7 +93,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '418',
-    naam: 'Regent Red Pearl Metallic',
+    naam: 'Regent Red Pearl',
     hex: '#881337',
     rdwKleur: 'ROOD',
     beschrijving: 'Chique bordeauxrode parelmoerlak voor de 850 en vroege S70, V70 (incl. R) en C70.',
@@ -123,7 +123,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '454',
-    naam: 'Ruby Red Pearl (C70 Facelift)',
+    naam: 'Ruby Red Pearl',
     hex: '#881337',
     rdwKleur: 'ROOD',
     beschrijving: 'Dieprode parelmoerlak op de laatste bouwjaren van de C70 Cabriolet.',
@@ -135,7 +135,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // BLAUW
   {
     code: '406',
-    naam: 'Dark Blue (Solid)',
+    naam: 'Dark Blue',
     hex: '#172554',
     rdwKleur: 'BLAUW',
     beschrijving: 'Klassiek effen donkerblauw op de eerste bouwjaren van de Volvo 850.',
@@ -145,7 +145,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '604',
-    naam: 'Midnight Blue (Solid)',
+    naam: 'Midnight Blue',
     hex: '#172554',
     rdwKleur: 'BLAUW',
     beschrijving: 'Diep effen nachtblauw op de Volvo 850, S70 en V70.',
@@ -217,7 +217,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // GROEN
   {
     code: '606',
-    naam: 'Classic Green (Solid)',
+    naam: 'Classic Green',
     hex: '#166534',
     rdwKleur: 'GROEN',
     beschrijving: 'Effen klassiek donkergroen op de Volvo 850.',
@@ -227,7 +227,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '412',
-    naam: 'Tropic Green / Verdigris Metallic',
+    naam: 'Tropic Green Metallic',
     hex: '#047857',
     rdwKleur: 'GROEN',
     beschrijving: 'Diep kopergroen metallic, geleverd op zowel de 850 als de S70 en V70.',
@@ -237,7 +237,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '416',
-    naam: 'Onyx Green / Teal Metallic',
+    naam: 'Onyx Green Metallic',
     hex: '#0D9488',
     rdwKleur: 'GROEN',
     beschrijving: 'Groenblauwe metallic lak op de Volvo 850.',
@@ -247,7 +247,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '421',
-    naam: 'Dark Olive Pearl (Emerald Green)',
+    naam: 'Dark Olive Pearl',
     hex: '#14532D',
     rdwKleur: 'GROEN',
     beschrijving: 'Donker olijfgroen parelmoer; iconisch op de 850 T-5R, 850 R, S70, V70 R en C70.',
@@ -289,7 +289,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // ZWART
   {
     code: '019',
-    naam: 'Black Stone (Solid Black)',
+    naam: 'Black Stone',
     hex: '#111111',
     rdwKleur: 'ZWART',
     beschrijving: 'Diep effen zwart; standaard zwart op alle bouwjaren van de 850, S70, V70 en C70.',
@@ -341,7 +341,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '427',
-    naam: 'Graphite Grey Metallic (Anthracite)',
+    naam: 'Graphite Grey Metallic',
     hex: '#334155',
     rdwKleur: 'GRIJS',
     beschrijving: 'Donker antracietgrijs metallic, befaamd op de 850 R en 70-serie.',
@@ -385,7 +385,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // PAARS / AUBERGINE
   {
     code: '420',
-    naam: 'Amethyst / Aubergine Pearl Metallic',
+    naam: 'Amethyst Pearl',
     hex: '#581C87',
     rdwKleur: 'PAARS',
     beschrijving: 'Diep aubergine-paars parelmoer, geleverd op de facelift Volvo 850 (1994–1997).',
@@ -395,7 +395,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '433',
-    naam: 'Blackberry Pearl Metallic',
+    naam: 'Blackberry Pearl',
     hex: '#4C1D95',
     rdwKleur: 'PAARS',
     beschrijving: 'Zeldzaam donker bramenpaars metallic op de laatste 850 en vroege S70/V70.',
@@ -405,7 +405,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '436',
-    naam: 'Cassis Pearl Metallic',
+    naam: 'Cassis Pearl',
     hex: '#581C87',
     rdwKleur: 'PAARS',
     beschrijving: 'Dieppaars cassis parelmoer op de C70, S70 en V70 (incl. V70 R MY1999).',
@@ -417,7 +417,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   // BEIGE / CHAMPAGNE / BRUIN / GOUD
   {
     code: '411',
-    naam: 'Light Taupe / Gold Metallic',
+    naam: 'Light Taupe Metallic',
     hex: '#C4A47C',
     rdwKleur: 'BEIGE',
     beschrijving: 'Lichte goud-beige metallic lak op de vroege Volvo 850 (1991–1994).',
@@ -427,7 +427,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '419',
-    naam: 'Silver Sand / Pewter Silver Metallic',
+    naam: 'Silver Sand Metallic',
     hex: '#C8BEB0',
     rdwKleur: 'BEIGE',
     beschrijving: 'Zilverzand-beige metallic lak op de Volvo 850 (1994–1997).',
@@ -447,7 +447,7 @@ export const P80_COLORS: P80ColorInfo[] = [
   },
   {
     code: '437',
-    naam: 'Sandstone Pearl Metallic',
+    naam: 'Sandstone Pearl',
     hex: '#CBB089',
     rdwKleur: 'BEIGE',
     beschrijving: 'Warme zandsteen-champagne parelmoerlak op de S70, V70 (incl. V70 XC) en C70.',
@@ -654,6 +654,49 @@ export function getP80ColorByCode(code: string): P80ColorInfo | undefined {
 }
 
 /**
+ * Formatteert een P80 fabriekskleur strak zonder haakjes (bv. "Saffron Pearl · 435")
+ */
+export function formatP80ColorDisplay(color: P80ColorInfo): string {
+  return `${color.naam} · ${color.code}`;
+}
+
+/**
+ * Schoont eventuele oude kleurnamen met dubbele haakjes op (zoals "Saffron Pearl (Saffraan) (435)")
+ * naar de strakke weergave zonder haakjes ("Saffron Pearl · 435").
+ */
+export function normalizeColorDisplayLabel(
+  rawLabel?: string | null,
+  p80Code?: string | null
+): string {
+  if (p80Code) {
+    const chosen = getP80ColorByCode(p80Code);
+    if (chosen) {
+      return formatP80ColorDisplay(chosen);
+    }
+  }
+
+  const trimmed = (rawLabel || '').trim();
+  if (!trimmed) return '';
+
+  // Als er een enkele 3-cijferige kleurcode in staat die exact overeenkomt met P80_COLORS (en geen / meervoudige optie is)
+  if (!trimmed.includes('/')) {
+    const codeMatch = trimmed.match(/\b(\d{3})\b/);
+    if (codeMatch) {
+      const chosen = getP80ColorByCode(codeMatch[1]);
+      if (chosen) {
+        return formatP80ColorDisplay(chosen);
+      }
+    }
+  }
+
+  // Vervang resterende haakjes door een rustig puntje " · "
+  return trimmed
+    .replace(/\s*\(([^)]+)\)/g, ' · $1')
+    .replace(/(?:\s*·\s*)+/g, ' · ')
+    .trim();
+}
+
+/**
  * Bepaalt de RDW-kleur en gekoppelde P80 fabriekskleur(en) op basis van RDW-kleur,
  * voertuigcontext (handelsbenaming/uitvoering/variant), model en bouwjaar.
  */
@@ -729,11 +772,20 @@ export function resolveVehicleColor(
       rdwKleur: rk,
       rdwLabel: RDW_KLEUREN[rk].label,
       p80Kleur: p80,
-      displayName: displayOverride || `${p80?.naam.split(' (')[0] || code} (${code})`,
+      displayName: p80
+        ? formatP80ColorDisplay(p80)
+        : normalizeColorDisplayLabel(displayOverride || code),
       hex: p80?.hex || RDW_KLEUREN[rk].representativeHex,
     };
   };
 
+  const rawResult = ((): {
+    rdwKleur: RdwColor;
+    rdwLabel: string;
+    p80Kleur?: P80ColorInfo;
+    displayName: string;
+    hex: string;
+  } => {
   // 0. Expliciet genoemde lakcode of laknaam in context
   if (context.includes('607') || context.includes('GUL')) {
     return single('607', 'Cream Yellow (607)', 'GEEL');
@@ -778,7 +830,7 @@ export function resolveVehicleColor(
               rdwKleur: 'ORANJE',
               rdwLabel: 'Oranje',
               p80Kleur: undefined,
-              displayName: 'Oranje (afwijkend / bedrijfskleur)',
+              displayName: 'Oranje · afwijkend / bedrijfskleur',
               hex: '#EA580C',
             };
       }
@@ -891,7 +943,7 @@ export function resolveVehicleColor(
           rdwKleur: 'ORANJE',
           rdwLabel: rdwDef.label,
           p80Kleur: undefined,
-          displayName: 'Oranje (tweekleurig / bedrijfskleur)',
+          displayName: 'Oranje · tweekleurig / bedrijfskleur',
           hex: '#EA580C',
         };
       }
@@ -902,7 +954,7 @@ export function resolveVehicleColor(
         rdwKleur: 'ORANJE',
         rdwLabel: rdwDef.label,
         p80Kleur: undefined,
-        displayName: 'Oranje (afwijkend / bedrijfskleur)',
+        displayName: 'Oranje · afwijkend / bedrijfskleur',
         hex: '#EA580C',
       };
 
@@ -923,7 +975,7 @@ export function resolveVehicleColor(
         rdwKleur: 'GEEL',
         rdwLabel: rdwDef.label,
         p80Kleur: undefined,
-        displayName: 'Geel (niet-standaard / bedrijfskleur)',
+        displayName: 'Geel · niet-standaard / bedrijfskleur',
         hex: '#E8D26C',
       };
 
@@ -1241,4 +1293,10 @@ export function resolveVehicleColor(
         hex: rdwDef.representativeHex,
       };
   }
+  })();
+
+  return {
+    ...rawResult,
+    displayName: normalizeColorDisplayLabel(rawResult.displayName, rawResult.p80Kleur?.code),
+  };
 }

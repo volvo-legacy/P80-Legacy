@@ -26,7 +26,11 @@ import { ReportScrappedModal } from '@/components/ReportScrappedModal';
 import { ReportProjectModal } from '@/components/ReportProjectModal';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { ClaimSlotPreset, resolveOwnerSlots } from '@/utils/ownerSlots';
-import { formatPublicAuthorName, formatPublicTimelineTitle } from '@/utils/privacy';
+import {
+  formatPublicAuthorName,
+  formatPublicTimelineDescription,
+  formatPublicTimelineTitle,
+} from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 type TabType = 'fotos' | 'tijdlijn' | 'eigenaren' | 'historie';
@@ -781,7 +785,7 @@ function AutoDetailContent({
                             {formatPublicTimelineTitle(event.titel)}
                           </h3>
                           <p className="text-sm text-neutral-400 leading-relaxed max-w-2xl">
-                            {event.omschrijving}
+                            {formatPublicTimelineDescription(event.omschrijving, event.type)}
                           </p>
                           <div className="text-xs text-neutral-500 flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
                             <span>

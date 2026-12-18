@@ -8,7 +8,11 @@ import { Search, ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { VolvoCar, TimelineEvent, RdwP80Stats, SloopMelding } from '@/types/volvo';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
-import { formatPublicAuthorName, formatPublicTimelineTitle } from '@/utils/privacy';
+import {
+  formatPublicAuthorName,
+  formatPublicTimelineDescription,
+  formatPublicTimelineTitle,
+} from '@/utils/privacy';
 import { applyScrappedDeductionsToStats } from '@/utils/rdwRegister';
 import { CURATED_P80_HERO_PHOTOS, P80HeroPhoto } from '@/data/p80HeroPhotos';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -385,7 +389,7 @@ export default function HomePage() {
                         {formatPublicTimelineTitle(item.titel)}
                       </h3>
                       <p className="text-sm text-neutral-400 leading-relaxed line-clamp-2 max-w-3xl">
-                        {item.omschrijving}
+                        {formatPublicTimelineDescription(item.omschrijving, item.type)}
                       </p>
                       <div className="text-xs text-neutral-500">
                         {tr('Door', 'By')} {formatPublicAuthorName(item.auteur)} ·{' '}

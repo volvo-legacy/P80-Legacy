@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatPublicAuthorName,
+  formatPublicTimelineDescription,
   formatPublicTimelineTitle,
   sanitizeNotificationMessage,
 } from '../src/utils/privacy.ts';
@@ -40,19 +41,26 @@ describe('Privacy & Public Author Name Masking', () => {
     );
   });
 
-  it('abbreviates owner surnames embedded in timeline event titles while keeping role labels intact', () => {
+  it('abbreviates owner surnames embedded in timeline event titles and strips nested parentheses from descriptions', () => {
     assert.equal(formatPublicTimelineTitle('Eigenaar: Dirk Doornbos'), 'Eigenaar: Dirk D.');
     assert.equal(
       formatPublicTimelineTitle('Eigenaar: Dirk Doornbos (Huidige eigenaar)'),
-      'Eigenaar: Dirk D. (Huidige eigenaar)'
+      'Eigenaar: Dirk D. · Huidige eigenaar'
     );
     assert.equal(
       formatPublicTimelineTitle('Eigenaar: Jan van den Berg (1e Eigenaar NL)'),
-      'Eigenaar: Jan v. d. B. (1e Eigenaar NL)'
+      'Eigenaar: Jan v. d. B. · 1e Eigenaar NL'
     );
     assert.equal(
       formatPublicTimelineTitle('Onderhoud: Distributieriem'),
       'Onderhoud: Distributieriem'
+    );
+    assert.equal(
+      formatPublicTimelineDescription(
+        'Periode: 14-04-2024 - heden. Verificatiestatus: Geverifieerd. Voertuiggegevens gecontroleerd en gecorrigeerd (Kleur: Saffron Pearl (Saffraan) (435)).',
+        'eigenaar'
+      ),
+      'Bezitsperiode: 14-04-2024 - heden'
     );
   });
 });

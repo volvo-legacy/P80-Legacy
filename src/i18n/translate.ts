@@ -44,9 +44,12 @@ export function translateDynamicValue(raw: string | undefined | null, lang: Lang
     'RDW Register peildatum': 'RDW Register snapshot',
 
     // Kleur-uitzonderingen
-    'Geel (niet-standaard / bedrijfskleur)': 'Yellow (non-standard / fleet color)',
-    'Oranje (afwijkend / bedrijfskleur)': 'Orange (non-standard / fleet color)',
-    'Oranje (tweekleurig / bedrijfskleur)': 'Orange (two-tone / fleet color)',
+    'Geel · niet-standaard / bedrijfskleur': 'Yellow · non-standard / fleet color',
+    'Oranje · afwijkend / bedrijfskleur': 'Orange · non-standard / fleet color',
+    'Oranje · tweekleurig / bedrijfskleur': 'Orange · two-tone / fleet color',
+    'Geel (niet-standaard / bedrijfskleur)': 'Yellow · non-standard / fleet color',
+    'Oranje (afwijkend / bedrijfskleur)': 'Orange · non-standard / fleet color',
+    'Oranje (tweekleurig / bedrijfskleur)': 'Orange · two-tone / fleet color',
     'Oranje (afwijkend)': 'Orange (non-standard)',
     'Oranje (niet-standaard)': 'Orange (non-standard)',
 

@@ -17,8 +17,8 @@ describe('NL / EN Bilingual Support', () => {
       'Valid until 20-12-2026'
     );
     assert.equal(
-      translateDynamicValue('Oranje (afwijkend / bedrijfskleur)', 'en'),
-      'Orange (non-standard / fleet color)'
+      translateDynamicValue('Oranje · afwijkend / bedrijfskleur', 'en'),
+      'Orange · non-standard / fleet color'
     );
     assert.equal(translateDynamicValue('Stationwagen', 'en'), 'Estate');
     assert.equal(

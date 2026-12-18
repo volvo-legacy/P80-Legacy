@@ -24,7 +24,12 @@ import type {
   UserRole,
 } from '../types/volvo.ts';
 import { cleanKenteken } from '../utils/kenteken.ts';
-import { formatPublicAuthorName, formatPublicTimelineTitle } from '../utils/privacy.ts';
+import { normalizeColorDisplayLabel } from '../data/p80Colors.ts';
+import {
+  formatPublicAuthorName,
+  formatPublicTimelineDescription,
+  formatPublicTimelineTitle,
+} from '../utils/privacy.ts';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -636,7 +641,10 @@ function mapRowToCar(r: Record<string, unknown>): VolvoCar {
     generatie: String(r.generatie || 'P80'),
     uitvoering: String(r.uitvoering || ''),
     bouwjaar: Number(r.bouwjaar) || 1996,
-    kleur: String(r.kleur || 'Onbekend'),
+    kleur: normalizeColorDisplayLabel(
+      String(r.kleur || 'Onbekend'),
+      r.p80_kleur_code ? String(r.p80_kleur_code) : undefined
+    ),
     kleurcode: r.kleurcode ? String(r.kleurcode) : undefined,
     rdwKleur: r.rdw_kleur ? String(r.rdw_kleur) : undefined,
     p80KleurCode: r.p80_kleur_code ? String(r.p80_kleur_code) : undefined,
@@ -719,7 +727,10 @@ function mapRowToTimeline(r: Record<string, unknown>): TimelineEvent {
     datum: String(r.datum || ''),
     type: (r.type as TimelineEvent['type']) || 'eigenaar',
     titel: formatPublicTimelineTitle(String(r.titel || '')),
-    omschrijving: String(r.omschrijving || ''),
+    omschrijving: formatPublicTimelineDescription(
+      String(r.omschrijving || ''),
+      String(r.type || '')
+    ),
     auteur: formatPublicAuthorName(String(r.auteur || '')),
     auteurRol: r.auteur_rol ? String(r.auteur_rol) : undefined,
     badge: r.badge ? String(r.badge) : undefined,
@@ -1090,7 +1101,7 @@ export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
       generatie: car.generatie,
       uitvoering: car.uitvoering,
       bouwjaar: car.bouwjaar,
-      kleur: car.kleur,
+      kleur: normalizeColorDisplayLabel(car.kleur, car.p80KleurCode),
       kleurcode: car.kleurcode || null,
       rdw_kleur: car.rdwKleur || null,
       p80_kleur_code: car.p80KleurCode || null,
@@ -1130,7 +1141,7 @@ export async function syncTimelineEventToSupabase(event: TimelineEvent): Promise
       datum: event.datum,
       type: event.type,
       titel: formatPublicTimelineTitle(event.titel),
-      omschrijving: event.omschrijving,
+      omschrijving: formatPublicTimelineDescription(event.omschrijving, event.type),
       auteur: formatPublicAuthorName(event.auteur),
       auteur_rol: event.auteurRol || null,
       badge: event.badge || null,

@@ -68,21 +68,53 @@ export function formatPublicAuthorName(rawName?: string | null): string {
 }
 
 /**
- * Anonimiseert eigenaarsnamen die in een tijdlijntitel staan
+ * Anonimiseert eigenaarsnamen die in een tijdlijntitel staan en verwijdert haakjes rond rollabels
  * bv. "Eigenaar: Dirk Doornbos" -> "Eigenaar: Dirk D."
- * bv. "Eigenaar: Dirk Doornbos (Huidige eigenaar)" -> "Eigenaar: Dirk D. (Huidige eigenaar)"
+ * bv. "Eigenaar: Dirk Doornbos (Huidige eigenaar)" -> "Eigenaar: Dirk D. · Huidige eigenaar"
  */
 export function formatPublicTimelineTitle(rawTitle?: string | null): string {
   if (!rawTitle) return '';
   const trimmed = rawTitle.trim();
-  const ownerPrefixMatch = trimmed.match(/^(Eigenaar|Owner):\s*([^(]+?)(\s*\(.*\))?$/i);
+  const ownerPrefixMatch = trimmed.match(
+    /^(Eigenaar|Owner):\s*([^·(]+?)(?:\s*\(([^)]+)\)|\s*·\s*(.+))?$/i
+  );
   if (ownerPrefixMatch) {
     const prefix = ownerPrefixMatch[1];
     const namePart = ownerPrefixMatch[2].trim();
-    const roleSuffix = ownerPrefixMatch[3] || '';
-    return `${prefix}: ${formatPublicAuthorName(namePart)}${roleSuffix}`;
+    const roleLabel = (ownerPrefixMatch[3] || ownerPrefixMatch[4] || '').trim();
+    return roleLabel
+      ? `${prefix}: ${formatPublicAuthorName(namePart)} · ${roleLabel}`
+      : `${prefix}: ${formatPublicAuthorName(namePart)}`;
   }
   return trimmed;
+}
+
+/**
+ * Schoont historische tijdlijnomschrijvingen op door oude technische systeemzinnen
+ * ("Verificatiestatus: ...", "Voertuiggegevens gecontroleerd en gecorrigeerd (...)") te verwijderen.
+ */
+export function formatPublicTimelineDescription(
+  rawDesc?: string | null,
+  eventType?: string
+): string {
+  if (!rawDesc) return '';
+  let text = rawDesc.trim();
+
+  if (!eventType || eventType === 'eigenaar') {
+    text = text
+      .replace(/\s*Verificatiestatus:\s*[^.]+\.?/gi, '')
+      .replace(/\s*Voertuiggegevens gecontroleerd en gecorrigeerd\s*\((?:[^()]*|\([^()]*\))*\)\.?/gi, '')
+      .replace(/\s*Voertuiggegevens gecontroleerd en bevestigd\.?/gi, '')
+      .replace(/\s*Toegewezen en geverifieerd door beheerder\.?/gi, '')
+      .replace(/^Periode:\s*/i, 'Bezitsperiode: ')
+      .trim();
+
+    if (/^Bezitsperiode:\s*.+\.$/i.test(text)) {
+      text = text.slice(0, -1);
+    }
+  }
+
+  return text;
 }
 
 /**

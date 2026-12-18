@@ -6,6 +6,7 @@ import {
   getP80ColorsForRdw,
   getP80ColorsForVehicle,
   getP80ColorByCode,
+  normalizeColorDisplayLabel,
   resolveVehicleColor
 } from '../src/data/p80Colors.ts';
 import { getCompleteSurvivalRegister } from '../src/data/rdwSurvivalRegister.ts';
@@ -40,8 +41,17 @@ describe('P80 Colors & RDW Color Mapping', () => {
     const yellow = getP80ColorByCode('607');
     assert.ok(yellow);
     assert.equal(yellow.rdwKleur, 'GEEL');
-    assert.equal(yellow.naam, 'Cream Yellow (T-Gul)');
+    assert.equal(yellow.naam, 'Cream Yellow');
     assert.deepEqual(yellow.modellen, ['850']);
+
+    // Geen enkele P80 kleur heeft nog dubbele haakjes in naam
+    for (const c of P80_COLORS) {
+      assert.equal(c.naam.includes('('), false, `Color ${c.code} (${c.naam}) should not contain parentheses`);
+    }
+    assert.equal(
+      normalizeColorDisplayLabel('Saffron Pearl (Saffraan) (435)', '435'),
+      'Saffron Pearl · 435'
+    );
 
     // 435 Saffron Pearl -> SAFFRAAN (S70, V70, C70 only - never 850)
     const saffron = getP80ColorByCode('435');
@@ -81,16 +91,16 @@ describe('P80 Colors & RDW Color Mapping', () => {
     const gulSpacedRes = resolveVehicleColor('GEEL', '850T 5-R', '850', 1995);
     assert.equal(gulSpacedRes.p80Kleur?.code, '607');
 
-    // Single-color 1996 850 in ORANJE maps to BRUIN / Autumn Gold Pearl (423), NEVER Saffron (435)!
+    // Single-color 1996 850 in ORANJE maps to BRUIN / Autumn Gold Pearl · 423, NEVER Saffron (435)!
     const orange850 = resolveVehicleColor('ORANJE', '850 2.5 T AUT.', '850', 1996);
     assert.equal(orange850.rdwKleur, 'BRUIN');
     assert.equal(orange850.p80Kleur?.code, '423');
-    assert.equal(orange850.displayName, 'Autumn Gold Pearl (423)');
+    assert.equal(orange850.displayName, 'Autumn Gold Pearl · 423');
 
     // Two-tone 1996 850 (ORANJE + GROEN) stays ORANJE as non-standard company/two-tone color
     const twoTone850 = resolveVehicleColor('ORANJE', '850 2.5 T AUT.', '850', 1996, 'GROEN');
     assert.equal(twoTone850.rdwKleur, 'ORANJE');
-    assert.equal(twoTone850.displayName, 'Oranje (tweekleurig / bedrijfskleur)');
+    assert.equal(twoTone850.displayName, 'Oranje · tweekleurig / bedrijfskleur');
 
     // Vehicle-specific picker for 1996 850 ORANJE excludes 435 Saffron
     const picker850Orange = getP80ColorsForVehicle('ORANJE', '850', 1996).map((c) => c.code);
@@ -103,45 +113,45 @@ describe('P80 Colors & RDW Color Mapping', () => {
 
     const v70rBlue98 = resolveVehicleColor('BLAUW', 'V70 R', 'V70', 1998);
     assert.equal(v70rBlue98.p80Kleur?.code, '417');
-    assert.equal(v70rBlue98.displayName, 'Nautic Blue Pearl (417)');
+    assert.equal(v70rBlue98.displayName, 'Nautic Blue Pearl · 417');
 
     const v70rBlue00 = resolveVehicleColor('BLAUW', 'V70 R AWD', 'V70', 2000);
-    assert.equal(v70rBlue00.displayName, 'Laser Blue / Nautic Blue (441 / 417)');
+    assert.equal(v70rBlue00.displayName, 'Laser Blue / Nautic Blue · 441 / 417');
 
     // Standard RDW Blauw on 850 (1992 vs 1995)
     const earlyBlue850 = resolveVehicleColor('BLAUW', '850 GLT', '850', 1992);
-    assert.equal(earlyBlue850.displayName, 'Dark Blue / Fjord Blue (406 / 415)');
+    assert.equal(earlyBlue850.displayName, 'Dark Blue / Fjord Blue · 406 / 415');
 
     const genBlue850 = resolveVehicleColor('BLAUW', '850 2.0 I 20V', '850', 1995);
     assert.equal(genBlue850.rdwKleur, 'BLAUW');
-    assert.equal(genBlue850.displayName, 'Nautic Blue / Midnight Blue (417 / 604)');
+    assert.equal(genBlue850.displayName, 'Nautic Blue / Midnight Blue · 417 / 604');
     assert.equal(genBlue850.p80Kleur, undefined);
     assert.ok(genBlue850.hex);
 
     // Standard RDW Groen on V70 (1998 vs 2000)
     const genGreenV7098 = resolveVehicleColor('GROEN', 'V70 2.5', 'V70', 1998);
-    assert.equal(genGreenV7098.displayName, 'Dark Olive / Tropic Green (421 / 412)');
+    assert.equal(genGreenV7098.displayName, 'Dark Olive / Tropic Green · 421 / 412');
 
     const genGreenV7000 = resolveVehicleColor('GROEN', 'V70 2.4', 'V70', 2000);
-    assert.equal(genGreenV7000.displayName, 'Dark Olive / Scarab Green (421 / 447)');
+    assert.equal(genGreenV7000.displayName, 'Dark Olive / Scarab Green · 421 / 447');
 
-    // Green 850 T-5R is uniquely Dark Olive Pearl (421)
+    // Green 850 T-5R is uniquely Dark Olive Pearl · 421
     const greenT5r = resolveVehicleColor('GROEN', '850 T5 R 2.3', '850', 1995);
     assert.equal(greenT5r.rdwKleur, 'GROEN');
     assert.equal(greenT5r.p80Kleur?.code, '421');
-    assert.equal(greenT5r.displayName, 'Dark Olive Pearl (421)');
+    assert.equal(greenT5r.displayName, 'Dark Olive Pearl · 421');
 
-    // C70 1998-2000 registered as GEEL or BRUIN maps to SAFFRAAN / Saffron Pearl (435),
-    // whereas 2002 C70 registered as GEEL maps to Maya Yellow Pearl (451)
+    // C70 1998-2000 registered as GEEL or BRUIN maps to SAFFRAAN / Saffron Pearl · 435,
+    // whereas 2002 C70 registered as GEEL maps to Maya Yellow Pearl · 451
     const c70Geel98 = resolveVehicleColor('GEEL', 'C70', 'C70', 1998);
     assert.equal(c70Geel98.rdwKleur, 'SAFFRAAN');
     assert.equal(c70Geel98.p80Kleur?.code, '435');
-    assert.equal(c70Geel98.displayName, 'Saffron Pearl (435)');
+    assert.equal(c70Geel98.displayName, 'Saffron Pearl · 435');
 
     const c70Geel02 = resolveVehicleColor('GEEL', 'C70', 'C70', 2002);
     assert.equal(c70Geel02.rdwKleur, 'GEEL');
     assert.equal(c70Geel02.p80Kleur?.code, '451');
-    assert.equal(c70Geel02.displayName, 'Maya Yellow Pearl (451)');
+    assert.equal(c70Geel02.displayName, 'Maya Yellow Pearl · 451');
 
     const c70Bruin99 = resolveVehicleColor('BRUIN', 'C70', 'C70', 1999);
     assert.equal(c70Bruin99.rdwKleur, 'SAFFRAAN');
@@ -155,7 +165,7 @@ describe('P80 Colors & RDW Color Mapping', () => {
     // C70 registered as BEIGE in RDW stays BEIGE and displays champagne/sandstone factory codes (437 / 425)
     const c70Beige = resolveVehicleColor('BEIGE', 'C70 COUPE', 'C70', 1999);
     assert.equal(c70Beige.rdwKleur, 'BEIGE');
-    assert.equal(c70Beige.displayName, 'Sandstone / Champagne Metallic (437 / 425)');
+    assert.equal(c70Beige.displayName, 'Sandstone / Champagne Metallic · 437 / 425');
     assert.equal(c70Beige.hex, '#D4B996');
 
     const beigeOptions = getP80ColorsForRdw('BEIGE').map((c) => c.code);
