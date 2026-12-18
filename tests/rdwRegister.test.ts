@@ -912,5 +912,18 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.notEqual(fullGfk.car.specialeEditie, 'R', '1994 850 can never be an R');
     assert.equal(fullGfk.car.specialeEditie, 'T5');
     assert.equal(fullGfk.car.motorcode, 'B5234T');
+
+    // 20. Uitvoering / Editie filters: zuiver onderscheid tussen T-5R, R en T5
+    assert.equal(matchesRegisterFilters(regItT5r, { editie: 'T-5R' }), true);
+    assert.equal(matchesRegisterFilters(regItT5r, { editie: 'R' }), false);
+    assert.equal(matchesRegisterFilters(regItT5r, { editie: 'T5' }), false);
+
+    assert.equal(matchesRegisterFilters(reg850RAuto, { editie: 'R' }), true);
+    assert.equal(matchesRegisterFilters(reg850RAuto, { editie: 'T-5R' }), false);
+    assert.equal(matchesRegisterFilters(reg850RAuto, { editie: 'T5' }), false);
+
+    assert.equal(matchesRegisterFilters(regRegular20T5, { editie: 'T5' }), true);
+    assert.equal(matchesRegisterFilters(regRegular20T5, { editie: 'T-5R' }), false);
+    assert.equal(matchesRegisterFilters(regRegular20T5, { editie: 'R' }), false);
   });
 });

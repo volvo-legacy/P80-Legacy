@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
     kleur: sp.get('kleur') || 'ALL',
     motor: sp.get('motor') || 'ALL',
     transmissie: sp.get('transmissie') || 'ALL',
+    editie: sp.get('editie') || 'ALL',
     bouwjaarVan: sp.get('bouwjaarVan') || '',
     bouwjaarTot: sp.get('bouwjaarTot') || '',
     herkomst: sp.get('herkomst') || 'ALL',

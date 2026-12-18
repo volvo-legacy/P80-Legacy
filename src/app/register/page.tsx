@@ -92,6 +92,7 @@ function RegisterContent() {
   const [carrosserie, setCarrosserie] = useState<string>(
     searchParams.get('carrosserie')?.toLowerCase() || 'ALL'
   );
+  const [editie, setEditie] = useState<string>(searchParams.get('editie')?.toUpperCase() || 'ALL');
   const [apk, setApk] = useState<string>(searchParams.get('apk')?.toUpperCase() || 'ALL');
   const [kleur, setKleur] = useState<string>(searchParams.get('kleur')?.toUpperCase() || 'ALL');
   const [motor, setMotor] = useState<string>(searchParams.get('motor')?.toUpperCase() || 'ALL');
@@ -147,6 +148,8 @@ function RegisterContent() {
     }
     const a = searchParams.get('apk');
     if (a === 'MET_APK' || a === 'ZONDER_APK' || a === 'PROJECT') setApk(a);
+    const ed = searchParams.get('editie');
+    if (ed) setEditie(ed.toUpperCase());
     const k = searchParams.get('kleur');
     if (k) setKleur(k.toUpperCase());
     setPage(1);
@@ -191,6 +194,7 @@ function RegisterContent() {
       q: debouncedQuery,
       model,
       carrosserie,
+      editie,
       apk,
       kleur,
       motor,
@@ -206,6 +210,7 @@ function RegisterContent() {
       debouncedQuery,
       model,
       carrosserie,
+      editie,
       apk,
       kleur,
       motor,
@@ -231,6 +236,8 @@ function RegisterContent() {
           params.set('model', activeFilters.model);
         if (activeFilters.carrosserie && activeFilters.carrosserie !== 'ALL')
           params.set('carrosserie', activeFilters.carrosserie);
+        if (activeFilters.editie && activeFilters.editie !== 'ALL')
+          params.set('editie', activeFilters.editie);
         if (activeFilters.apk && activeFilters.apk !== 'ALL') params.set('apk', activeFilters.apk);
         if (activeFilters.kleur && activeFilters.kleur !== 'ALL')
           params.set('kleur', activeFilters.kleur);
@@ -370,6 +377,7 @@ function RegisterContent() {
     Boolean(searchInput.trim()) ||
     model !== 'ALL' ||
     carrosserie !== 'ALL' ||
+    editie !== 'ALL' ||
     apk !== 'ALL' ||
     kleur !== 'ALL' ||
     motor !== 'ALL' ||
@@ -384,6 +392,7 @@ function RegisterContent() {
     setDebouncedQuery('');
     setModel('ALL');
     setCarrosserie('ALL');
+    setEditie('ALL');
     setApk('ALL');
     setKleur('ALL');
     setMotor('ALL');
@@ -535,7 +544,7 @@ function RegisterContent() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-xs">
           <div className="space-y-1">
             <label className="text-neutral-500 block">{tr('Carrosserie', 'Body style')}</label>
             <select
@@ -551,6 +560,27 @@ function RegisterContent() {
               <option value="sedan">{tr('Sedan', 'Saloon / Sedan')}</option>
               <option value="coupe">Coupé</option>
               <option value="cabriolet">{tr('Cabriolet', 'Convertible')}</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-neutral-500 block">
+              {tr('Uitvoering / Editie', 'Trim / Edition')}
+            </label>
+            <select
+              value={editie}
+              onChange={(e) => {
+                setEditie(e.target.value);
+                setPage(1);
+              }}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-sm px-2.5 py-2 text-white focus:outline-none focus:border-white"
+            >
+              <option value="ALL">{tr('Alle uitvoeringen', 'All trims')}</option>
+              <option value="T-5R">T-5R</option>
+              <option value="R">R (850 R / V70 R / S70 R)</option>
+              <option value="T5">{tr('T5 / Turbo', 'T5 / Turbo')}</option>
+              <option value="AWD">{tr('AWD / Cross Country', 'AWD / Cross Country')}</option>
+              <option value="CLASSIC">{tr('Standaard / GLT', 'Standard / GLT')}</option>
             </select>
           </div>
 
@@ -821,12 +851,34 @@ function RegisterContent() {
                   </div>
 
                   <div className="md:col-span-3 min-w-0">
-                    <Link
-                      href={`/auto/${v.cleanKenteken}`}
-                      className="text-sm text-white hover:underline underline-offset-4 decoration-neutral-600 truncate block"
-                    >
-                      {v.handelsbenaming}
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/auto/${v.cleanKenteken}`}
+                        className="text-sm text-white hover:underline underline-offset-4 decoration-neutral-600 truncate block"
+                      >
+                        {v.handelsbenaming}
+                      </Link>
+                      {v.specialeEditie === 'T-5R' && (
+                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-sm bg-amber-500/20 text-amber-300 border border-amber-500/40 tracking-wider">
+                          T-5R
+                        </span>
+                      )}
+                      {v.specialeEditie === 'R' && (
+                        <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-sm bg-rose-500/20 text-rose-300 border border-rose-500/40 tracking-wider">
+                          {v.model === '850' ? '850 R' : `${v.model} R`}
+                        </span>
+                      )}
+                      {v.specialeEditie === 'T5' && (
+                        <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-sm bg-sky-500/15 text-sky-300 border border-sky-500/30 tracking-wider">
+                          T5
+                        </span>
+                      )}
+                      {v.specialeEditie === 'AWD / Cross Country' && (
+                        <span className="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-sm bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 tracking-wider">
+                          AWD
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-neutral-500">
                       Volvo {v.model} · {tr('Toelating', 'First reg.')} {v.datumEersteToelating}
                     </div>

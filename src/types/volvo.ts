@@ -81,6 +81,8 @@ export interface RdwRegisterVehicle {
   cleanKenteken: string;
   model: VolvoModel;
   handelsbenaming: string;
+  uitvoering?: string;
+  specialeEditie?: SpecialeEditie;
   carrosserie: string;
   motorLabel: string;
   transmissie: 'HANDGESCHAKELD' | 'AUTOMAAT' | 'ONBEKEND';
@@ -107,6 +109,7 @@ export interface RdwRegisterFilters {
   kleur?: string;
   motor?: string;
   transmissie?: string;
+  editie?: string;
   bouwjaarVan?: string;
   bouwjaarTot?: string;
   herkomst?: string;

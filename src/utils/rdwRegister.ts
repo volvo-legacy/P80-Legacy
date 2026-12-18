@@ -1150,12 +1150,26 @@ export function mapRdwRowToRegisterVehicle(
 
   // Verrijk handelsbenaming wanneer RDW enkel modelnaam ("850", "V70") óf onvolledige importnaam
   // (zoals "850 T5 2.0" / "850 TURBO" bij een echte T-5R of R) heeft opgeslagen
+  const isRName = hasRInName(hName);
   const bareModelHb = hName === model || hName === `VOLVO ${model}`;
   const isUpgradedSpecialEdition =
     Boolean(vSpec) &&
     ((vSpec!.edition === 'T-5R' && !isT5RName) ||
-      (vSpec!.edition === 'R' && !hasRInName(hName)) ||
+      (vSpec!.edition === 'R' && !isRName) ||
       (vSpec!.edition === 'AWD / Cross Country' && !/\b(AWD|XC|CROSS)\b/.test(hName)));
+
+  const specialeEditie: SpecialeEditie =
+    vSpec && vSpec.edition !== 'Classic'
+      ? vSpec.edition
+      : isT5RName
+      ? 'T-5R'
+      : isRName
+      ? 'R'
+      : hName.includes('XC') || hName.includes('CROSS COUNTRY')
+      ? 'AWD / Cross Country'
+      : hName.includes('T5') || hName.includes('T-5') || hName.includes('TURBO')
+      ? 'T5'
+      : 'Classic';
 
   const handelsbenaming =
     (bareModelHb || isUpgradedSpecialEdition) && vSpec
@@ -1167,6 +1181,8 @@ export function mapRdwRowToRegisterVehicle(
     cleanKenteken: clean,
     model,
     handelsbenaming,
+    uitvoering: vSpec?.trim,
+    specialeEditie,
     carrosserie,
     motorLabel,
     transmissie,
@@ -1245,6 +1261,8 @@ export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle 
     cleanKenteken: car.cleanKenteken,
     model: car.model,
     handelsbenaming,
+    uitvoering: car.uitvoering,
+    specialeEditie: car.specialeEditie,
     carrosserie: normalizeCarrosserieLabel(car.rdwGegevens.inrichting),
     motorLabel: car.motor,
     transmissie: isAuto ? 'AUTOMAAT' : isManual ? 'HANDGESCHAKELD' : 'ONBEKEND',
@@ -1334,6 +1352,28 @@ export function matchesRegisterFilters(
   const transmissie = (filters.transmissie || 'ALL').toUpperCase();
   if (transmissie === 'HANDGESCHAKELD' && v.transmissie !== 'HANDGESCHAKELD') return false;
   if (transmissie === 'AUTOMAAT' && v.transmissie !== 'AUTOMAAT') return false;
+
+  const editie = (filters.editie || 'ALL').toUpperCase();
+  if (editie !== 'ALL') {
+    const hb = v.handelsbenaming.toUpperCase();
+    const ed = v.specialeEditie;
+    if (editie === 'T-5R' || editie === 'T5R') {
+      if (ed !== 'T-5R' && !hasT5RInName(hb)) return false;
+    } else if (editie === 'R') {
+      if (ed !== 'R' && !hasRInName(hb)) return false;
+    } else if (editie === 'T5' || editie === 'TURBO') {
+      const isPlainT5 =
+        ed === 'T5' ||
+        ((hb.includes('T5') || hb.includes('T-5') || hb.includes('TURBO')) &&
+          ed !== 'T-5R' &&
+          ed !== 'R');
+      if (!isPlainT5) return false;
+    } else if (editie === 'AWD' || editie === 'XC') {
+      if (ed !== 'AWD / Cross Country' && !/\b(AWD|XC|CROSS)\b/i.test(hb)) return false;
+    } else if (editie === 'CLASSIC') {
+      if (ed && ed !== 'Classic') return false;
+    }
+  }
 
   if (filters.bouwjaarVan && /^\d{4}$/.test(filters.bouwjaarVan)) {
     if (v.bouwjaar < parseInt(filters.bouwjaarVan, 10)) return false;
