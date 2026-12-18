@@ -596,59 +596,9 @@ export const VolvoStore = {
           }
         }
 
-        // Koppel afbeeldingen op historische tijdlijnregels 1-op-1 aan bijbehorende foto's (op datum, jaar of chronologische volgorde)
-        if (snap.timeline !== null && snap.photos !== null) {
-          const photosByPlate = new Map<string, FotoItem[]>();
-          for (const p of snap.photos) {
-            const ck = cleanKenteken(p.carKenteken);
-            if (!ck || !p.url) continue;
-            if (!photosByPlate.has(ck)) photosByPlate.set(ck, []);
-            photosByPlate.get(ck)!.push(p);
-          }
-
-          snap.timeline = snap.timeline.map((ev) => {
-            if (ev.type === 'foto') {
-              const ck = cleanKenteken(ev.carKenteken);
-              const carPhotos = photosByPlate.get(ck) || [];
-              if (carPhotos.length === 0) return ev;
-
-              // 1. Als de tijdlijnregel al een geldige afbeeldings-URL heeft die in carPhotos voorkomt, behoud die
-              if (ev.afbeeldingen?.[0]) {
-                const urlMatch = carPhotos.find((p) => p.url === ev.afbeeldingen![0]);
-                if (urlMatch) return ev;
-              }
-
-              // 2. Zoek op titel (bijv. "2000" of "2001")
-              const cleanTitleSuffix = ev.titel.replace(/^Foto toegevoegd:\s*/i, '').trim();
-              if (cleanTitleSuffix) {
-                const titleMatch = carPhotos.find(
-                  (p) =>
-                    p.titel.toLowerCase() === cleanTitleSuffix.toLowerCase() ||
-                    p.titel.toLowerCase().includes(cleanTitleSuffix.toLowerCase())
-                );
-                if (titleMatch) {
-                  return { ...ev, afbeeldingen: [titleMatch.url] };
-                }
-              }
-
-              // 3. Zoek op exacte datum of jaartal
-              const dateMatch = carPhotos.find(
-                (p) => p.datum === ev.datum || p.jaar === ev.jaar
-              );
-              if (dateMatch) {
-                return { ...ev, afbeeldingen: [dateMatch.url] };
-              }
-
-              // Alleen als er in totaal maar 1 foto voor deze auto bestaat, mag die als fallback dienen
-              if (carPhotos.length === 1) {
-                return { ...ev, afbeeldingen: [carPhotos[0].url] };
-              }
-
-              // Geen willekeurige duplicaten als er meerdere foto's zijn en er geen match is
-              return { ...ev, afbeeldingen: [] };
-            }
-            return ev;
-          });
+        // Laat losse foto-toevoegingen weg uit de tijdlijn (de tijdlijn focust puur op eigenaren, onderhoud, modificaties, schade, verhalen, projecten en sloop)
+        if (snap.timeline !== null) {
+          snap.timeline = snap.timeline.filter((ev) => ev.type !== 'foto');
         }
 
         // 5. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache,
@@ -756,10 +706,12 @@ export const VolvoStore = {
 
         if (snap.notifications !== null) {
           const readSet = new Set(safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []));
-          const hydratedNotifs = snap.notifications.map((n) => ({
-            ...n,
-            gelezen: readSet.has(n.id),
-          }));
+          const hydratedNotifs = snap.notifications
+            .filter((n) => n.type !== 'foto')
+            .map((n) => ({
+              ...n,
+              gelezen: readSet.has(n.id),
+            }));
           if (safeSetSilent(STORAGE_KEYS.NOTIFICATIONS, hydratedNotifs)) {
             anyChanged = true;
           }
@@ -818,7 +770,7 @@ export const VolvoStore = {
     const clean = cleanKenteken(kenteken);
     const all = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
     return all
-      .filter((e) => cleanKenteken(e.carKenteken) === clean)
+      .filter((e) => cleanKenteken(e.carKenteken) === clean && e.type !== 'foto')
       .sort((a, b) => b.jaar - a.jaar);
   },
 
@@ -876,7 +828,9 @@ export const VolvoStore = {
   getNotifications(): Melding[] {
     const raw = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
     const readIds = new Set(safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []));
-    return raw.map((n) => (readIds.has(n.id) ? { ...n, gelezen: true } : n));
+    return raw
+      .filter((n) => n.type !== 'foto')
+      .map((n) => (readIds.has(n.id) ? { ...n, gelezen: true } : n));
   },
 
   getCurrentUser(): GebruikerProfiel | null {
@@ -1446,24 +1400,6 @@ export const VolvoStore = {
     safeSet(STORAGE_KEYS.PHOTOS, [newPhoto, ...photos]);
     syncPhotoToSupabase(newPhoto).catch(() => {});
 
-    // Timeline event
-    const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
-    const newEvent: TimelineEvent = {
-      id: `tl-${Date.now()}`,
-      carKenteken: data.kenteken,
-      jaar: data.jaar,
-      datum: data.datum,
-      type: 'foto',
-      titel: `Foto toegevoegd: ${data.titel}`,
-      omschrijving: data.omschrijving,
-      auteur,
-      auteurRol: 'Lid',
-      badge: 'Nieuwe Foto',
-      afbeeldingen: data.url ? [data.url] : undefined,
-    };
-    safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
-    syncTimelineEventToSupabase(newEvent).catch(() => {});
-
     const existingCar = this.getCar(data.kenteken);
     if (existingCar && (!existingCar.heroImage || existingCar.isRdwRegisterOnly)) {
       this.saveCar({
@@ -1474,12 +1410,6 @@ export const VolvoStore = {
     }
 
     this.recalculateCarStats(data.kenteken, { foto: 1 });
-    this.addNotification({
-      kenteken: data.kenteken,
-      titel: 'Nieuwe foto toegevoegd',
-      bericht: `${auteur} heeft een nieuwe foto geplaatst: "${data.titel}".`,
-      type: 'foto',
-    });
   },
 
   /**
@@ -2406,7 +2336,9 @@ export const VolvoStore = {
   },
 
   getAllTimeline(): TimelineEvent[] {
-    return safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
+    return safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS).filter(
+      (e) => e.type !== 'foto'
+    );
   },
 
   updateOwnerVerification(

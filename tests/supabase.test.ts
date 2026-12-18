@@ -106,6 +106,14 @@ describe('Supabase Client & Media Fallback', () => {
 
     const photo = VolvoStore.getAllPhotos().find((p) => p.titel === 'Test V70 R');
     assert.ok(photo);
+    assert.equal(
+      VolvoStore.getTimeline('SL-HL-86').some((e) => e.type === 'foto'),
+      false
+    );
+    assert.equal(
+      VolvoStore.getNotifications().some((n) => n.type === 'foto'),
+      false
+    );
 
     const linkRes = VolvoStore.linkContributionToAccount(
       'foto',

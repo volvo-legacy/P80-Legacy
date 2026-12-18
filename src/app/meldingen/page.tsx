@@ -10,7 +10,7 @@ import { cleanKenteken } from '@/utils/kenteken';
 import { sanitizeNotificationMessage } from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-type FilterType = 'alle' | 'ongelezen' | 'eigenaar' | 'foto' | 'onderhoud' | 'claim';
+type FilterType = 'alle' | 'ongelezen' | 'eigenaar' | 'onderhoud' | 'claim';
 
 export default function MeldingenPage() {
   const { tr, tVal } = useLanguage();
@@ -73,8 +73,8 @@ export default function MeldingenPage() {
             </h1>
             <p className="text-sm text-neutral-400 leading-relaxed">
               {tr(
-                "Met een account kun je P80 Volvo's volgen en updates ontvangen zodra er nieuwe foto's, onderhoud of eigenaren worden geregistreerd.",
-                'Create an account to follow P80 Volvos and receive updates whenever new photos, maintenance records or owners are added.'
+                "Met een account kun je P80 Volvo's volgen en updates ontvangen zodra er eigenaren, onderhoud, modificaties, schade of verhalen worden geregistreerd.",
+                'Create an account to follow P80 Volvos and receive updates whenever owners, maintenance records, modifications, damage or stories are added.'
               )}
             </p>
           </div>
@@ -93,7 +93,6 @@ export default function MeldingenPage() {
   const filteredNotifs = notifications.filter((n) => {
     if (activeFilter === 'ongelezen') return !n.gelezen;
     if (activeFilter === 'eigenaar') return n.type === 'eigenaar';
-    if (activeFilter === 'foto') return n.type === 'foto';
     if (activeFilter === 'onderhoud') return n.type === 'onderhoud';
     if (activeFilter === 'claim') return n.type === 'claim';
     return true;
@@ -141,7 +140,6 @@ export default function MeldingenPage() {
             { id: 'alle', label: `${tr('Alle', 'All')} (${notifications.length})` },
             { id: 'ongelezen', label: `${tr('Ongelezen', 'Unread')} (${unreadTotal})` },
             { id: 'eigenaar', label: tr('Eigenaren', 'Owners') },
-            { id: 'foto', label: tr("Foto's", 'Photos') },
             { id: 'onderhoud', label: tr('Onderhoud', 'Maintenance') },
             { id: 'claim', label: 'Claims' },
           ] as const
