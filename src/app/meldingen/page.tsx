@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CheckCheck } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { GebruikerProfiel, Melding } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
@@ -127,9 +127,10 @@ export default function MeldingenPage() {
           <button
             type="button"
             onClick={handleMarkAllRead}
-            className="border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white px-4 py-2 rounded-sm text-xs self-start sm:self-auto transition-colors"
+            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2.5 rounded-sm text-xs self-start sm:self-auto transition-colors cursor-pointer"
           >
-            {tr('Alles als gelezen markeren', 'Mark all as read')}
+            <CheckCheck className="w-4 h-4" />
+            <span>{tr('Alles als gelezen markeren', 'Mark all as read')}</span>
           </button>
         )}
       </div>
@@ -158,6 +159,28 @@ export default function MeldingenPage() {
           </button>
         ))}
       </div>
+
+      {unreadTotal > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-neutral-900/60 border border-neutral-800 rounded-sm text-xs text-neutral-300">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-white shrink-0" />
+            <span>
+              {tr(
+                `Je hebt ${unreadTotal} ongelezen ${unreadTotal === 1 ? 'melding' : 'meldingen'}.`,
+                `You have ${unreadTotal} unread ${unreadTotal === 1 ? 'notification' : 'notifications'}.`
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            className="inline-flex items-center gap-1.5 text-white hover:underline underline-offset-4 font-medium self-start sm:self-auto cursor-pointer"
+          >
+            <CheckCheck className="w-3.5 h-3.5" />
+            <span>{tr('Nu alles als gelezen markeren', 'Mark all as read now')}</span>
+          </button>
+        </div>
+      )}
 
       {filteredNotifs.length === 0 ? (
         <p className="py-12 border-y border-neutral-800 text-sm text-neutral-500">
