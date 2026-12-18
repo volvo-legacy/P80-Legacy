@@ -264,6 +264,13 @@ describe('Supabase Client & Media Fallback', () => {
     });
     assert.equal(scrap.verificatieStatus, 'geverifieerd');
 
+    // Er wordt direct een volwaardige historische autopagina aangemaakt
+    const historicalCar = VolvoStore.getCar('XX-99-YY');
+    assert.ok(historicalCar);
+    assert.equal(historicalCar.cleanKenteken, 'XX99YY');
+    assert.equal(historicalCar.apkStatus, 'Gesloopt / Gedemonteerd');
+    assert.equal(historicalCar.apkIsGeldig, false);
+
     // Admin kan sloopmelding en eigenaar bijwerken
     VolvoStore.updateScrapped(scrap.id, { reden: 'Gedemonteerd / donorauto', jaar: 2025 });
     const updatedScrap = VolvoStore.getScrappedRecord('XX-99-YY');

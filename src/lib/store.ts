@@ -2963,6 +2963,99 @@ export const VolvoStore = {
       type: 'sloop',
     });
 
+    // Maak of activeer direct de autopagina in het archief
+    const existingCar = this.getCar(clean);
+    if (!existingCar) {
+      const isEstate = data.model === '850' || data.model === 'V70';
+      const isCoupe = data.model === 'C70';
+      const inrichting = isEstate ? 'Stationwagen' : isCoupe ? 'Coupé' : 'Sedan';
+      const cleanUitvoering = data.handelsbenaming
+        ? data.handelsbenaming
+            .replace(new RegExp(`^Volvo\\s+${data.model}\\s*`, 'i'), '')
+            .trim() || data.model
+        : `${data.model} (Historisch)`;
+
+      const historicalCar: VolvoCar = {
+        kenteken: formatted,
+        cleanKenteken: clean,
+        model: data.model,
+        generatie: 'P80',
+        uitvoering: cleanUitvoering,
+        bouwjaar: data.bouwjaar || 1999,
+        kleur: 'Onbekend · Historisch',
+        kleurcode: '#6B7280',
+        motor: 'P80 5-cilinder',
+        motorType: 'Atmosferisch',
+        aandrijving: 'FWD',
+        brandstof: 'Benzine',
+        transmissie: 'Niet geregistreerd',
+        apkStatus: 'Gesloopt / Gedemonteerd',
+        apkGeldigTot: `${data.jaar}0101`,
+        apkIsGeldig: false,
+        tellerstandOordeel: 'Geen oordeel',
+        historieScore: 20,
+        heroImage: data.bewijsFotoUrl || '',
+        isRdwRegisterOnly: false,
+        specsGeverifieerdDoorEigenaar: false,
+        laatstBijgewerkt: 'Zojuist',
+        statistieken: {
+          bekendeEigenaren: 0,
+          aantalFotos: data.bewijsFotoUrl ? 1 : 0,
+          aantalOnderhoud: 0,
+          aantalModificaties: 0,
+          aantalVerhalen: 0,
+          aantalDocumenten: 0,
+        },
+        volgersAantal: 0,
+        rdwGegevens: {
+          datumEersteToelating: `${data.bouwjaar || 1999}-01-01`,
+          datumEersteTenaamstellingInNL: `${data.bouwjaar || 1999}-01-01`,
+          aantalCilinders: 5,
+          cilinderinhoud: '2435 cc',
+          massaRijklaar: 1550,
+          vermogenKw: 0,
+          vermogenPk: 0,
+          wielbasis: 266,
+          inrichting,
+          handelsbenaming: data.handelsbenaming || `VOLVO ${data.model}`,
+          aantalDeuren: isCoupe ? 2 : 4,
+        },
+      };
+      this.saveCar(historicalCar);
+    } else {
+      this.saveCar({
+        ...existingCar,
+        apkStatus: 'Gesloopt / Gedemonteerd',
+        apkIsGeldig: false,
+        isRdwRegisterOnly: false,
+        heroImage: existingCar.heroImage || data.bewijsFotoUrl || '',
+        laatstBijgewerkt: 'Zojuist',
+      });
+    }
+
+    // Neem eventuele bewijsfoto automatisch op in de fotos-collectie
+    if (data.bewijsFotoUrl) {
+      const photos = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
+      const photoItem: FotoItem = {
+        id: `photo-scrap-${record.id}`,
+        carKenteken: formatted,
+        userId: currentUser?.id,
+        userEmail: currentUser?.email,
+        jaar: data.jaar,
+        datum: data.datum,
+        titel: `Sloop / Demontage: ${data.reden}`,
+        omschrijving: data.toelichting || `Foto bij sloopmelding door ${record.gemeldDoor}`,
+        url: data.bewijsFotoUrl,
+        toegevoegdDoor: record.gemeldDoor,
+        tijdperk: `${data.jaar} - Sloop / Demontage`,
+      };
+      safeSet(
+        STORAGE_KEYS.PHOTOS,
+        [photoItem, ...photos.filter((p) => p.url !== data.bewijsFotoUrl)]
+      );
+      syncPhotoToSupabase(photoItem).catch(() => {});
+    }
+
     return record;
   },
 

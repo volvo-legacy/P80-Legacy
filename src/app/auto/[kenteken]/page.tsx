@@ -255,40 +255,85 @@ function AutoDetailContent({
   }
 
   if (notFoundError || !car) {
+    const isValidPlateFormat = clean.length >= 4 && clean.length <= 8;
     return (
-      <div className="flex-1 max-w-xl mx-auto px-4 py-24 text-center space-y-6">
+      <div className="flex-1 max-w-xl mx-auto px-4 py-16 sm:py-20 text-center space-y-8">
         <div className="space-y-2">
           <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
-            {tr('Niet gevonden', 'Not found')}
+            {tr('Niet actief in RDW', 'Not active in RDW')}
           </div>
           <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
             {tr(
-              `Geen P80 gevonden voor ${formatKenteken(clean)}`,
-              `No P80 found for ${formatKenteken(clean)}`
+              `${formatKenteken(clean)} staat niet meer actief in het RDW-register`,
+              `${formatKenteken(clean)} is no longer active in RDW records`
             )}
           </h1>
-          <p className="text-sm text-neutral-400 leading-relaxed">
-            {notFoundError ||
-              tr(
-                `Het kenteken ${formatKenteken(clean)} is niet bekend in het RDW-register of behoort niet tot het P80-platform.`,
-                `License plate ${formatKenteken(clean)} is not found in the Dutch RDW register or does not belong to the P80 platform.`
-              )}
+          <p className="text-sm text-neutral-400 leading-relaxed max-w-md mx-auto">
+            {tr(
+              'Dit kenteken is niet meer vindbaar in de openbare RDW-database. Dit gebeurt zodra een auto definitief is afgemeld als gesloopt, gedemonteerd of geëxporteerd.',
+              'This license plate is no longer found in public RDW Open Data. This happens once a vehicle has been permanently deregistered as scrapped, dismantled or exported.'
+            )}
           </p>
         </div>
+
+        {isValidPlateFormat && (
+          <div className="border border-neutral-800 bg-neutral-900/40 p-6 rounded-sm space-y-4 text-left">
+            <div className="space-y-1">
+              <div className="text-xs uppercase tracking-[0.14em] text-neutral-300 font-medium">
+                {tr('Geschiedenis bewaren in P80 Legacy', 'Preserve vehicle history')}
+              </div>
+              <p className="text-xs text-neutral-400 leading-relaxed">
+                {tr(
+                  'Is deze Volvo gesloopt of was dit ooit jouw P80? Leg hem hier vast in het archief, zodat eerdere foto’s, herinneringen en oud-eigenaren bewaard blijven.',
+                  'Was this Volvo scrapped or did you once own it? Record it here in the archive so period photos, memories and former owners are preserved.'
+                )}
+              </p>
+            </div>
+
+            <div className="pt-2 flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={openScrapModal}
+                className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2.5 rounded-sm text-xs transition-colors flex items-center justify-center gap-2"
+              >
+                <span>
+                  {tr(
+                    'Leg deze gesloopte Volvo vast in het archief',
+                    'Record this scrapped Volvo in the archive'
+                  )}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="pt-2 flex justify-center gap-3 text-xs">
           <Link
             href="/register"
-            className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm transition-colors"
+            className="border border-neutral-800 hover:border-neutral-600 text-neutral-300 px-4 py-2 rounded-sm transition-colors"
           >
             {tr('Overlevingsregister', 'Survival Register')}
           </Link>
           <Link
-            href="/"
-            className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 px-5 py-2.5 rounded-sm transition-colors"
+            href="/zoeken"
+            className="border border-neutral-800 hover:border-neutral-600 text-neutral-300 px-4 py-2 rounded-sm transition-colors"
           >
-            {tr('Naar Home', 'Back to Home')}
+            {tr('Ander kenteken zoeken', 'Search another plate')}
           </Link>
         </div>
+
+        <ReportScrappedModal
+          isOpen={isScrapModalOpen}
+          onClose={() => setIsScrapModalOpen(false)}
+          onSuccess={loadData}
+          initialVehicle={{
+            kenteken: formatKenteken(clean),
+            model: 'V70',
+            handelsbenaming: `Volvo V70 (${formatKenteken(clean)})`,
+            bouwjaar: 1999,
+            apkIsGeldig: false,
+          }}
+        />
       </div>
     );
   }
