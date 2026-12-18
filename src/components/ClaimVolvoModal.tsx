@@ -11,7 +11,6 @@ import {
   SpecialeEditie,
   TransmissieType,
   VehicleSpecsDraft,
-  VerificationLevel,
   VolvoModel,
 } from '@/types/volvo';
 import { ClaimSlotPreset } from '@/utils/ownerSlots';
@@ -72,7 +71,6 @@ export function ClaimVolvoModal({
   const [periode, setPeriode] = useState('2018 - heden');
   const [isHuidig, setIsHuidig] = useState(true);
   const [slotType, setSlotType] = useState<OwnerSlotType>('huidig');
-  const [verificatieNiveau, setVerificatieNiveau] = useState<VerificationLevel>(1);
   const [bewijsOmschrijving, setBewijsOmschrijving] = useState('');
 
   // Stap 2: Losse Voertuig-Check
@@ -252,7 +250,6 @@ export function ClaimVolvoModal({
         periode,
         isHuidig,
         slotType,
-        verificatieNiveau,
         bewijsOmschrijving: bewijsOmschrijving.trim() || undefined,
         specsDraft: draft,
       });
@@ -383,61 +380,6 @@ export function ClaimVolvoModal({
                     className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2.5 text-sm text-white focus:outline-none transition-colors"
                     required
                   />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs text-neutral-400">
-                  {tr('Verificatieniveau', 'Verification level')}
-                </label>
-                <div className="divide-y divide-neutral-800 border border-neutral-800 text-xs">
-                  {(
-                    [
-                      {
-                        lvl: 1 as VerificationLevel,
-                        title: tr('Niveau 1 · Niet bevestigd', 'Level 1 · Unconfirmed'),
-                        desc: tr(
-                          'Vrije registratie ter herinnering.',
-                          'Open registration for memory keeping.'
-                        ),
-                      },
-                      {
-                        lvl: 2 as VerificationLevel,
-                        title: tr('Niveau 2 · Community bevestigd', 'Level 2 · Community confirmed'),
-                        desc: tr(
-                          'Herkenbaar via clubhistorie of eerdere eigenaren.',
-                          'Recognized via club history or fellow owners.'
-                        ),
-                      },
-                      {
-                        lvl: 3 as VerificationLevel,
-                        title: tr('Niveau 3 · Geverifieerd', 'Level 3 · Verified'),
-                        desc: tr(
-                          "Onderbouwd met kentekenbewijs, factuur of historische foto's.",
-                          'Backed by registration papers, invoices or period photos.'
-                        ),
-                      },
-                    ] as const
-                  ).map((opt) => (
-                    <label
-                      key={opt.lvl}
-                      className={`flex items-start gap-3 p-3.5 cursor-pointer transition-colors ${
-                        verificatieNiveau === opt.lvl ? 'bg-neutral-900' : 'hover:bg-neutral-900/40'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="niveau"
-                        checked={verificatieNiveau === opt.lvl}
-                        onChange={() => setVerificatieNiveau(opt.lvl)}
-                        className="mt-0.5 accent-white"
-                      />
-                      <div className="space-y-0.5">
-                        <div className="text-white">{opt.title}</div>
-                        <p className="text-neutral-500">{opt.desc}</p>
-                      </div>
-                    </label>
-                  ))}
                 </div>
               </div>
 

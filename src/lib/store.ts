@@ -1792,7 +1792,7 @@ export const VolvoStore = {
     periode: string;
     isHuidig: boolean;
     slotType?: OwnerSlotType;
-    verificatieNiveau: VerificationLevel;
+    verificatieNiveau?: VerificationLevel;
     bewijsOmschrijving?: string;
     p80KleurCode?: string;
     specsDraft?: VehicleSpecsDraft;
@@ -1800,6 +1800,7 @@ export const VolvoStore = {
     const clean = cleanKenteken(data.kenteken);
     const owners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
 
+    const resolvedLevel: VerificationLevel = data.verificatieNiveau || 3;
     const labels: Record<VerificationLevel, EigenaarRecord['verificatieLabel']> = {
       1: 'Niet bevestigd',
       2: 'Community bevestigd',
@@ -1822,16 +1823,16 @@ export const VolvoStore = {
       periode: data.periode,
       isHuidig: data.isHuidig,
       slotType: resolvedSlotType,
-      verificatieNiveau: data.verificatieNiveau,
-      verificatieLabel: labels[data.verificatieNiveau],
+      verificatieNiveau: resolvedLevel,
+      verificatieLabel: labels[resolvedLevel],
       bijdragenAantal: 1,
       opmerking:
         data.bewijsOmschrijving ||
         (resolvedSlotType === 'eerste_nl'
-          ? '1e Nederlandse eigenaar geclaimd'
+          ? '1e Nederlandse eigenaar geregistreerd'
           : data.isHuidig
-          ? 'Huidige eigenaar geclaimd'
-          : 'Voormalige eigenaar geclaimd'),
+          ? 'Huidige eigenaar geregistreerd'
+          : 'Voormalige eigenaar geregistreerd'),
     };
 
     // Als er een nieuwe huidige eigenaar geclaimd wordt, zet eerdere isHuidig voor deze auto op false
@@ -1906,7 +1907,7 @@ export const VolvoStore = {
       datum: `${data.periode}`,
       type: 'eigenaar',
       titel: `Eigenaar: ${formatPublicAuthorName(data.naam)} (${roleLabel})`,
-      omschrijving: `Periode: ${data.periode}. Verificatiestatus: ${labels[data.verificatieNiveau]}.${specNote}`,
+      omschrijving: `Periode: ${data.periode}.${specNote}`,
       auteur: formatPublicAuthorName(data.naam),
       badge: 'Eigendom',
     };
@@ -2523,6 +2524,26 @@ export const VolvoStore = {
     return { ok: true, owner: newOwner };
   },
 
+  updateOwner(
+    ownerId: string,
+    patch: Partial<Pick<EigenaarRecord, 'naam' | 'periode' | 'isHuidig' | 'slotType' | 'opmerking'>>
+  ): void {
+    const all = this.getAllOwners();
+    let updatedItem: EigenaarRecord | null = null;
+    const next = all.map((o) => {
+      if (o.id !== ownerId) return o;
+      updatedItem = {
+        ...o,
+        ...patch,
+      };
+      return updatedItem;
+    });
+    safeSet(STORAGE_KEYS.OWNERS, next);
+    if (updatedItem) {
+      syncOwnerToSupabase(updatedItem).catch(() => {});
+    }
+  },
+
   deleteOwner(ownerId: string): void {
     const all = this.getAllOwners();
     const target = all.find((o) => o.id === ownerId);
@@ -2600,6 +2621,28 @@ export const VolvoStore = {
     this.syncCarStatsFromRecords(target.carKenteken);
   },
 
+  updateMaintenance(
+    maintId: string,
+    patch: Partial<
+      Pick<
+        OnderhoudRecord,
+        'onderdeel' | 'datum' | 'kilometerstand' | 'omschrijving' | 'factuurReferentie'
+      >
+    >
+  ): void {
+    const all = this.getAllMaintenance();
+    let updatedItem: OnderhoudRecord | null = null;
+    const next = all.map((m) => {
+      if (m.id !== maintId) return m;
+      updatedItem = { ...m, ...patch };
+      return updatedItem;
+    });
+    safeSet(STORAGE_KEYS.MAINTENANCE, next);
+    if (updatedItem) {
+      syncMaintenanceToSupabase(updatedItem).catch(() => {});
+    }
+  },
+
   deleteMaintenance(maintId: string): void {
     const all = this.getAllMaintenance();
     const target = all.find((m) => m.id === maintId);
@@ -2613,6 +2656,23 @@ export const VolvoStore = {
     this.syncCarStatsFromRecords(target.carKenteken);
   },
 
+  updateMod(
+    modId: string,
+    patch: Partial<Pick<ModificatieRecord, 'categorie' | 'titel' | 'datum' | 'omschrijving'>>
+  ): void {
+    const all = this.getAllMods();
+    let updatedItem: ModificatieRecord | null = null;
+    const next = all.map((m) => {
+      if (m.id !== modId) return m;
+      updatedItem = { ...m, ...patch };
+      return updatedItem;
+    });
+    safeSet(STORAGE_KEYS.MODS, next);
+    if (updatedItem) {
+      syncModToSupabase(updatedItem).catch(() => {});
+    }
+  },
+
   deleteMod(modId: string): void {
     const all = this.getAllMods();
     const target = all.find((m) => m.id === modId);
@@ -2624,6 +2684,23 @@ export const VolvoStore = {
     );
     deleteRecordFromSupabase('modifications', 'id', modId).catch(() => {});
     this.syncCarStatsFromRecords(target.carKenteken);
+  },
+
+  updateDamage(
+    damageId: string,
+    patch: Partial<Pick<SchadeRecord, 'herstelstatus' | 'datum' | 'omschrijving'>>
+  ): void {
+    const all = this.getAllDamages();
+    let updatedItem: SchadeRecord | null = null;
+    const next = all.map((d) => {
+      if (d.id !== damageId) return d;
+      updatedItem = { ...d, ...patch };
+      return updatedItem;
+    });
+    safeSet(STORAGE_KEYS.DAMAGES, next);
+    if (updatedItem) {
+      syncDamageToSupabase(updatedItem).catch(() => {});
+    }
   },
 
   deleteDamage(damageId: string): void {
@@ -2807,17 +2884,21 @@ export const VolvoStore = {
     assertAuthenticatedInBrowser(currentUser);
     const clean = cleanKenteken(data.kenteken);
 
-    const scrapCheck = this.canReportScrapped(clean);
-    if (!scrapCheck.allowed && scrapCheck.project) {
+    const scrapCheck = this.canReportScrapped(clean, data.wasApkGeldig);
+    if (!scrapCheck.allowed) {
+      if (scrapCheck.reason === 'project' && scrapCheck.project) {
+        throw new Error(
+          `Deze Volvo (${data.kenteken}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar van het project kan deze auto als gesloopt melden.`
+        );
+      }
       throw new Error(
-        `Deze Volvo (${data.kenteken}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar van het project kan deze auto als gesloopt melden.`
+        `Deze Volvo (${data.kenteken}) heeft volgens de RDW een geldige APK. Alleen de geregistreerde huidige eigenaar kan een auto met geldige APK als gesloopt of gedemonteerd afmelden.`
       );
     }
 
     const formatted = formatKenteken(clean);
     const existing = this.getAllScrapped();
     const existingRecord = existing.find((s) => s.cleanKenteken === clean);
-    const isCurrentOwner = this.isCurrentCarOwner(clean);
 
     const record: SloopMelding = {
       id: existingRecord?.id || `scrap-${Date.now()}`,
@@ -2833,7 +2914,7 @@ export const VolvoStore = {
       datum: data.datum,
       gemeldDoor: data.gemeldDoor.trim() || 'Community lid',
       bewijsFotoUrl: data.bewijsFotoUrl?.trim() || undefined,
-      verificatieStatus: isCurrentOwner ? 'geverifieerd' : 'gemeld',
+      verificatieStatus: 'geverifieerd',
     };
 
     const filtered = existing.filter((s) => s.cleanKenteken !== clean);
@@ -2882,6 +2963,23 @@ export const VolvoStore = {
     });
 
     return record;
+  },
+
+  updateScrapped(
+    scrappedId: string,
+    patch: Partial<Pick<SloopMelding, 'reden' | 'jaar' | 'toelichting' | 'gemeldDoor'>>
+  ): void {
+    const all = this.getAllScrapped();
+    let updatedItem: SloopMelding | null = null;
+    const next = all.map((s) => {
+      if (s.id !== scrappedId) return s;
+      updatedItem = { ...s, ...patch, verificatieStatus: 'geverifieerd' };
+      return updatedItem;
+    });
+    safeSet(STORAGE_KEYS.SCRAPPED, next);
+    if (updatedItem) {
+      syncScrappedToSupabase(updatedItem).catch(() => {});
+    }
   },
 
   verifyScrapped(id: string): void {
@@ -2983,11 +3081,32 @@ export const VolvoStore = {
     return { allowed: isOwner, ownerName: curOwner.naam };
   },
 
-  canReportScrapped(kenteken: string): { allowed: boolean; project?: ProjectMelding } {
-    const project = this.getProjectRecord(kenteken);
-    if (!project) return { allowed: true };
-    const isOwner = this.isProjectOwner(kenteken);
-    return { allowed: isOwner, project };
+  canReportScrapped(
+    kenteken: string,
+    hasValidApkHint?: boolean
+  ): {
+    allowed: boolean;
+    reason?: 'project' | 'apk_geldig';
+    project?: ProjectMelding;
+  } {
+    const clean = cleanKenteken(kenteken);
+    const project = this.getProjectRecord(clean);
+    if (project) {
+      const isProjOwner = this.isProjectOwner(clean);
+      if (!isProjOwner) {
+        return { allowed: false, reason: 'project', project };
+      }
+    }
+
+    const localCar = this.getCar(clean);
+    const apkIsValid =
+      typeof hasValidApkHint === 'boolean' ? hasValidApkHint : Boolean(localCar?.apkIsGeldig);
+
+    if (apkIsValid && !this.isCurrentCarOwner(clean)) {
+      return { allowed: false, reason: 'apk_geldig' };
+    }
+
+    return { allowed: true };
   },
 
   reportProject(data: {
@@ -3035,7 +3154,7 @@ export const VolvoStore = {
         periode: suggestedPeriod,
         isHuidig: true,
         slotType: 'huidig',
-        verificatieNiveau: 1,
+        verificatieNiveau: 3,
         bewijsOmschrijving: 'Aangemeld als projectauto in herstel',
       });
     }
@@ -3145,6 +3264,23 @@ export const VolvoStore = {
     });
 
     return record;
+  },
+
+  updateProject(
+    projectId: string,
+    patch: Partial<Pick<ProjectMelding, 'fase' | 'streefjaar' | 'toelichting' | 'gemeldDoor'>>
+  ): void {
+    const all = this.getAllProjects();
+    let updatedItem: ProjectMelding | null = null;
+    const next = all.map((p) => {
+      if (p.id !== projectId) return p;
+      updatedItem = { ...p, ...patch, verificatieStatus: 'geverifieerd' };
+      return updatedItem;
+    });
+    safeSet(STORAGE_KEYS.PROJECTS, next);
+    if (updatedItem) {
+      syncProjectToSupabase(updatedItem).catch(() => {});
+    }
   },
 
   verifyProject(id: string): void {

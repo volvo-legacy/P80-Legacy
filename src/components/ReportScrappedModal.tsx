@@ -86,14 +86,26 @@ export function ReportScrappedModal({
       setBouwjaar(initialVehicle.bouwjaar);
       setWasApkGeldig(initialVehicle.apkIsGeldig);
 
-      const scrapCheck = VolvoStore.canReportScrapped(initialVehicle.kenteken);
-      if (!scrapCheck.allowed && scrapCheck.project) {
-        setProjectLockError(
-          tr(
-            `Deze Volvo (${initialVehicle.kenteken}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
-            `This Volvo (${initialVehicle.kenteken}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
-          )
-        );
+      const scrapCheck = VolvoStore.canReportScrapped(
+        initialVehicle.kenteken,
+        initialVehicle.apkIsGeldig
+      );
+      if (!scrapCheck.allowed) {
+        if (scrapCheck.reason === 'project' && scrapCheck.project) {
+          setProjectLockError(
+            tr(
+              `Deze Volvo (${initialVehicle.kenteken}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+              `This Volvo (${initialVehicle.kenteken}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
+            )
+          );
+        } else if (scrapCheck.reason === 'apk_geldig') {
+          setProjectLockError(
+            tr(
+              `Deze Volvo (${initialVehicle.kenteken}) heeft volgens de RDW een geldige APK. Alleen de geregistreerde huidige eigenaar kan een auto met geldige APK als gesloopt of gedemonteerd afmelden.`,
+              `This Volvo (${initialVehicle.kenteken}) currently has a valid MOT according to RDW. Only the registered current owner can report a car with a valid MOT as scrapped.`
+            )
+          );
+        }
       }
     } else {
       setKentekenInput('');
@@ -146,6 +158,15 @@ export function ReportScrappedModal({
       setHandelsbenaming(local.rdwGegevens.handelsbenaming || local.uitvoering);
       setBouwjaar(local.bouwjaar);
       setWasApkGeldig(local.apkIsGeldig);
+      const localCheck = VolvoStore.canReportScrapped(cleanPlate, local.apkIsGeldig);
+      if (!localCheck.allowed && localCheck.reason === 'apk_geldig') {
+        setProjectLockError(
+          tr(
+            `Deze Volvo (${formatKenteken(cleanPlate)}) heeft volgens de RDW een geldige APK. Alleen de geregistreerde huidige eigenaar kan een auto met geldige APK als gesloopt of gedemonteerd afmelden.`,
+            `This Volvo (${formatKenteken(cleanPlate)}) currently has a valid MOT according to RDW. Only the registered current owner can report a car with a valid MOT as scrapped.`
+          )
+        );
+      }
       setLookupMessage(
         `${tr('Gevonden', 'Found')}: Volvo ${local.model} ${local.uitvoering} (${local.bouwjaar})`
       );
@@ -157,10 +178,20 @@ export function ReportScrappedModal({
       const res = await fetch(`/api/rdw/${cleanPlate}`);
       const data = await res.json();
       if (res.ok && data.car) {
+        const apkValid = Boolean(data.car.apkIsGeldig);
         setModel(data.car.model);
         setHandelsbenaming(data.car.rdwGegevens?.handelsbenaming || data.car.uitvoering);
         setBouwjaar(data.car.bouwjaar);
-        setWasApkGeldig(Boolean(data.car.apkIsGeldig));
+        setWasApkGeldig(apkValid);
+        const rdwCheck = VolvoStore.canReportScrapped(cleanPlate, apkValid);
+        if (!rdwCheck.allowed && rdwCheck.reason === 'apk_geldig') {
+          setProjectLockError(
+            tr(
+              `Deze Volvo (${formatKenteken(cleanPlate)}) heeft volgens de RDW een geldige APK. Alleen de geregistreerde huidige eigenaar kan een auto met geldige APK als gesloopt of gedemonteerd afmelden.`,
+              `This Volvo (${formatKenteken(cleanPlate)}) currently has a valid MOT according to RDW. Only the registered current owner can report a car with a valid MOT as scrapped.`
+            )
+          );
+        }
         setLookupMessage(
           `RDW: Volvo ${data.car.model} ${data.car.uitvoering} (${data.car.bouwjaar})`
         );
@@ -202,7 +233,7 @@ export function ReportScrappedModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cleanPlate.length < 4 || cleanPlate.length > 8) {
       setFormError(
@@ -211,20 +242,48 @@ export function ReportScrappedModal({
       return;
     }
 
-    const scrapCheck = VolvoStore.canReportScrapped(cleanPlate);
-    if (!scrapCheck.allowed && scrapCheck.project) {
-      setProjectLockError(
-        tr(
-          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
-          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
-        )
-      );
+    setIsSubmitting(true);
+
+    // Controleer live RDW APK-status wanneer niet-eigenaar een kenteken opgeeft dat nog niet lokaal bekend is
+    let resolvedApkValid = wasApkGeldig;
+    if (!isPlateLocked && !isCurrentOwner && !VolvoStore.getCar(cleanPlate)) {
+      try {
+        const res = await fetch(`/api/rdw/${cleanPlate}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.car) {
+            resolvedApkValid = Boolean(data.car.apkIsGeldig);
+            setWasApkGeldig(resolvedApkValid);
+          }
+        }
+      } catch {
+        // ignore network fallback
+      }
+    }
+
+    const scrapCheck = VolvoStore.canReportScrapped(cleanPlate, resolvedApkValid);
+    if (!scrapCheck.allowed) {
+      if (scrapCheck.reason === 'project' && scrapCheck.project) {
+        setProjectLockError(
+          tr(
+            `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+            `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
+          )
+        );
+      } else {
+        setProjectLockError(
+          tr(
+            `Deze Volvo (${formatKenteken(cleanPlate)}) heeft volgens de RDW een geldige APK. Alleen de geregistreerde huidige eigenaar kan een auto met geldige APK als gesloopt of gedemonteerd afmelden.`,
+            `This Volvo (${formatKenteken(cleanPlate)}) currently has a valid MOT according to RDW. Only the registered current owner can report a car with a valid MOT as scrapped.`
+          )
+        );
+      }
+      setIsSubmitting(false);
       return;
     }
 
     setFormError(null);
     setProjectLockError(null);
-    setIsSubmitting(true);
 
     const todayFormatted = new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'nl-NL', {
       day: 'numeric',
@@ -237,7 +296,7 @@ export function ReportScrappedModal({
       model,
       handelsbenaming: handelsbenaming || `VOLVO ${model}`,
       bouwjaar,
-      wasApkGeldig,
+      wasApkGeldig: resolvedApkValid,
       reden,
       toelichting,
       jaar,

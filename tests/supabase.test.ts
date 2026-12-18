@@ -236,4 +236,47 @@ describe('Supabase Client & Media Fallback', () => {
     );
     assert.equal(remainingForDeletedUser.length, 0);
   });
+
+  it('blocks non-owners from reporting valid-APK cars as scrapped and supports full admin editing', async () => {
+    await VolvoStore.registerUser({
+      naam: 'Spotter Lid',
+      email: 'spotter.lid@example.com',
+      password: 'veilig-wachtwoord',
+    });
+
+    // Niet-eigenaar mag GEEN auto met geldige APK als gesloopt melden
+    const blockedCheck = VolvoStore.canReportScrapped('SL-HL-86', true);
+    assert.equal(blockedCheck.allowed, false);
+    assert.equal(blockedCheck.reason, 'apk_geldig');
+
+    // Niet-eigenaar mag WEL een auto met verlopen APK als gesloopt melden (en die is direct geverifieerd)
+    const allowedCheck = VolvoStore.canReportScrapped('XX-99-YY', false);
+    assert.equal(allowedCheck.allowed, true);
+    const scrap = VolvoStore.reportScrapped({
+      kenteken: 'XX-99-YY',
+      model: '850',
+      wasApkGeldig: false,
+      reden: 'Gesloopt (roest / technisch)',
+      toelichting: 'Gezien op demontagebedrijf',
+      jaar: 2026,
+      datum: 'Vandaag',
+      gemeldDoor: 'Spotter Lid',
+    });
+    assert.equal(scrap.verificatieStatus, 'geverifieerd');
+
+    // Admin kan sloopmelding en eigenaar bijwerken
+    VolvoStore.updateScrapped(scrap.id, { reden: 'Gedemonteerd / donorauto', jaar: 2025 });
+    const updatedScrap = VolvoStore.getScrappedRecord('XX-99-YY');
+    assert.equal(updatedScrap?.reden, 'Gedemonteerd / donorauto');
+    assert.equal(updatedScrap?.jaar, 2025);
+
+    const owner = VolvoStore.getOwners('SL-HL-86')[0];
+    assert.ok(owner);
+    VolvoStore.updateOwner(owner.id, { periode: '2022 - heden', opmerking: 'Aangepast door admin' });
+    const updatedOwner = VolvoStore.getOwners('SL-HL-86').find((o) => o.id === owner.id);
+    assert.equal(updatedOwner?.periode, '2022 - heden');
+    assert.equal(updatedOwner?.opmerking, 'Aangepast door admin');
+
+    await VolvoStore.logoutUser();
+  });
 });

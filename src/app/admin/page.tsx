@@ -14,8 +14,9 @@ import {
   ModificatieRecord,
   SchadeRecord,
   ProjectMelding,
+  ProjectFase,
   SloopMelding,
-  VerificationLevel,
+  SloopReden,
   TransmissieType,
   UserRole,
   OwnerSlotType,
@@ -69,7 +70,7 @@ export default function AdminPage() {
   const [contactMessages, setContactMessages] = useState<ContactMessageItem[]>([]);
 
   // Filters
-  const [claimFilter, setClaimFilter] = useState<'alle' | 'open' | 'geverifieerd'>('alle');
+  const [claimFilter, setClaimFilter] = useState<'alle' | 'huidig' | 'voormalig' | 'conflict'>('alle');
   const [claimQuery, setClaimQuery] = useState('');
   const [memberQuery, setMemberQuery] = useState('');
   const [memberRoleFilter, setMemberRoleFilter] = useState<'alle' | UserRole>('alle');
@@ -87,6 +88,21 @@ export default function AdminPage() {
   const [ownerLinkDraft, setOwnerLinkDraft] = useState({ email: '', naam: '' });
   const [ownerLinkError, setOwnerLinkError] = useState<string | null>(null);
 
+  const [editingOwnerId, setEditingOwnerId] = useState<string | null>(null);
+  const [ownerEditDraft, setOwnerEditDraft] = useState<{
+    naam: string;
+    periode: string;
+    isHuidig: boolean;
+    slotType: OwnerSlotType;
+    opmerking: string;
+  }>({
+    naam: '',
+    periode: '',
+    isHuidig: true,
+    slotType: 'huidig',
+    opmerking: '',
+  });
+
   const [linkingContribKey, setLinkingContribKey] = useState<string | null>(null);
   const [contribLinkDraft, setContribLinkDraft] = useState({ email: '', naam: '' });
   const [contribLinkError, setContribLinkError] = useState<string | null>(null);
@@ -96,6 +112,65 @@ export default function AdminPage() {
 
   const [editingStoryId, setEditingStoryId] = useState<string | null>(null);
   const [storyDraft, setStoryDraft] = useState({ titel: '', tekst: '', periode: '' });
+
+  const [editingMaintId, setEditingMaintId] = useState<string | null>(null);
+  const [maintDraft, setMaintDraft] = useState<{
+    onderdeel: OnderhoudRecord['onderdeel'];
+    datum: string;
+    kilometerstand: number;
+    omschrijving: string;
+  }>({
+    onderdeel: 'Distributieriem',
+    datum: '',
+    kilometerstand: 0,
+    omschrijving: '',
+  });
+
+  const [editingModId, setEditingModId] = useState<string | null>(null);
+  const [modDraft, setModDraft] = useState<{
+    categorie: ModificatieRecord['categorie'];
+    titel: string;
+    datum: string;
+    omschrijving: string;
+  }>({
+    categorie: 'Motor',
+    titel: '',
+    datum: '',
+    omschrijving: '',
+  });
+
+  const [editingDamageId, setEditingDamageId] = useState<string | null>(null);
+  const [damageDraft, setDamageDraft] = useState<{
+    herstelstatus: SchadeRecord['herstelstatus'];
+    datum: string;
+    omschrijving: string;
+  }>({
+    herstelstatus: 'Volledig hersteld',
+    datum: '',
+    omschrijving: '',
+  });
+
+  const [editingScrapId, setEditingScrapId] = useState<string | null>(null);
+  const [scrapDraft, setScrapDraft] = useState<{
+    reden: SloopReden;
+    jaar: number;
+    toelichting: string;
+  }>({
+    reden: 'Gedemonteerd / donorauto',
+    jaar: 2026,
+    toelichting: '',
+  });
+
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [projectDraft, setProjectDraft] = useState<{
+    fase: ProjectFase;
+    streefjaar: string;
+    toelichting: string;
+  }>({
+    fase: 'Technisch herstel (motor / bak / onderstel)',
+    streefjaar: '',
+    toelichting: '',
+  });
 
   const [editingCarPlate, setEditingCarPlate] = useState<string | null>(null);
   const [carDraft, setCarDraft] = useState<{
@@ -117,7 +192,6 @@ export default function AdminPage() {
     periode: string;
     isHuidig: boolean;
     slotType: OwnerSlotType;
-    verificatieNiveau: VerificationLevel;
     opmerking: string;
   }>({
     email: '',
@@ -125,7 +199,6 @@ export default function AdminPage() {
     periode: '',
     isHuidig: true,
     slotType: 'huidig',
-    verificatieNiveau: 3,
     opmerking: '',
   });
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -220,11 +293,29 @@ export default function AdminPage() {
     setIsAuthenticated(false);
   };
 
+  // Automatische conflictdetectie: kentekens met >1 geregistreerde huidige eigenaar
+  const conflictPlatesSet = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const o of owners) {
+      if (!o.isHuidig) continue;
+      const ck = cleanKenteken(o.carKenteken);
+      counts.set(ck, (counts.get(ck) || 0) + 1);
+    }
+    const set = new Set<string>();
+    for (const [ck, cnt] of counts.entries()) {
+      if (cnt > 1) set.add(ck);
+    }
+    return set;
+  }, [owners]);
+
   // Gefilterde lijsten
   const filteredOwners = useMemo(() => {
     return owners.filter((o) => {
-      if (claimFilter === 'open' && o.verificatieNiveau === 3) return false;
-      if (claimFilter === 'geverifieerd' && o.verificatieNiveau !== 3) return false;
+      if (claimFilter === 'huidig' && !o.isHuidig) return false;
+      if (claimFilter === 'voormalig' && o.isHuidig) return false;
+      if (claimFilter === 'conflict' && !conflictPlatesSet.has(cleanKenteken(o.carKenteken))) {
+        return false;
+      }
       if (claimQuery.trim()) {
         const q = claimQuery.toLowerCase().trim();
         const cleanQ = cleanKenteken(q);
@@ -237,7 +328,7 @@ export default function AdminPage() {
       }
       return true;
     });
-  }, [owners, claimFilter, claimQuery]);
+  }, [owners, claimFilter, claimQuery, conflictPlatesSet]);
 
   const unifiedContributions = useMemo(() => {
     const items: {
@@ -562,15 +653,15 @@ export default function AdminPage() {
   // BEHEERDASHBOARD
   // ---------------------------------------------------------------------------
   const activeArchiveCarsCount = cars.filter((c) => !c.isRdwRegisterOnly).length;
-  const unverifiedClaimsCount = owners.filter((o) => o.verificatieNiveau < 3).length;
+  const currentOwnersCount = owners.filter((o) => o.isHuidig).length;
   const totalContributionsCount =
     photos.length + stories.length + maintenance.length + mods.length + damages.length;
 
   const tabs: { id: AdminTab; label: string; count?: number }[] = [
     {
       id: 'claims',
-      label: tr('Claims & verificatie', 'Claims & verification'),
-      count: unverifiedClaimsCount,
+      label: tr('Eigenaren', 'Owners'),
+      count: owners.length,
     },
     {
       id: 'leden',
@@ -650,9 +741,9 @@ export default function AdminPage() {
         </div>
         <div className="border-r border-b border-neutral-800 p-5 space-y-1">
           <div className="text-xs text-neutral-500">
-            {tr('Openstaande claims (niv. 1–2)', 'Pending claims (lvl 1–2)')}
+            {tr('Geregistreerde eigenaren', 'Registered owners')}
           </div>
-          <div className="text-3xl font-light text-white tabular-nums">{unverifiedClaimsCount}</div>
+          <div className="text-3xl font-light text-white tabular-nums">{owners.length}</div>
         </div>
         <div className="border-r border-b border-neutral-800 p-5 space-y-1">
           <div className="text-xs text-neutral-500">
@@ -693,7 +784,7 @@ export default function AdminPage() {
         })}
       </div>
 
-      {/* TAB 1: EIGENDOMSCLAIMS & VERIFICATIE */}
+      {/* TAB 1: EIGENAREN BEHEREN */}
       {activeTab === 'claims' && (
         <section className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -702,15 +793,23 @@ export default function AdminPage() {
                 [
                   { id: 'alle', label: `${tr('Alle', 'All')} (${owners.length})` },
                   {
-                    id: 'open',
-                    label: `${tr('Te verifiëren', 'Pending')} (${unverifiedClaimsCount})`,
+                    id: 'huidig',
+                    label: `${tr('Huidige eigenaren', 'Current owners')} (${currentOwnersCount})`,
                   },
                   {
-                    id: 'geverifieerd',
-                    label: `${tr('Geverifieerd', 'Verified')} (${
-                      owners.length - unverifiedClaimsCount
+                    id: 'voormalig',
+                    label: `${tr('Oud-eigenaren', 'Former owners')} (${
+                      owners.length - currentOwnersCount
                     })`,
                   },
+                  ...(conflictPlatesSet.size > 0
+                    ? [
+                        {
+                          id: 'conflict' as const,
+                          label: `${tr('Dubbele huidige eigenaar', 'Conflicts')} (${conflictPlatesSet.size})`,
+                        },
+                      ]
+                    : []),
                 ] as const
               ).map((f) => (
                 <button
@@ -745,6 +844,8 @@ export default function AdminPage() {
             <div className="divide-y divide-neutral-800 border-y border-neutral-800">
               {filteredOwners.map((owner) => {
                 const isLinkingThisOwner = linkingOwnerId === owner.id;
+                const isEditingThisOwner = editingOwnerId === owner.id;
+                const hasConflict = conflictPlatesSet.has(cleanKenteken(owner.carKenteken));
                 return (
                   <div key={owner.id} className="py-5 space-y-4">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center">
@@ -754,16 +855,23 @@ export default function AdminPage() {
                         </Link>
                       </div>
 
-                      <div className="lg:col-span-4 space-y-1">
-                        <div className="text-sm text-white font-medium">
-                          {owner.naam}{' '}
+                      <div className="lg:col-span-5 space-y-1">
+                        <div className="text-sm text-white font-medium flex flex-wrap items-center gap-2">
+                          <span>{owner.naam}</span>
                           <span className="text-neutral-500 font-normal">
                             · {tVal(owner.periode)} (
-                            {owner.isHuidig
+                            {owner.slotType === 'eerste_nl'
+                              ? tr('1e eigenaar NL', '1st owner NL')
+                              : owner.isHuidig
                               ? tr('Huidige eigenaar', 'Current owner')
                               : tr('Oud-eigenaar', 'Former owner')}
                             )
                           </span>
+                          {hasConflict && owner.isHuidig && (
+                            <span className="text-[11px] px-2 py-0.5 rounded-sm border border-amber-700 bg-amber-950/40 text-amber-200">
+                              {tr('Conflict: meerdere huidige eigenaren', 'Conflict: multiple current owners')}
+                            </span>
+                          )}
                         </div>
                         {owner.userEmail ? (
                           <div className="text-xs text-neutral-400 font-mono">{owner.userEmail}</div>
@@ -782,38 +890,28 @@ export default function AdminPage() {
                         )}
                       </div>
 
-                      <div className="lg:col-span-6 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
-                        {([1, 2, 3] as VerificationLevel[]).map((lvl) => {
-                          const active = owner.verificatieNiveau === lvl;
-                          const lbl =
-                            lvl === 1
-                              ? tr('Niv. 1 · Onbevestigd', 'Lvl 1 · Unconfirmed')
-                              : lvl === 2
-                              ? tr('Niv. 2 · Community', 'Lvl 2 · Community')
-                              : tr('Niv. 3 · Geverifieerd', 'Lvl 3 · Verified');
-                          return (
-                            <button
-                              key={lvl}
-                              type="button"
-                              onClick={() => {
-                                VolvoStore.updateOwnerVerification(owner.id, lvl);
-                                showNotice(
-                                  tr(
-                                    `Verificatieniveau voor ${owner.naam} ingesteld op niveau ${lvl}.`,
-                                    `Verification level for ${owner.naam} set to level ${lvl}.`
-                                  )
-                                );
-                              }}
-                              className={`px-2.5 py-1.5 rounded-sm border transition-colors ${
-                                active
-                                  ? 'bg-white text-neutral-950 border-white font-medium'
-                                  : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:text-white hover:border-neutral-600'
-                              }`}
-                            >
-                              {lbl}
-                            </button>
-                          );
-                        })}
+                      <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditingThisOwner) {
+                              setEditingOwnerId(null);
+                            } else {
+                              setEditingOwnerId(owner.id);
+                              setOwnerEditDraft({
+                                naam: owner.naam,
+                                periode: owner.periode,
+                                isHuidig: owner.isHuidig,
+                                slotType:
+                                  owner.slotType || (owner.isHuidig ? 'huidig' : 'tussenliggend'),
+                                opmerking: owner.opmerking || '',
+                              });
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                        >
+                          {tr('Bewerken', 'Edit')}
+                        </button>
 
                         <button
                           type="button"
@@ -847,8 +945,8 @@ export default function AdminPage() {
                             VolvoStore.deleteOwner(owner.id);
                             showNotice(
                               tr(
-                                `Claim van ${owner.naam} verwijderd.`,
-                                `Removed claim by ${owner.naam}.`
+                                `Eigenaar ${owner.naam} verwijderd.`,
+                                `Removed owner ${owner.naam}.`
                               )
                             );
                           }}
@@ -858,6 +956,126 @@ export default function AdminPage() {
                         </button>
                       </div>
                     </div>
+
+                    {isEditingThisOwner && (
+                      <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Naam eigenaar', 'Owner name')}
+                            </label>
+                            <input
+                              type="text"
+                              value={ownerEditDraft.naam}
+                              onChange={(e) =>
+                                setOwnerEditDraft({ ...ownerEditDraft, naam: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Bezitsperiode', 'Ownership period')}
+                            </label>
+                            <input
+                              type="text"
+                              value={ownerEditDraft.periode}
+                              onChange={(e) =>
+                                setOwnerEditDraft({ ...ownerEditDraft, periode: e.target.value })
+                              }
+                              placeholder="2018 - heden"
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Rol / tijdslot', 'Role / slot')}
+                            </label>
+                            <select
+                              value={
+                                ownerEditDraft.slotType === 'eerste_nl'
+                                  ? 'eerste_nl'
+                                  : ownerEditDraft.isHuidig
+                                  ? 'huidig'
+                                  : 'tussenliggend'
+                              }
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === 'eerste_nl') {
+                                  setOwnerEditDraft({
+                                    ...ownerEditDraft,
+                                    slotType: 'eerste_nl',
+                                    isHuidig: false,
+                                  });
+                                } else if (val === 'huidig') {
+                                  setOwnerEditDraft({
+                                    ...ownerEditDraft,
+                                    slotType: 'huidig',
+                                    isHuidig: true,
+                                  });
+                                } else {
+                                  setOwnerEditDraft({
+                                    ...ownerEditDraft,
+                                    slotType: 'tussenliggend',
+                                    isHuidig: false,
+                                  });
+                                }
+                              }}
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              <option value="huidig">
+                                {tr('Huidige eigenaar', 'Current owner')}
+                              </option>
+                              <option value="tussenliggend">
+                                {tr('Voormalige eigenaar', 'Former owner')}
+                              </option>
+                              <option value="eerste_nl">
+                                {tr('1e Nederlandse eigenaar', '1st Dutch owner')}
+                              </option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Toelichting', 'Note')}
+                            </label>
+                            <input
+                              type="text"
+                              value={ownerEditDraft.opmerking}
+                              onChange={(e) =>
+                                setOwnerEditDraft({ ...ownerEditDraft, opmerking: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              VolvoStore.updateOwner(owner.id, ownerEditDraft);
+                              setEditingOwnerId(null);
+                              loadArchiveData();
+                              showNotice(
+                                tr(
+                                  `Gegevens van ${ownerEditDraft.naam} opgeslagen.`,
+                                  `Details of ${ownerEditDraft.naam} saved.`
+                                )
+                              );
+                            }}
+                            className="bg-white text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                          >
+                            {tr('Opslaan', 'Save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingOwnerId(null)}
+                            className="text-neutral-400 hover:text-white px-3 py-2"
+                          >
+                            {tr('Annuleren', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {isLinkingThisOwner && (
                       <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
@@ -1205,92 +1423,176 @@ export default function AdminPage() {
                     s.gemeldDoor.toLowerCase().includes(q)
                   );
                 })
-                .map((item) => (
-                  <div
-                    key={item.id}
-                    className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
-                  >
-                    <div className="lg:col-span-3 flex items-center gap-3">
-                      {item.bewijsFotoUrl && (
-                        <div className="relative w-16 h-12 bg-neutral-900 shrink-0 overflow-hidden rounded-sm border border-neutral-800">
-                          <Image
-                            src={item.bewijsFotoUrl}
-                            alt={`Proof ${item.kenteken}`}
-                            fill
-                            unoptimized
-                            sizes="64px"
-                            className="object-cover"
-                          />
+                .map((item) => {
+                  const isEditingThisScrap = editingScrapId === item.id;
+                  return (
+                    <div key={item.id} className="py-5 space-y-4">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center">
+                        <div className="lg:col-span-3 flex items-center gap-3">
+                          {item.bewijsFotoUrl && (
+                            <div className="relative w-16 h-12 bg-neutral-900 shrink-0 overflow-hidden rounded-sm border border-neutral-800">
+                              <Image
+                                src={item.bewijsFotoUrl}
+                                alt={`Proof ${item.kenteken}`}
+                                fill
+                                unoptimized
+                                sizes="64px"
+                                className="object-cover"
+                              />
+                            </div>
+                          )}
+                          <div className="space-y-1">
+                            <Link href={`/auto/${item.cleanKenteken}`}>
+                              <KentekenBadge kenteken={item.kenteken} size="sm" />
+                            </Link>
+                            <div className="text-[11px] text-neutral-400">
+                              Volvo {item.model}
+                              {item.bouwjaar ? ` · ${item.bouwjaar}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="lg:col-span-5 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-sm text-white font-medium">
+                            <span>{tVal(item.reden)}</span>
+                            <span className="text-neutral-500 font-normal">· {item.jaar}</span>
+                          </div>
+                          {item.toelichting && (
+                            <p className="text-xs text-neutral-300 leading-relaxed">
+                              {item.toelichting}
+                            </p>
+                          )}
+                          <div className="text-xs text-neutral-500">
+                            {tr('Gemeld door', 'Reported by')} {item.gemeldDoor} ({item.datum})
+                          </div>
+                        </div>
+
+                        <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isEditingThisScrap) {
+                                setEditingScrapId(null);
+                              } else {
+                                setEditingScrapId(item.id);
+                                setScrapDraft({
+                                  reden: item.reden,
+                                  jaar: item.jaar,
+                                  toelichting: item.toelichting || '',
+                                });
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Bewerken', 'Edit')}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              VolvoStore.restoreScrapped(item.id);
+                              showNotice(
+                                tr(
+                                  `${item.kenteken} is hersteld en staat weer in het Overlevingsregister.`,
+                                  `${item.kenteken} restored to the Survival Register.`
+                                )
+                              );
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Terugzetten in register', 'Restore to register')}
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditingThisScrap && (
+                        <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="sm:col-span-2 space-y-1">
+                              <label className="text-neutral-400 block">
+                                {tr('Reden van afmelding', 'Reason')}
+                              </label>
+                              <select
+                                value={scrapDraft.reden}
+                                onChange={(e) =>
+                                  setScrapDraft({
+                                    ...scrapDraft,
+                                    reden: e.target.value as SloopReden,
+                                  })
+                                }
+                                className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                              >
+                                {(
+                                  [
+                                    'Gedemonteerd / donorauto',
+                                    'Total loss na schade',
+                                    'Gesloopt (roest / technisch)',
+                                    'Geëxporteerd in onderdelen',
+                                    'Overig',
+                                  ] as SloopReden[]
+                                ).map((r) => (
+                                  <option key={r} value={r}>
+                                    {tVal(r)}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-neutral-400 block">
+                                {tr('Jaar van sloop', 'Year')}
+                              </label>
+                              <input
+                                type="number"
+                                value={scrapDraft.jaar}
+                                onChange={(e) =>
+                                  setScrapDraft({
+                                    ...scrapDraft,
+                                    jaar: Number(e.target.value) || new Date().getFullYear(),
+                                  })
+                                }
+                                className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Toelichting', 'Notes')}
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={scrapDraft.toelichting}
+                              onChange={(e) =>
+                                setScrapDraft({ ...scrapDraft, toelichting: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                VolvoStore.updateScrapped(item.id, scrapDraft);
+                                setEditingScrapId(null);
+                                loadArchiveData();
+                                showNotice(tr('Sloopmelding bijgewerkt.', 'Scrapped report updated.'));
+                              }}
+                              className="bg-white text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                            >
+                              {tr('Opslaan', 'Save')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingScrapId(null)}
+                              className="text-neutral-400 hover:text-white px-3 py-2"
+                            >
+                              {tr('Annuleren', 'Cancel')}
+                            </button>
+                          </div>
                         </div>
                       )}
-                      <div className="space-y-1">
-                        <Link href={`/auto/${item.cleanKenteken}`}>
-                          <KentekenBadge kenteken={item.kenteken} size="sm" />
-                        </Link>
-                        <div className="text-[11px] text-neutral-400">
-                          Volvo {item.model}
-                          {item.bouwjaar ? ` · ${item.bouwjaar}` : ''}
-                        </div>
-                      </div>
                     </div>
-
-                    <div className="lg:col-span-5 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-white font-medium">
-                        <span>{tVal(item.reden)}</span>
-                        <span className="text-neutral-500 font-normal">
-                          · {item.jaar} ·{' '}
-                          {item.verificatieStatus === 'geverifieerd'
-                            ? tr('Geverifieerd', 'Verified')
-                            : tr('Community-melding', 'Community report')}
-                        </span>
-                      </div>
-                      {item.toelichting && (
-                        <p className="text-xs text-neutral-300 leading-relaxed">
-                          {item.toelichting}
-                        </p>
-                      )}
-                      <div className="text-xs text-neutral-500">
-                        {tr('Gemeld door', 'Reported by')} {item.gemeldDoor} ({item.datum})
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
-                      {item.verificatieStatus !== 'geverifieerd' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            VolvoStore.verifyScrapped(item.id);
-                            showNotice(
-                              tr(
-                                `Sloopmelding voor ${item.kenteken} geverifieerd.`,
-                                `Scrapped report for ${item.kenteken} verified.`
-                              )
-                            );
-                          }}
-                          className="px-3 py-1.5 rounded-sm bg-white text-neutral-950 font-medium hover:bg-neutral-200 transition-colors"
-                        >
-                          {tr('Verifiëren', 'Verify')}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          VolvoStore.restoreScrapped(item.id);
-                          showNotice(
-                            tr(
-                              `${item.kenteken} is hersteld en staat weer in het Overlevingsregister.`,
-                              `${item.kenteken} restored to the Survival Register.`
-                            )
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
-                      >
-                        {tr('Terugzetten in register', 'Restore to register')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
             </div>
           )}
         </section>
@@ -1337,95 +1639,191 @@ export default function AdminPage() {
                     p.gemeldDoor.toLowerCase().includes(q)
                   );
                 })
-                .map((item) => (
-                  <div
-                    key={item.id}
-                    className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
-                  >
-                    <div className="lg:col-span-3 flex items-center gap-3">
-                      {item.projectFotoUrl && (
-                        <div className="relative w-16 h-12 bg-neutral-900 shrink-0 overflow-hidden rounded-sm border border-neutral-800">
-                          <Image
-                            src={item.projectFotoUrl}
-                            alt={`Project ${item.kenteken}`}
-                            fill
-                            unoptimized
-                            sizes="64px"
-                            className="object-cover"
-                          />
+                .map((item) => {
+                  const isEditingThisProject = editingProjectId === item.id;
+                  return (
+                    <div key={item.id} className="py-5 space-y-4">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center">
+                        <div className="lg:col-span-3 flex items-center gap-3">
+                          {item.projectFotoUrl && (
+                            <div className="relative w-16 h-12 bg-neutral-900 shrink-0 overflow-hidden rounded-sm border border-neutral-800">
+                              <Image
+                                src={item.projectFotoUrl}
+                                alt={`Project ${item.kenteken}`}
+                                fill
+                                unoptimized
+                                sizes="64px"
+                                className="object-cover"
+                              />
+                            </div>
+                          )}
+                          <div className="space-y-1">
+                            <Link href={`/auto/${item.cleanKenteken}`}>
+                              <KentekenBadge kenteken={item.kenteken} size="sm" />
+                            </Link>
+                            <div className="text-[11px] text-neutral-400">
+                              Volvo {item.model}
+                              {item.bouwjaar ? ` · ${item.bouwjaar}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="lg:col-span-5 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-sm text-white font-medium">
+                            <span>{tVal(item.fase)}</span>
+                            {item.streefjaar ? (
+                              <span className="text-neutral-500 font-normal">
+                                · {tr('Streefjaar APK', 'Target MOT')} {item.streefjaar}
+                              </span>
+                            ) : null}
+                          </div>
+                          {item.toelichting && (
+                            <p className="text-xs text-neutral-300 leading-relaxed">
+                              {item.toelichting}
+                            </p>
+                          )}
+                          <div className="text-xs text-neutral-500">
+                            {tr('Gemeld door', 'Reported by')} {item.gemeldDoor} ({item.datum})
+                          </div>
+                        </div>
+
+                        <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isEditingThisProject) {
+                                setEditingProjectId(null);
+                              } else {
+                                setEditingProjectId(item.id);
+                                setProjectDraft({
+                                  fase: item.fase,
+                                  streefjaar: item.streefjaar ? String(item.streefjaar) : '',
+                                  toelichting: item.toelichting || '',
+                                });
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Bewerken', 'Edit')}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              VolvoStore.removeProject(item.id);
+                              showNotice(
+                                tr(
+                                  `Projectstatus voor ${item.kenteken} afgemeld.`,
+                                  `Project status for ${item.kenteken} removed.`
+                                )
+                              );
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Projectstatus afmelden', 'Remove project status')}
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditingThisProject && (
+                        <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="sm:col-span-2 space-y-1">
+                              <label className="text-neutral-400 block">
+                                {tr('Projectfase', 'Project stage')}
+                              </label>
+                              <select
+                                value={projectDraft.fase}
+                                onChange={(e) =>
+                                  setProjectDraft({
+                                    ...projectDraft,
+                                    fase: e.target.value as ProjectFase,
+                                  })
+                                }
+                                className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                              >
+                                {(
+                                  [
+                                    'Demontage & inspectie',
+                                    'Plaatwerk & spuitwerk',
+                                    'Technisch herstel (motor / bak / onderstel)',
+                                    'Elektronica & interieur',
+                                    'Wachten op onderdelen',
+                                    'Opbouwen & afstellen',
+                                    'Bijna klaar voor APK-keuring',
+                                  ] as ProjectFase[]
+                                ).map((f) => (
+                                  <option key={f} value={f}>
+                                    {tVal(f)}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-neutral-400 block">
+                                {tr('Streefjaar APK (optioneel)', 'Target MOT year (optional)')}
+                              </label>
+                              <input
+                                type="number"
+                                value={projectDraft.streefjaar}
+                                onChange={(e) =>
+                                  setProjectDraft({
+                                    ...projectDraft,
+                                    streefjaar: e.target.value,
+                                  })
+                                }
+                                placeholder="2027"
+                                className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Toelichting', 'Notes')}
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={projectDraft.toelichting}
+                              onChange={(e) =>
+                                setProjectDraft({ ...projectDraft, toelichting: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const parsedStreef = Number(projectDraft.streefjaar);
+                                VolvoStore.updateProject(item.id, {
+                                  fase: projectDraft.fase,
+                                  streefjaar:
+                                    !Number.isNaN(parsedStreef) && parsedStreef >= 2020
+                                      ? parsedStreef
+                                      : undefined,
+                                  toelichting: projectDraft.toelichting,
+                                });
+                                setEditingProjectId(null);
+                                loadArchiveData();
+                                showNotice(tr('Projectgegevens bijgewerkt.', 'Project updated.'));
+                              }}
+                              className="bg-white text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                            >
+                              {tr('Opslaan', 'Save')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingProjectId(null)}
+                              className="text-neutral-400 hover:text-white px-3 py-2"
+                            >
+                              {tr('Annuleren', 'Cancel')}
+                            </button>
+                          </div>
                         </div>
                       )}
-                      <div className="space-y-1">
-                        <Link href={`/auto/${item.cleanKenteken}`}>
-                          <KentekenBadge kenteken={item.kenteken} size="sm" />
-                        </Link>
-                        <div className="text-[11px] text-neutral-400">
-                          Volvo {item.model}
-                          {item.bouwjaar ? ` · ${item.bouwjaar}` : ''}
-                        </div>
-                      </div>
                     </div>
-
-                    <div className="lg:col-span-5 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-white font-medium">
-                        <span>{tVal(item.fase)}</span>
-                        <span className="text-neutral-500 font-normal">
-                          {item.streefjaar
-                            ? `· ${tr('Streefjaar APK', 'Target MOT')} ${item.streefjaar} `
-                            : ''}
-                          ·{' '}
-                          {item.verificatieStatus === 'geverifieerd'
-                            ? tr('Geverifieerd', 'Verified')
-                            : tr('Community-melding', 'Community report')}
-                        </span>
-                      </div>
-                      {item.toelichting && (
-                        <p className="text-xs text-neutral-300 leading-relaxed">
-                          {item.toelichting}
-                        </p>
-                      )}
-                      <div className="text-xs text-neutral-500">
-                        {tr('Gemeld door', 'Reported by')} {item.gemeldDoor} ({item.datum})
-                      </div>
-                    </div>
-
-                    <div className="lg:col-span-4 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
-                      {item.verificatieStatus !== 'geverifieerd' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            VolvoStore.verifyProject(item.id);
-                            showNotice(
-                              tr(
-                                `Projectstatus voor ${item.kenteken} geverifieerd.`,
-                                `Project status for ${item.kenteken} verified.`
-                              )
-                            );
-                          }}
-                          className="px-3 py-1.5 rounded-sm bg-white text-neutral-950 font-medium hover:bg-neutral-200 transition-colors"
-                        >
-                          {tr('Verifiëren', 'Verify')}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          VolvoStore.removeProject(item.id);
-                          showNotice(
-                            tr(
-                              `Projectstatus voor ${item.kenteken} afgemeld.`,
-                              `Project status for ${item.kenteken} removed.`
-                            )
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
-                      >
-                        {tr('Projectstatus afmelden', 'Remove project status')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
             </div>
           )}
         </section>
@@ -1488,6 +1886,9 @@ export default function AdminPage() {
               {unifiedContributions.map((item) => {
                 const isEditingThisPhoto = item.kind === 'foto' && editingPhotoId === item.id;
                 const isEditingThisStory = item.kind === 'verhaal' && editingStoryId === item.id;
+                const isEditingThisMaint = item.kind === 'onderhoud' && editingMaintId === item.id;
+                const isEditingThisMod = item.kind === 'modificatie' && editingModId === item.id;
+                const isEditingThisDamage = item.kind === 'schade' && editingDamageId === item.id;
 
                 return (
                   <div key={`${item.kind}-${item.id}`} className="py-5 space-y-4">
@@ -1603,6 +2004,65 @@ export default function AdminPage() {
                                 titel: item.titel,
                                 tekst: item.tekst,
                                 periode: item.periode || '',
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Bewerken', 'Edit')}
+                          </button>
+                        )}
+
+                        {item.kind === 'onderhoud' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const raw = maintenance.find((m) => m.id === item.id);
+                              if (!raw) return;
+                              setEditingMaintId(item.id);
+                              setMaintDraft({
+                                onderdeel: raw.onderdeel,
+                                datum: raw.datum,
+                                kilometerstand: raw.kilometerstand,
+                                omschrijving: raw.omschrijving,
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Bewerken', 'Edit')}
+                          </button>
+                        )}
+
+                        {item.kind === 'modificatie' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const raw = mods.find((m) => m.id === item.id);
+                              if (!raw) return;
+                              setEditingModId(item.id);
+                              setModDraft({
+                                categorie: raw.categorie,
+                                titel: raw.titel,
+                                datum: raw.datum,
+                                omschrijving: raw.omschrijving,
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                          >
+                            {tr('Bewerken', 'Edit')}
+                          </button>
+                        )}
+
+                        {item.kind === 'schade' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const raw = damages.find((d) => d.id === item.id);
+                              if (!raw) return;
+                              setEditingDamageId(item.id);
+                              setDamageDraft({
+                                herstelstatus: raw.herstelstatus,
+                                datum: raw.datum,
+                                omschrijving: raw.omschrijving,
                               });
                             }}
                             className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
@@ -1745,9 +2205,290 @@ export default function AdminPage() {
                           >
                             {tr('Opslaan', 'Save')}
                           </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingStoryId(null)}
+                              className="text-neutral-400 hover:text-white px-3 py-2"
+                            >
+                              {tr('Annuleren', 'Cancel')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                    {isEditingThisMaint && (
+                      <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Onderdeel', 'Component')}
+                            </label>
+                            <select
+                              value={maintDraft.onderdeel}
+                              onChange={(e) =>
+                                setMaintDraft({
+                                  ...maintDraft,
+                                  onderdeel: e.target.value as OnderhoudRecord['onderdeel'],
+                                })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              {(
+                                [
+                                  'Distributieriem',
+                                  'Remmen',
+                                  'Olie',
+                                  'Automaat',
+                                  'Airco',
+                                  'Elektronica',
+                                  'Onderstel',
+                                  'Overig',
+                                ] as OnderhoudRecord['onderdeel'][]
+                              ).map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {tVal(opt)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Datum / jaartal', 'Date / year')}
+                            </label>
+                            <input
+                              type="text"
+                              value={maintDraft.datum}
+                              onChange={(e) =>
+                                setMaintDraft({ ...maintDraft, datum: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Kilometerstand', 'Mileage (km)')}
+                            </label>
+                            <input
+                              type="number"
+                              value={maintDraft.kilometerstand}
+                              onChange={(e) =>
+                                setMaintDraft({
+                                  ...maintDraft,
+                                  kilometerstand: Number(e.target.value) || 0,
+                                })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Omschrijving', 'Description')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={maintDraft.omschrijving}
+                            onChange={(e) =>
+                              setMaintDraft({ ...maintDraft, omschrijving: e.target.value })
+                            }
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => setEditingStoryId(null)}
+                            onClick={() => {
+                              VolvoStore.updateMaintenance(item.id, maintDraft);
+                              setEditingMaintId(null);
+                              loadArchiveData();
+                              showNotice(tr('Onderhoud opgeslagen.', 'Maintenance saved.'));
+                            }}
+                            className="bg-white text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                          >
+                            {tr('Opslaan', 'Save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingMaintId(null)}
+                            className="text-neutral-400 hover:text-white px-3 py-2"
+                          >
+                            {tr('Annuleren', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {isEditingThisMod && (
+                      <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Categorie', 'Category')}
+                            </label>
+                            <select
+                              value={modDraft.categorie}
+                              onChange={(e) =>
+                                setModDraft({
+                                  ...modDraft,
+                                  categorie: e.target.value as ModificatieRecord['categorie'],
+                                })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              {(
+                                [
+                                  'Motor',
+                                  'Onderstel',
+                                  'Remmen',
+                                  'Interieur',
+                                  'Exterieur',
+                                  'Audio',
+                                  'Elektronica',
+                                ] as ModificatieRecord['categorie'][]
+                              ).map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {tVal(opt)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Titel', 'Title')}
+                            </label>
+                            <input
+                              type="text"
+                              value={modDraft.titel}
+                              onChange={(e) =>
+                                setModDraft({ ...modDraft, titel: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Datum / jaartal', 'Date / year')}
+                            </label>
+                            <input
+                              type="text"
+                              value={modDraft.datum}
+                              onChange={(e) =>
+                                setModDraft({ ...modDraft, datum: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Omschrijving', 'Description')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={modDraft.omschrijving}
+                            onChange={(e) =>
+                              setModDraft({ ...modDraft, omschrijving: e.target.value })
+                            }
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              VolvoStore.updateMod(item.id, modDraft);
+                              setEditingModId(null);
+                              loadArchiveData();
+                              showNotice(tr('Modificatie opgeslagen.', 'Modification saved.'));
+                            }}
+                            className="bg-white text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                          >
+                            {tr('Opslaan', 'Save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingModId(null)}
+                            className="text-neutral-400 hover:text-white px-3 py-2"
+                          >
+                            {tr('Annuleren', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {isEditingThisDamage && (
+                      <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Herstelstatus', 'Repair status')}
+                            </label>
+                            <select
+                              value={damageDraft.herstelstatus}
+                              onChange={(e) =>
+                                setDamageDraft({
+                                  ...damageDraft,
+                                  herstelstatus: e.target.value as SchadeRecord['herstelstatus'],
+                                })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              {(
+                                [
+                                  'Volledig hersteld',
+                                  'Deels hersteld',
+                                  'Onhersteld',
+                                ] as SchadeRecord['herstelstatus'][]
+                              ).map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {tVal(opt)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-neutral-400 block">
+                              {tr('Datum / jaartal', 'Date / year')}
+                            </label>
+                            <input
+                              type="text"
+                              value={damageDraft.datum}
+                              onChange={(e) =>
+                                setDamageDraft({ ...damageDraft, datum: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-neutral-400 block">
+                            {tr('Omschrijving', 'Description')}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={damageDraft.omschrijving}
+                            onChange={(e) =>
+                              setDamageDraft({ ...damageDraft, omschrijving: e.target.value })
+                            }
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              VolvoStore.updateDamage(item.id, damageDraft);
+                              setEditingDamageId(null);
+                              loadArchiveData();
+                              showNotice(tr('Schaderegistratie opgeslagen.', 'Damage record saved.'));
+                            }}
+                            className="bg-white text-neutral-950 font-medium px-4 py-2 rounded-sm"
+                          >
+                            {tr('Opslaan', 'Save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDamageId(null)}
                             className="text-neutral-400 hover:text-white px-3 py-2"
                           >
                             {tr('Annuleren', 'Cancel')}
@@ -2019,7 +2760,6 @@ export default function AdminPage() {
                                   : `${car.bouwjaar} - heden`),
                               isHuidig: true,
                               slotType: 'huidig',
-                              verificatieNiveau: curOwner?.verificatieNiveau || 3,
                               opmerking: curOwner?.opmerking || 'Toegewezen door beheerder',
                             });
                             setAssignError(null);
@@ -2305,32 +3045,6 @@ export default function AdminPage() {
 
                         <div className="space-y-1">
                           <label className="text-neutral-400 block">
-                            {tr('Verificatiestatus', 'Verification level')}
-                          </label>
-                          <select
-                            value={assignDraft.verificatieNiveau}
-                            onChange={(e) =>
-                              setAssignDraft({
-                                ...assignDraft,
-                                verificatieNiveau: Number(e.target.value) as VerificationLevel,
-                              })
-                            }
-                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
-                          >
-                            <option value="3">
-                              {tr('Niveau 3 · Geverifieerd (Aanbevolen)', 'Level 3 · Verified (Recommended)')}
-                            </option>
-                            <option value="2">
-                              {tr('Niveau 2 · Community bevestigd', 'Level 2 · Community confirmed')}
-                            </option>
-                            <option value="1">
-                              {tr('Niveau 1 · Onbevestigd', 'Level 1 · Unconfirmed')}
-                            </option>
-                          </select>
-                        </div>
-
-                        <div className="space-y-1">
-                          <label className="text-neutral-400 block">
                             {tr('Interne toelichting', 'Internal note')}
                           </label>
                           <input
@@ -2365,7 +3079,6 @@ export default function AdminPage() {
                                 periode: assignDraft.periode,
                                 isHuidig: assignDraft.isHuidig,
                                 slotType: assignDraft.slotType,
-                                verificatieNiveau: assignDraft.verificatieNiveau,
                                 opmerking: assignDraft.opmerking,
                               });
 

@@ -63,12 +63,6 @@ function AutoDetailContent({
     sloop: tr('Gesloopt', 'Scrapped'),
   };
 
-  const verificationLabel: Record<number, string> = {
-    1: tr('Niveau 1 · Niet bevestigd', 'Level 1 · Unconfirmed'),
-    2: tr('Niveau 2 · Community bevestigd', 'Level 2 · Community confirmed'),
-    3: tr('Niveau 3 · Geverifieerd', 'Level 3 · Verified'),
-  };
-
   const initialTabParam = searchParams.get('tab');
   const initialTab: TabType =
     initialTabParam === 'tijdlijn' ||
@@ -855,9 +849,6 @@ function AutoDetailContent({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="uppercase tracking-[0.14em] text-neutral-400">{roleBadge}</span>
-                    <span className="text-neutral-500">
-                      {verificationLabel[owner.verificatieNiveau] || verificationLabel[1]}
-                    </span>
                   </div>
 
                   <h3 className="text-lg font-light text-white">{formatPublicAuthorName(owner.naam)}</h3>
