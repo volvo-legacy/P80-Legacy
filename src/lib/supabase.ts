@@ -24,7 +24,7 @@ import type {
   UserRole,
 } from '../types/volvo.ts';
 import { cleanKenteken } from '../utils/kenteken.ts';
-import { formatPublicAuthorName } from '../utils/privacy.ts';
+import { formatPublicAuthorName, formatPublicTimelineTitle } from '../utils/privacy.ts';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -718,9 +718,9 @@ function mapRowToTimeline(r: Record<string, unknown>): TimelineEvent {
     jaar: Number(r.jaar) || new Date().getFullYear(),
     datum: String(r.datum || ''),
     type: (r.type as TimelineEvent['type']) || 'eigenaar',
-    titel: String(r.titel || ''),
+    titel: formatPublicTimelineTitle(String(r.titel || '')),
     omschrijving: String(r.omschrijving || ''),
-    auteur: String(r.auteur || ''),
+    auteur: formatPublicAuthorName(String(r.auteur || '')),
     auteurRol: r.auteur_rol ? String(r.auteur_rol) : undefined,
     badge: r.badge ? String(r.badge) : undefined,
     kilometerstand:
@@ -1129,7 +1129,7 @@ export async function syncTimelineEventToSupabase(event: TimelineEvent): Promise
       jaar: event.jaar,
       datum: event.datum,
       type: event.type,
-      titel: event.titel,
+      titel: formatPublicTimelineTitle(event.titel),
       omschrijving: event.omschrijving,
       auteur: formatPublicAuthorName(event.auteur),
       auteur_rol: event.auteurRol || null,

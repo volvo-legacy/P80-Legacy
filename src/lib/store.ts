@@ -38,7 +38,11 @@ import { getCompleteSurvivalRegister } from '../data/rdwSurvivalRegister.ts';
 import { RDW_KLEUREN, getP80ColorByCode } from '../data/p80Colors.ts';
 import { cleanKenteken, formatKenteken } from '../utils/kenteken.ts';
 import { calculateHistorieScore } from '../utils/score.ts';
-import { formatPublicAuthorName, sanitizeNotificationMessage } from '../utils/privacy.ts';
+import {
+  formatPublicAuthorName,
+  formatPublicTimelineTitle,
+  sanitizeNotificationMessage,
+} from '../utils/privacy.ts';
 import type { ActiveUserSession, StoredAccount } from '../utils/userAuth.ts';
 import {
   authenticateFromAccountList,
@@ -596,9 +600,15 @@ export const VolvoStore = {
           }
         }
 
-        // Laat losse foto-toevoegingen weg uit de tijdlijn (de tijdlijn focust puur op eigenaren, onderhoud, modificaties, schade, verhalen, projecten en sloop)
+        // Laat losse foto-toevoegingen weg uit de tijdlijn en waarborg dat namen altijd afgekort zijn
         if (snap.timeline !== null) {
-          snap.timeline = snap.timeline.filter((ev) => ev.type !== 'foto');
+          snap.timeline = snap.timeline
+            .filter((ev) => ev.type !== 'foto')
+            .map((ev) => ({
+              ...ev,
+              titel: formatPublicTimelineTitle(ev.titel),
+              auteur: formatPublicAuthorName(ev.auteur),
+            }));
         }
 
         // 5. Schrijf de gezaghebbende cloud-data naar de snelle browser-cache,
@@ -771,6 +781,11 @@ export const VolvoStore = {
     const all = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
     return all
       .filter((e) => cleanKenteken(e.carKenteken) === clean && e.type !== 'foto')
+      .map((e) => ({
+        ...e,
+        titel: formatPublicTimelineTitle(e.titel),
+        auteur: formatPublicAuthorName(e.auteur),
+      }))
       .sort((a, b) => b.jaar - a.jaar);
   },
 
@@ -1890,9 +1905,9 @@ export const VolvoStore = {
       jaar: eventYear,
       datum: `${data.periode}`,
       type: 'eigenaar',
-      titel: `Eigenaar: ${data.naam} (${roleLabel})`,
+      titel: `Eigenaar: ${formatPublicAuthorName(data.naam)} (${roleLabel})`,
       omschrijving: `Periode: ${data.periode}. Verificatiestatus: ${labels[data.verificatieNiveau]}.${specNote}`,
-      auteur: data.naam,
+      auteur: formatPublicAuthorName(data.naam),
       badge: 'Eigendom',
     };
     safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
@@ -2497,7 +2512,7 @@ export const VolvoStore = {
       jaar: eventYear,
       datum: newOwner.periode,
       type: 'eigenaar',
-      titel: `Eigenaar: ${newOwner.naam}`,
+      titel: `Eigenaar: ${formatPublicAuthorName(newOwner.naam)}`,
       omschrijving: `Periode: ${newOwner.periode}. Toegewezen en geverifieerd door beheerder.`,
       auteur: 'Beheerder',
       badge: 'Geverifieerd',

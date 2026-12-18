@@ -16,6 +16,8 @@ const KNOWN_ROLES_OR_DEFAULTS = new Set([
   'anonieme eigenaar',
   'onbekend',
   'rdw open data',
+  'beheerder',
+  'admin',
 ]);
 
 export function formatPublicAuthorName(rawName?: string | null): string {
@@ -63,6 +65,24 @@ export function formatPublicAuthorName(rawName?: string | null): string {
     .join(' ');
 
   return abbreviatedSurname ? `${firstName} ${abbreviatedSurname}` : firstName;
+}
+
+/**
+ * Anonimiseert eigenaarsnamen die in een tijdlijntitel staan
+ * bv. "Eigenaar: Dirk Doornbos" -> "Eigenaar: Dirk D."
+ * bv. "Eigenaar: Dirk Doornbos (Huidige eigenaar)" -> "Eigenaar: Dirk D. (Huidige eigenaar)"
+ */
+export function formatPublicTimelineTitle(rawTitle?: string | null): string {
+  if (!rawTitle) return '';
+  const trimmed = rawTitle.trim();
+  const ownerPrefixMatch = trimmed.match(/^(Eigenaar|Owner):\s*([^(]+?)(\s*\(.*\))?$/i);
+  if (ownerPrefixMatch) {
+    const prefix = ownerPrefixMatch[1];
+    const namePart = ownerPrefixMatch[2].trim();
+    const roleSuffix = ownerPrefixMatch[3] || '';
+    return `${prefix}: ${formatPublicAuthorName(namePart)}${roleSuffix}`;
+  }
+  return trimmed;
 }
 
 /**

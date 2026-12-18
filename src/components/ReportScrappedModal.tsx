@@ -6,6 +6,7 @@ import { VolvoStore } from '@/lib/store';
 import { SloopReden, VolvoModel } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
+import { formatPublicAuthorName } from '@/utils/privacy';
 import { uploadVehicleMedia } from '@/lib/supabase';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { AuthRequiredModalPrompt } from './AuthRequiredModalPrompt';
@@ -89,8 +90,8 @@ export function ReportScrappedModal({
       if (!scrapCheck.allowed && scrapCheck.project) {
         setProjectLockError(
           tr(
-            `Deze Volvo (${initialVehicle.kenteken}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
-            `This Volvo (${initialVehicle.kenteken}) is registered as an active restoration project by ${scrapCheck.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+            `Deze Volvo (${initialVehicle.kenteken}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+            `This Volvo (${initialVehicle.kenteken}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
           )
         );
       }
@@ -131,8 +132,8 @@ export function ReportScrappedModal({
     if (!scrapCheck.allowed && scrapCheck.project) {
       setProjectLockError(
         tr(
-          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
-          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${scrapCheck.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
         )
       );
       setIsLookingUpRdw(false);
@@ -214,8 +215,8 @@ export function ReportScrappedModal({
     if (!scrapCheck.allowed && scrapCheck.project) {
       setProjectLockError(
         tr(
-          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${scrapCheck.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
-          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${scrapCheck.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+          `Deze Volvo (${formatKenteken(cleanPlate)}) staat geregistreerd als actief project door ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+          `This Volvo (${formatKenteken(cleanPlate)}) is registered as an active restoration project by ${formatPublicAuthorName(scrapCheck.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
         )
       );
       return;
@@ -335,8 +336,8 @@ export function ReportScrappedModal({
                             if (!check.allowed && check.project) {
                               setProjectLockError(
                                 tr(
-                                  `Deze Volvo (${formatKenteken(cleanVal)}) staat geregistreerd als actief project door ${check.project.gemeldDoor}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
-                                  `This Volvo (${formatKenteken(cleanVal)}) is registered as an active restoration project by ${check.project.gemeldDoor}. Only the project owner can report this car as scrapped.`
+                                  `Deze Volvo (${formatKenteken(cleanVal)}) staat geregistreerd als actief project door ${formatPublicAuthorName(check.project.gemeldDoor)}. Alleen de eigenaar die de auto op projectstatus heeft gezet kan deze auto eventueel alsnog als gesloopt afmelden.`,
+                                  `This Volvo (${formatKenteken(cleanVal)}) is registered as an active restoration project by ${formatPublicAuthorName(check.project.gemeldDoor)}. Only the project owner can report this car as scrapped.`
                                 )
                               );
                             }

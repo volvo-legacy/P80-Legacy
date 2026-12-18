@@ -8,6 +8,7 @@ import { Search, ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { VolvoCar, TimelineEvent, RdwP80Stats, SloopMelding } from '@/types/volvo';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
+import { formatPublicAuthorName, formatPublicTimelineTitle } from '@/utils/privacy';
 import { applyScrappedDeductionsToStats } from '@/utils/rdwRegister';
 import { CURATED_P80_HERO_PHOTOS, P80HeroPhoto } from '@/data/p80HeroPhotos';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -364,7 +365,9 @@ export default function HomePage() {
 
             <ul className="divide-y divide-neutral-800">
               {recentTimeline.map((item) => {
-                const car = cars.find((c) => c.kenteken === item.carKenteken);
+                const car = cars.find(
+                  (c) => c.cleanKenteken === cleanKenteken(item.carKenteken)
+                );
                 return (
                   <li
                     key={item.id}
@@ -378,12 +381,14 @@ export default function HomePage() {
                     </div>
 
                     <div className="md:col-span-10 space-y-1.5">
-                      <h3 className="text-base text-white">{item.titel}</h3>
+                      <h3 className="text-base text-white">
+                        {formatPublicTimelineTitle(item.titel)}
+                      </h3>
                       <p className="text-sm text-neutral-400 leading-relaxed line-clamp-2 max-w-3xl">
                         {item.omschrijving}
                       </p>
                       <div className="text-xs text-neutral-500">
-                        {tr('Door', 'By')} {item.auteur} ·{' '}
+                        {tr('Door', 'By')} {formatPublicAuthorName(item.auteur)} ·{' '}
                         <Link
                           href={`/auto/${cleanKenteken(item.carKenteken)}`}
                           className="text-neutral-300 hover:text-white underline underline-offset-4 decoration-neutral-700"
