@@ -65,10 +65,11 @@ describe('P80 Colors & RDW Color Mapping', () => {
     assert.equal(autumnGold.rdwKleur, 'BRUIN');
     assert.deepEqual(autumnGold.modellen, ['850']);
 
-    // 441 Laser Blue Metallic -> BLAUW (MY1999-2000 S70/V70 R)
+    // 441 Laser Blue Metallic -> BLAUW (uitsluitend MY1999-2000 V70 R AWD, NOOIT S70 R)
     const laserBlue = getP80ColorByCode('441');
     assert.ok(laserBlue);
     assert.equal(laserBlue.rdwKleur, 'BLAUW');
+    assert.deepEqual(laserBlue.modellen, ['V70']);
     assert.deepEqual(laserBlue.jaren, [1999, 2000]);
 
     // 417 Nautic Blue Pearl -> BLAUW
@@ -117,6 +118,11 @@ describe('P80 Colors & RDW Color Mapping', () => {
 
     const v70rBlue00 = resolveVehicleColor('BLAUW', 'V70 R AWD', 'V70', 2000);
     assert.equal(v70rBlue00.displayName, 'Laser Blue / Nautic Blue · 441 / 417');
+
+    // S70 R (sedan, zoals XN-HR-12) is NOOIT in Laser Blue geleverd; altijd 417 Nautic Blue Pearl
+    const s70rBlue99 = resolveVehicleColor('BLAUW', 'S70 2.3 R', 'S70', 1999);
+    assert.equal(s70rBlue99.p80Kleur?.code, '417');
+    assert.equal(s70rBlue99.displayName, 'Nautic Blue Pearl · 417');
 
     // Standard RDW Blauw on 850 (1992 vs 1995)
     const earlyBlue850 = resolveVehicleColor('BLAUW', '850 GLT', '850', 1992);

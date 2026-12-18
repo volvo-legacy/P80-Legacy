@@ -190,7 +190,7 @@ export const P80_COLORS: P80ColorInfo[] = [
     rdwKleur: 'BLAUW',
     beschrijving: 'De iconische felblauwe signatuurkleur van uitsluitend de Volvo V70 R AWD (1999–2000).',
     populairOp: 'V70 R AWD (MY99–00)',
-    modellen: ['S70', 'V70'],
+    modellen: ['V70'],
     jaren: [1999, 2000],
   },
   {
@@ -880,14 +880,15 @@ export function resolveVehicleColor(
 
   if ((isV70 || isS70) && isR) {
     if (upperRdw === 'BLAUW') {
-      if (yr <= 1998) {
-        return single('417', 'Nautic Blue Pearl (417)', 'BLAUW');
+      // S70 R (sedan) is af fabriek nooit in Laser Blue geleverd; alleen V70 R AWD (1999–2000) kon Laser Blue zijn.
+      if (isS70 || yr <= 1998) {
+        return single('417', 'Nautic Blue Pearl · 417', 'BLAUW');
       }
       return {
         rdwKleur: 'BLAUW',
         rdwLabel: 'Blauw',
         p80Kleur: undefined,
-        displayName: 'Laser Blue / Nautic Blue (441 / 417)',
+        displayName: 'Laser Blue / Nautic Blue · 441 / 417',
         hex: '#1D4ED8',
       };
     }
