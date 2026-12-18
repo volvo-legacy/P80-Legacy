@@ -888,5 +888,29 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(autoVerifiedScrap.verificatieStatus, 'geverifieerd');
 
     VolvoStore.restoreScrapped('TJ-FN-04');
+
+    // 19. GFK-60-N: 1994 850 Turbo (06-05-1994) met 184 kW op kenteken
+    //     mag NOOIT als 850 R geclassificeerd worden (de 850 R bestond pas vanaf MY1996), maar als 2.3 Turbo
+    const fullGfk = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'GFK60N',
+        merk: 'VOLVO',
+        handelsbenaming: '850 TURBO',
+        inrichting: 'stationwagen',
+        eerste_kleur: 'ROOD',
+        cilinderinhoud: '2319',
+        datum_eerste_toelating: '19940506',
+        datum_eerste_tenaamstelling_in_nederland: '20240704',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '184.00' }],
+      '20261218'
+    );
+    assert.equal(fullGfk.ok, true);
+    if (!fullGfk.ok) return;
+    assert.equal(fullGfk.car.model, '850');
+    assert.equal(fullGfk.car.uitvoering, '2.3 Turbo Stationwagen');
+    assert.notEqual(fullGfk.car.specialeEditie, 'R', '1994 850 can never be an R');
+    assert.equal(fullGfk.car.specialeEditie, 'T5');
+    assert.equal(fullGfk.car.motorcode, 'B5234T');
   });
 });

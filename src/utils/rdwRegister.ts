@@ -668,16 +668,32 @@ function inferNoVariantP80Spec(params: {
     }
 
     // 5. Verborgen 850 R op basis van RDW-vermogen (184 kW = 250 pk M59 handbak, of 177 kW in 1996–1997)
+    // Een 850 R werd uitsluitend gebouwd in modeljaren 1996 en 1997 (vanaf herfst 1995: toelatingInt >= 19950901 of bouwjaar >= 1996).
+    // Vroege modellen (1993–zomer 1995 zoals GFK-60-N van 06-05-1994) zijn 850 Turbo / T-5's (al dan niet getuned op kenteken), NOOIT een 850 R!
     if (kwRound >= 182 && kwRound <= 186) {
+      const is850RPeriod =
+        toelatingInt > 0 ? toelatingInt >= 19950901 : bouwjaar >= 1996;
+      if (is850RPeriod) {
+        return {
+          motorcode: 'B5234T4',
+          cc: 2319,
+          kw: 184,
+          pk: 250,
+          disp: '2.3',
+          trim: '2.3 R',
+          motorType: 'Turbo (HPT)',
+          edition: 'R',
+        };
+      }
       return {
-        motorcode: 'B5234T4',
+        motorcode: 'B5234T',
         cc: 2319,
         kw: 184,
         pk: 250,
         disp: '2.3',
-        trim: '2.3 R',
+        trim: '2.3 Turbo',
         motorType: 'Turbo (HPT)',
-        edition: 'R',
+        edition: 'T5',
       };
     }
     if (bouwjaar >= 1996 && kwRound === 177) {
@@ -1745,11 +1761,16 @@ export function mapFullRdwVehicleToVolvoCar(
     .replace(/\.+$/, '')
     .trim();
 
+  const isBareGeneric =
+    !strippedHb ||
+    new RegExp(`^(${detectedModel}|TURBO|ESTATE|SEDAN)$`, 'i').test(strippedHb);
+
   const shouldUpgradeTrimFromSpec =
     Boolean(vSpec) &&
     ((vSpec!.edition === 'T-5R' && !hasT5RInName(hName)) ||
       (vSpec!.edition === 'R' && !hasRInName(hName)) ||
-      (vSpec!.edition === 'AWD / Cross Country' && !/\b(AWD|XC|CROSS)\b/.test(hName)));
+      (vSpec!.edition === 'AWD / Cross Country' && !/\b(AWD|XC|CROSS)\b/.test(hName)) ||
+      (isBareGeneric && Boolean(vSpec?.trim)));
 
   const uitvoering =
     strippedHb && !shouldUpgradeTrimFromSpec
