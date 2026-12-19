@@ -84,6 +84,7 @@ export default function ContactPage() {
         try {
           await fetch('https://formsubmit.co/ajax/info@p80legacy.nl', {
             method: 'POST',
+            referrerPolicy: 'origin',
             headers: {
               'Content-Type': 'application/json',
               Accept: 'application/json',
