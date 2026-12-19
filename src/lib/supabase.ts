@@ -406,6 +406,50 @@ export async function signInWithSupabase(
   };
 }
 
+export async function sendPasswordResetEmail(
+  email: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = await getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: 'Database niet geconfigureerd.' };
+  }
+
+  const normEmail = email.trim().toLowerCase();
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/wachtwoord-herstel`
+      : 'https://p80legacy.nl/wachtwoord-herstel';
+
+  const { error } = await client.auth.resetPasswordForEmail(normEmail, {
+    redirectTo,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true };
+}
+
+export async function updateSupabasePassword(
+  newPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+  const client = await getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: 'Database niet geconfigureerd.' };
+  }
+
+  const { error } = await client.auth.updateUser({
+    password: newPassword,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true };
+}
+
 export async function signOutFromSupabase(): Promise<void> {
   const client = await getSupabaseClient();
   if (!client) return;

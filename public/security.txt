@@ -1,0 +1,7 @@
+Contact: mailto:info@p80legacy.nl
+Contact: https://p80legacy.nl/contact
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: nl, en
+Canonical: https://p80legacy.nl/security.txt
+Policy: https://p80legacy.nl/privacy
+Acknowledgments: https://p80legacy.nl/tips

@@ -33,7 +33,13 @@ export default function ProfielPage() {
   const [passwordInput, setPasswordInput] = useState('');
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccessMessage, setAuthSuccessMessage] = useState<string | null>(null);
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmailInput, setForgotEmailInput] = useState('');
+  const [isSubmittingForgot, setIsSubmittingForgot] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
 
   // Profielnaam wijzigen
   const [isEditingName, setIsEditingName] = useState(false);
@@ -231,12 +237,28 @@ export default function ProfielPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs text-neutral-400">
-                {tr('Wachtwoord', 'Password')}
-                {authMode === 'registreren'
-                  ? tr(' (min. 6 tekens)', ' (min. 6 characters)')
-                  : ''}
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs text-neutral-400">
+                  {tr('Wachtwoord', 'Password')}
+                  {authMode === 'registreren'
+                    ? tr(' (min. 6 tekens)', ' (min. 6 characters)')
+                    : ''}
+                </label>
+                {authMode === 'inloggen' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmailInput(emailInput || '');
+                      setForgotError(null);
+                      setForgotMessage(null);
+                      setShowForgotModal(true);
+                    }}
+                    className="text-xs text-neutral-400 hover:text-white underline underline-offset-4 transition-colors"
+                  >
+                    {tr('Wachtwoord vergeten?', 'Forgot password?')}
+                  </button>
+                )}
+              </div>
               <input
                 type="password"
                 value={passwordInput}
@@ -286,6 +308,12 @@ export default function ProfielPage() {
               </p>
             )}
 
+            {authSuccessMessage && (
+              <p className="text-xs text-emerald-300 border border-emerald-900 bg-emerald-950/40 px-3 py-2 rounded-sm">
+                {tVal(authSuccessMessage)}
+              </p>
+            )}
+
             <button
               type="submit"
               disabled={isSubmittingAuth}
@@ -308,8 +336,9 @@ export default function ProfielPage() {
                   onClick={() => {
                     setAuthMode('registreren');
                     setAuthError(null);
+                    setAuthSuccessMessage(null);
                   }}
-                  className="text-white underline underline-offset-4 hover:text-neutral-200 transition-colors"
+                  className="text-white underline underline-offset-4 hover:text-neutral-200 transition-colors cursor-pointer"
                 >
                   {tr('registreer dan hier', 'Register here')}
                 </button>
@@ -323,8 +352,9 @@ export default function ProfielPage() {
                   onClick={() => {
                     setAuthMode('inloggen');
                     setAuthError(null);
+                    setAuthSuccessMessage(null);
                   }}
-                  className="text-white underline underline-offset-4 hover:text-neutral-200 transition-colors"
+                  className="text-white underline underline-offset-4 hover:text-neutral-200 transition-colors cursor-pointer"
                 >
                   {tr('log dan hier in', 'Sign in here')}
                 </button>
@@ -333,6 +363,127 @@ export default function ProfielPage() {
             )}
           </div>
         </div>
+
+        {/* Modal: Wachtwoord vergeten */}
+        {showForgotModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 overflow-y-auto">
+            <div className="bg-neutral-950 border border-neutral-800 w-full max-w-md p-6 sm:p-8 space-y-6 rounded-sm text-neutral-100">
+              <div className="space-y-1.5">
+                <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+                  {tr('Herstel', 'Recovery')}
+                </div>
+                <h3 className="text-xl font-light text-white">
+                  {tr('Wachtwoord vergeten', 'Forgot password')}
+                </h3>
+                <p className="text-xs text-neutral-400 leading-relaxed">
+                  {tr(
+                    'Vul je e-mailadres in. We sturen je direct een veilige link waarmee je een nieuw wachtwoord kunt instellen.',
+                    'Enter your email address. We will send you a secure link to set a new password.'
+                  )}
+                </p>
+              </div>
+
+              {forgotMessage ? (
+                <div className="space-y-4">
+                  <p className="text-xs text-emerald-300 border border-emerald-900 bg-emerald-950/40 p-3.5 rounded-sm leading-relaxed">
+                    {forgotMessage}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotModal(false);
+                      setForgotMessage(null);
+                    }}
+                    className="w-full bg-white hover:bg-neutral-200 text-neutral-950 font-medium py-2.5 rounded-sm text-xs transition-colors cursor-pointer"
+                  >
+                    {tr('Sluiten', 'Close')}
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setForgotError(null);
+                    setForgotMessage(null);
+                    setIsSubmittingForgot(true);
+                    try {
+                      const res = await VolvoStore.requestPasswordReset(forgotEmailInput);
+                      if (!res.ok) {
+                        setForgotError(
+                          res.error ||
+                            tr('Kon herstellink niet versturen.', 'Could not send reset link.')
+                        );
+                        return;
+                      }
+                      setForgotMessage(
+                        tr(
+                          `Als er een account bestaat voor ${forgotEmailInput}, is er zojuist een herstellink verzonden naar je mailbox. Controleer ook je spamfolder.`,
+                          `If an account exists for ${forgotEmailInput}, a reset link has just been sent to your inbox. Please check your spam folder too.`
+                        )
+                      );
+                    } catch {
+                      setForgotError(
+                        tr(
+                          'Er is een onverwachte fout opgetreden.',
+                          'An unexpected error occurred.'
+                        )
+                      );
+                    } finally {
+                      setIsSubmittingForgot(false);
+                    }
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">
+                      {tr('E-mailadres', 'Email address')}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmailInput}
+                      onChange={(e) => {
+                        setForgotEmailInput(e.target.value);
+                        if (forgotError) setForgotError(null);
+                      }}
+                      placeholder="naam@voorbeeld.nl"
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white text-white px-3.5 py-2.5 rounded-sm text-sm focus:outline-none transition-colors"
+                      autoFocus
+                    />
+                  </div>
+
+                  {forgotError && (
+                    <p className="text-xs text-rose-300 border border-rose-900 bg-rose-950/40 px-3 py-2 rounded-sm">
+                      {forgotError}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowForgotModal(false);
+                        setForgotError(null);
+                      }}
+                      className="text-neutral-400 hover:text-white px-3 py-2 text-xs transition-colors cursor-pointer"
+                    >
+                      {tr('Annuleren', 'Cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingForgot || !forgotEmailInput.trim()}
+                      className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSubmittingForgot
+                        ? tr('Versturen...', 'Sending...')
+                        : tr('Herstellink sturen', 'Send reset link')}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

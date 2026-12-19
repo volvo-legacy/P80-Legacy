@@ -60,6 +60,8 @@ import {
   signUpWithSupabase,
   signInWithSupabase,
   signOutFromSupabase,
+  sendPasswordResetEmail,
+  updateSupabasePassword,
   deleteOwnAccountInSupabase,
   getActiveSupabaseAuthProfile,
   fetchProfileFromSupabase,
@@ -1074,6 +1076,37 @@ export const VolvoStore = {
       inMemoryNodeStore.delete(STORAGE_KEYS.SESSION);
       inMemoryNodeStore.delete(STORAGE_KEYS.CLOUD_PROFILE);
     }
+  },
+
+  async requestPasswordReset(email: string): Promise<{ ok: boolean; error?: string }> {
+    const normEmail = normalizeEmail(email);
+    if (!normEmail || !normEmail.includes('@')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+
+    if (isSupabaseConfigured) {
+      return sendPasswordResetEmail(normEmail);
+    }
+
+    // Lokale fallback zonder Supabase
+    const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+    const exists = accounts.some((a) => normalizeEmail(a.email) === normEmail);
+    if (!exists) {
+      return { ok: false, error: 'Geen account gevonden met dit e-mailadres.' };
+    }
+    return { ok: true };
+  },
+
+  async resetPasswordWithToken(newPassword: string): Promise<{ ok: boolean; error?: string }> {
+    if (!newPassword || newPassword.length < 6) {
+      return { ok: false, error: 'Kies een wachtwoord van minimaal 6 tekens.' };
+    }
+
+    if (isSupabaseConfigured) {
+      return updateSupabasePassword(newPassword);
+    }
+
+    return { ok: true };
   },
 
   /**
