@@ -1030,5 +1030,53 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(regRhbz96.handelsbenaming, 'S70 2.5T Aut.');
     assert.equal(regRhbz96.motorLabel, '2.5T (193 pk)');
     assert.equal(regRhbz96.transmissie, 'AUTOMAAT');
+
+    // 23. XN-844-K: 1997 geïmporteerde S70 (kale RDW naam "S70", 1984 cc, 93 kW = 126 pk, max. massa 1890 kg, foutieve RDW bpm 45681)
+    //     wordt zowel in het register als op de kentekenpagina herkend als S70 2.0 10V Handgeschakeld (126 pk)!
+    const regXn844k = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'XN844K',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        inrichting: 'sedan',
+        eerste_kleur: 'BLAUW',
+        cilinderinhoud: '1984',
+        nettomaximumvermogen: '93.00',
+        bruto_bpm: '45681',
+        toegestane_maximum_massa_voertuig: '1890',
+        datum_eerste_toelating: '19970324',
+        datum_eerste_tenaamstelling_in_nederland: '20191116',
+      },
+      '20261220'
+    );
+    assert.equal(regXn844k.handelsbenaming, 'S70 2.0 10V');
+    assert.equal(regXn844k.motorLabel, '2.0 10V (126 pk)');
+    assert.equal(regXn844k.transmissie, 'HANDGESCHAKELD');
+    assert.equal(regXn844k.transmissieLabel, 'Handgeschakeld');
+
+    const fullXn844k = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'XN844K',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        inrichting: 'sedan',
+        eerste_kleur: 'BLAUW',
+        cilinderinhoud: '1984',
+        bruto_bpm: '45681',
+        toegestane_maximum_massa_voertuig: '1890',
+        datum_eerste_toelating: '19970324',
+        datum_eerste_tenaamstelling_in_nederland: '20191116',
+      },
+      [
+        { brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '93.00' },
+        { brandstof_omschrijving: 'LPG', nettomaximumvermogen: '93.00' },
+      ],
+      '20261220'
+    );
+    assert.equal(fullXn844k.ok, true);
+    if (!fullXn844k.ok) return;
+    assert.equal(fullXn844k.car.uitvoering, '2.0 10V Sedan');
+    assert.equal(fullXn844k.car.motor, '2.0 B5202S 5-cilinder (126 pk)');
+    assert.equal(fullXn844k.car.transmissie, 'Handgeschakeld (5-bak)');
   });
 });

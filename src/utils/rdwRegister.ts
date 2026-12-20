@@ -1026,7 +1026,20 @@ function inferNoVariantP80Spec(params: {
         gearbox: inferredC70Gearbox,
       };
     }
-    if (kwRound >= 179 && kwRound <= 182) {
+    if (kwRound > 186 && is23) {
+      return {
+        motorcode: 'B5234T3',
+        cc: 2319,
+        kw: kwRound,
+        pk: Math.round(rawKw * 1.35962),
+        disp: '2.3',
+        trim: '2.3 T5',
+        motorType: 'Turbo (HPT)',
+        edition: 'T5',
+        gearbox: inferredC70Gearbox,
+      };
+    }
+    if (kwRound >= 179 && kwRound <= 186) {
       return {
         motorcode: 'B5234T9',
         cc: 2319,
@@ -1153,7 +1166,7 @@ function inferNoVariantP80Spec(params: {
 
   // Algemene terugval voor kale "850", "S70", "V70" zonder variantcode (op basis van cc, kW, bruto_bpm en max. massa)
   const isBareModelName = hName === model || hName === `VOLVO ${model}`;
-  if (isBareModelName && (rawCc > 0 || kwRound > 0)) {
+  if (isBareModelName && (rawCc > 0 || kwRound > 0 || (brutoBpm >= 6500 && brutoBpm <= 20000))) {
     const inferredS70V70Gearbox: TransmissieType | undefined =
       model === 'S70'
         ? maxMassa >= 1870 && maxMassa <= 1900
@@ -1169,7 +1182,42 @@ function inferNoVariantP80Spec(params: {
             ? 'Automaat (5-traps)'
             : 'Automaat (4-traps)'
           : undefined
+        : model === '850'
+        ? maxMassa === 1840 || maxMassa === 1900 || maxMassa === 1940 || maxMassa === 1960
+          ? 'Handgeschakeld (5-bak)'
+          : maxMassa === 1880 || maxMassa === 1950 || maxMassa === 1980 || maxMassa === 2000
+          ? 'Automaat (4-traps)'
+          : undefined
         : undefined;
+
+    if (model === 'V70' && kwRound > 195 && maxMassa >= 2080) {
+      return {
+        motorcode: 'B5244T2',
+        cc: 2435,
+        kw: kwRound,
+        pk: Math.round(rawKw * 1.35962),
+        disp: '2.4',
+        trim: '2.4 R AWD',
+        motorType: 'Turbo (HPT)',
+        edition: 'R',
+        awd: true,
+        gearbox: 'Automaat (5-traps)',
+      };
+    }
+    if (is23 && kwRound > 186) {
+      const is850R = model === '850' && bouwjaar >= 1996 && brutoBpm >= 13500 && brutoBpm <= 20000;
+      return {
+        motorcode: is850R ? 'B5234T4' : model === '850' ? 'B5234T' : 'B5234T3',
+        cc: 2319,
+        kw: kwRound,
+        pk: Math.round(rawKw * 1.35962),
+        disp: '2.3',
+        trim: is850R ? '2.3 R' : model === '850' ? '2.3 T-5' : '2.3 T5',
+        motorType: 'Turbo (HPT)',
+        edition: is850R ? 'R' : 'T5',
+        gearbox: inferredS70V70Gearbox,
+      };
+    }
 
     if (rawCc >= 2455 || (kwRound === 103 && hName.includes('TDI'))) {
       return {
@@ -1236,6 +1284,19 @@ function inferNoVariantP80Spec(params: {
         gearbox: inferredS70V70Gearbox,
       };
     }
+    if ((is20 || rawCc === 0) && kwRound >= 152 && kwRound <= 159) {
+      return {
+        motorcode: 'B5204T',
+        cc: 1984,
+        kw: 155,
+        pk: 211,
+        disp: '2.0',
+        trim: model === '850' ? '2.0 T-5' : '2.0 T5',
+        motorType: 'Turbo (HPT)',
+        edition: 'T5',
+        gearbox: inferredS70V70Gearbox,
+      };
+    }
     if (is20 && kwRound >= 130 && kwRound <= 136) {
       return {
         motorcode: 'B5204T2',
@@ -1262,9 +1323,36 @@ function inferNoVariantP80Spec(params: {
         gearbox: inferredS70V70Gearbox,
       };
     }
+    if (is20 && kwRound >= 102 && kwRound <= 108) {
+      return {
+        motorcode: 'B5204S',
+        cc: 1984,
+        kw: 105,
+        pk: 143,
+        disp: '2.0',
+        trim: '2.0 20V',
+        motorType: 'Atmosferisch',
+        edition: 'Classic',
+        gearbox: inferredS70V70Gearbox,
+      };
+    }
+    if (is20 && kwRound >= 88 && kwRound <= 98) {
+      return {
+        motorcode: 'B5202S',
+        cc: 1984,
+        kw: 93,
+        pk: 126,
+        disp: '2.0',
+        trim: '2.0 10V',
+        motorType: 'Atmosferisch',
+        edition: 'Classic',
+        gearbox: inferredS70V70Gearbox,
+      };
+    }
     if (is20 && kwRound === 0) {
+      const validEurBpm = brutoBpm > 0 && brutoBpm <= 20000 ? brutoBpm : 0;
       const turboThreshold = model === 'V70' ? 10200 : 9500;
-      if (brutoBpm >= turboThreshold) {
+      if (validEurBpm >= turboThreshold) {
         return {
           motorcode: 'B5204T2',
           cc: 1984,
@@ -1289,20 +1377,20 @@ function inferNoVariantP80Spec(params: {
         gearbox: inferredS70V70Gearbox,
       };
     }
-    if (kwRound >= 123 && kwRound <= 128) {
+    if (kwRound >= 120 && kwRound <= 130 && !is20) {
       return {
         motorcode: bouwjaar >= 1999 ? 'B5244S' : 'B5254S',
-        cc: 2435,
-        kw: 125,
+        cc: rawCc || 2435,
+        kw: kwRound || 125,
         pk: 170,
-        disp: bouwjaar >= 1999 ? '2.4' : '2.5',
-        trim: bouwjaar >= 1999 ? '2.4 20V' : '2.5 20V',
+        disp: is23 ? '2.3' : bouwjaar >= 1999 ? '2.4' : '2.5',
+        trim: is23 ? '2.3 20V' : bouwjaar >= 1999 ? '2.4 20V' : '2.5 20V',
         motorType: 'Atmosferisch',
         edition: 'Classic',
         gearbox: inferredS70V70Gearbox,
       };
     }
-    if (kwRound >= 100 && kwRound <= 108 && !is20) {
+    if (kwRound >= 100 && kwRound <= 112 && !is20) {
       return {
         motorcode: bouwjaar >= 1999 ? 'B5244S2' : 'B5252S',
         cc: 2435,
@@ -1316,11 +1404,26 @@ function inferNoVariantP80Spec(params: {
       };
     }
 
-    // 2435 cc zonder geregistreerd vermogen (bv. RH-PF-72: S70 met 2435 cc, 0 kW, bruto_bpm 8076, max. massa 1890 kg)
-    if (rawCc >= 2400 && rawCc <= 2454 && kwRound === 0) {
+    // 2435 cc of volledig gewiste cc/kW (bv. LPG-ombouw) met geldige EUR bruto_bpm
+    if (((rawCc >= 2400 && rawCc <= 2454) || rawCc === 0) && kwRound === 0) {
+      const validEurBpm = brutoBpm > 0 && brutoBpm <= 20000 ? brutoBpm : 0;
       const bpm20vMin = model === 'V70' ? 9650 : 8750;
       const bpmTurboMin = model === 'V70' ? 11400 : 10850;
-      if (brutoBpm >= bpmTurboMin) {
+      const bpmT5Min = model === 'V70' ? 13200 : 12600;
+      if (rawCc === 0 && validEurBpm >= bpmT5Min) {
+        return {
+          motorcode: model === '850' ? 'B5234T' : 'B5234T3',
+          cc: 2319,
+          kw: model === '850' ? 166 : 176,
+          pk: model === '850' ? 226 : 240,
+          disp: '2.3',
+          trim: model === '850' ? '2.3 T-5' : '2.3 T5',
+          motorType: 'Turbo (HPT)',
+          edition: 'T5',
+          gearbox: inferredS70V70Gearbox,
+        };
+      }
+      if (validEurBpm >= bpmTurboMin) {
         return {
           motorcode: 'B5254T',
           cc: 2435,
@@ -1333,7 +1436,7 @@ function inferNoVariantP80Spec(params: {
           gearbox: inferredS70V70Gearbox,
         };
       }
-      if (brutoBpm >= bpm20vMin) {
+      if (validEurBpm >= bpm20vMin) {
         return {
           motorcode: bouwjaar >= 1999 ? 'B5244S' : 'B5254S',
           cc: 2435,
