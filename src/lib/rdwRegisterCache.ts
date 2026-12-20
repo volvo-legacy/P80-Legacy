@@ -22,6 +22,7 @@ const SELECT_FIELDS = [
   'aantal_cilinders',
   'wielbasis',
   'bruto_bpm',
+  'toegestane_maximum_massa_voertuig',
   'datum_eerste_toelating',
   'datum_eerste_tenaamstelling_in_nederland',
   'vervaldatum_apk',
@@ -38,11 +39,11 @@ interface RdwP80CacheState {
 }
 
 const globalForRdw = globalThis as unknown as {
-  __p80RdwRegisterCacheV11?: RdwP80CacheState;
+  __p80RdwRegisterCacheV12?: RdwP80CacheState;
 };
 
-if (!globalForRdw.__p80RdwRegisterCacheV11) {
-  globalForRdw.__p80RdwRegisterCacheV11 = {
+if (!globalForRdw.__p80RdwRegisterCacheV12) {
+  globalForRdw.__p80RdwRegisterCacheV12 = {
     vehicles: null,
     fetchedAt: 0,
     todayStr: '',
@@ -165,7 +166,7 @@ function triggerRefresh(state: RdwP80CacheState, todayStr: string): Promise<RdwR
 }
 
 export async function getCachedRdwP80Vehicles(): Promise<RdwRegisterVehicle[]> {
-  const state = globalForRdw.__p80RdwRegisterCacheV11!;
+  const state = globalForRdw.__p80RdwRegisterCacheV12!;
   const todayStr = getTodayYyyyMmDd();
   const now = Date.now();
 

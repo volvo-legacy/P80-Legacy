@@ -925,5 +925,69 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(matchesRegisterFilters(regRegular20T5, { editie: 'T5' }), true);
     assert.equal(matchesRegisterFilters(regRegular20T5, { editie: 'T-5R' }), false);
     assert.equal(matchesRegisterFilters(regRegular20T5, { editie: 'R' }), false);
+
+    // 21. SX-JL-95: kale RDW "C70" waarbij LPG-inbouw variant/cc/kW heeft gewist,
+    //     wordt via toelatingsdatum (04-02-1998), bruto_bpm (13251 EUR) en max. massa (1870 kg = handbak, 1890 kg = Aut.)
+    //     exact verrijkt met motorinhoud én versnellingsbak!
+    const regSxjl95 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'SXJL95',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        inrichting: 'coupe',
+        eerste_kleur: 'ZWART',
+        aantal_cilinders: '5',
+        bruto_bpm: '13251',
+        toegestane_maximum_massa_voertuig: '1870',
+        datum_eerste_toelating: '19980204',
+        datum_eerste_tenaamstelling_in_nederland: '19980204',
+      },
+      '20261220'
+    );
+    assert.equal(regSxjl95.handelsbenaming, 'C70 2.3 T5');
+    assert.equal(regSxjl95.motorLabel, '2.3 T5 (240 pk)');
+    assert.equal(regSxjl95.transmissie, 'HANDGESCHAKELD');
+    assert.equal(regSxjl95.transmissieLabel, 'Handgeschakeld');
+    assert.equal(regSxjl95.cilinderinhoud, 2319);
+
+    const regBareAutoC70 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'K367LK',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        inrichting: 'coupe',
+        eerste_kleur: 'ZWART',
+        cilinderinhoud: '2435',
+        bruto_bpm: '11513',
+        toegestane_maximum_massa_voertuig: '1910',
+        datum_eerste_toelating: '19991215',
+        datum_eerste_tenaamstelling_in_nederland: '20210522',
+      },
+      '20261220'
+    );
+    assert.equal(regBareAutoC70.handelsbenaming, 'C70 2.5T Aut.');
+    assert.equal(regBareAutoC70.transmissie, 'AUTOMAAT');
+
+    const fullSxjl95 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'SXJL95',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        inrichting: 'coupe',
+        eerste_kleur: 'ZWART',
+        aantal_cilinders: '5',
+        bruto_bpm: '13251',
+        toegestane_maximum_massa_voertuig: '1870',
+        datum_eerste_toelating: '19980204',
+        datum_eerste_tenaamstelling_in_nederland: '19980204',
+      },
+      [{ brandstof_omschrijving: 'Benzine' }, { brandstof_omschrijving: 'LPG' }],
+      '20261220'
+    );
+    assert.equal(fullSxjl95.ok, true);
+    if (!fullSxjl95.ok) return;
+    assert.equal(fullSxjl95.car.uitvoering, '2.3 T5 Coupé');
+    assert.equal(fullSxjl95.car.motor, '2.3 B5234T3 5-cilinder Turbo (240 pk)');
+    assert.equal(fullSxjl95.car.transmissie, 'Handgeschakeld (5-bak)');
   });
 });
