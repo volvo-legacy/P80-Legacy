@@ -36,8 +36,63 @@ export function AddContributionModal({
   const [fotoOmschrijving, setFotoOmschrijving] = useState('');
   const [uploadedPhotos, setUploadedPhotos] = useState<{ name: string; url: string }[]>([]);
   const [externalFotoUrl, setExternalFotoUrl] = useState('');
+  const [instagramUrl, setInstagramUrl] = useState('');
+  const [isImportingInstagram, setIsImportingInstagram] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const handleInstagramImport = async () => {
+    const trimmed = instagramUrl.trim();
+    if (!trimmed) return;
+    setIsImportingInstagram(true);
+    setUploadError(null);
+
+    try {
+      const res = await fetch('/api/archive/instagram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instagramUrl: trimmed,
+          kenteken,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        url?: string;
+        username?: string;
+        shortcode?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.url) {
+        setUploadError(
+          data.error ||
+            tr(
+              'Kon geen openbare foto ophalen van deze Instagram-link.',
+              'Could not import a public photo from this Instagram link.'
+            )
+        );
+        return;
+      }
+
+      const label = data.username ? `Instagram @${data.username}` : `Instagram (${data.shortcode || 'post'})`;
+      setUploadedPhotos((prev) => [...prev, { name: label, url: data.url! }].slice(0, 12));
+      if (data.username && !fotoOmschrijving.trim()) {
+        setFotoOmschrijving(`Via Instagram: @${data.username}`);
+      }
+      setInstagramUrl('');
+      setExternalFotoUrl('');
+    } catch {
+      setUploadError(
+        tr(
+          'Netwerkfout bij het ophalen van Instagram.',
+          'Network error while importing from Instagram.'
+        )
+      );
+    } finally {
+      setIsImportingInstagram(false);
+    }
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -375,6 +430,44 @@ export function AddContributionModal({
                       <p className="text-xs text-rose-300">{uploadError}</p>
                     )}
 
+                    {/* Direct importeren via een openbare Instagram-postlink */}
+                    <div className="pt-1 space-y-1.5">
+                      <label className="block text-[11px] text-neutral-400">
+                        {tr(
+                          'Of importeer direct vanaf een openbare Instagram-post',
+                          'Or import directly from a public Instagram post'
+                        )}
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={instagramUrl}
+                          onChange={(e) => {
+                            setInstagramUrl(e.target.value);
+                            if (uploadError) setUploadError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && instagramUrl.trim()) {
+                              e.preventDefault();
+                              handleInstagramImport();
+                            }
+                          }}
+                          placeholder="https://www.instagram.com/p/..."
+                          className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleInstagramImport}
+                          disabled={isImportingInstagram || !instagramUrl.trim()}
+                          className="px-3.5 py-2 rounded-sm border border-neutral-700 hover:border-white bg-neutral-900 text-neutral-200 hover:text-white text-xs font-medium transition-colors disabled:opacity-40 shrink-0 cursor-pointer"
+                        >
+                          {isImportingInstagram
+                            ? tr('Ophalen...', 'Importing...')
+                            : tr('Haal foto op', 'Import photo')}
+                        </button>
+                      </div>
+                    </div>
+
                     {uploadedPhotos.length === 0 && (
                       <input
                         type="url"
@@ -640,6 +733,7 @@ export function AddContributionModal({
                   disabled={
                     isSubmitting ||
                     isUploading ||
+                    isImportingInstagram ||
                     (activeTab === 'foto' && uploadedPhotos.length === 0 && !externalFotoUrl.trim())
                   }
                   className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm transition-colors disabled:opacity-40"
