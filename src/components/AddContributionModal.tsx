@@ -31,36 +31,42 @@ export function AddContributionModal({
   const [jaar, setJaar] = useState<number>(new Date().getFullYear());
   const [datum, setDatum] = useState<string>('Vandaag');
 
-  // Foto
+  // Foto (ondersteunt zowel enkele als meerdere foto's tegelijk)
   const [fotoTitel, setFotoTitel] = useState('');
   const [fotoOmschrijving, setFotoOmschrijving] = useState('');
-  const [fotoUrl, setFotoUrl] = useState('');
+  const [uploadedPhotos, setUploadedPhotos] = useState<{ name: string; url: string }[]>([]);
   const [externalFotoUrl, setExternalFotoUrl] = useState('');
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
 
+    const files = Array.from(fileList).slice(0, 10);
     setIsUploading(true);
     setUploadError(null);
-    setUploadedFileName(file.name);
     setExternalFotoUrl('');
+
     try {
-      const res = await uploadVehicleMedia(file, kenteken);
-      if (res.url) {
-        setFotoUrl(res.url);
+      const results = await Promise.all(
+        files.map(async (f) => {
+          const res = await uploadVehicleMedia(f, kenteken);
+          return { name: f.name, url: res.url, error: res.error };
+        })
+      );
+
+      const valid = results.filter((r) => Boolean(r.url)).map((r) => ({ name: r.name, url: r.url }));
+      if (valid.length > 0) {
+        setUploadedPhotos((prev) => [...prev, ...valid].slice(0, 12));
       } else {
         setUploadError(
-          res.error ||
+          results[0]?.error ||
             tr(
-              'Kon afbeelding niet verwerken. Kies een JPG, PNG of WEBP bestand.',
-              'Could not process image. Please choose a JPG, PNG or WEBP file.'
+              'Kon afbeelding(en) niet verwerken. Kies JPG, PNG of WEBP bestanden.',
+              'Could not process image(s). Please choose JPG, PNG or WEBP files.'
             )
         );
-        setUploadedFileName(null);
       }
     } catch {
       setUploadError(
@@ -69,9 +75,9 @@ export function AddContributionModal({
           'Error uploading photo. Please try again.'
         )
       );
-      setUploadedFileName(null);
     } finally {
       setIsUploading(false);
+      e.target.value = '';
     }
   };
 
@@ -114,26 +120,42 @@ export function AddContributionModal({
 
     try {
       if (activeTab === 'foto') {
-        const finalPhotoUrl = (fotoUrl || externalFotoUrl).trim();
-        if (!finalPhotoUrl) {
+        const urlsToSave =
+          uploadedPhotos.length > 0
+            ? uploadedPhotos.map((p) => p.url)
+            : externalFotoUrl.trim()
+            ? [externalFotoUrl.trim()]
+            : [];
+
+        if (urlsToSave.length === 0) {
           setIsSubmitting(false);
           return;
         }
-        VolvoStore.addPhotoContribution({
-          kenteken,
-          datum,
-          jaar: Number(jaar),
-          titel: fotoTitel || tr('Archieffoto', 'Archive photo'),
-          omschrijving: fotoOmschrijving || '',
-          url: finalPhotoUrl,
-          auteur,
-        });
+
+        for (const url of urlsToSave) {
+          VolvoStore.addPhotoContribution({
+            kenteken,
+            datum,
+            jaar: Number(jaar),
+            titel: fotoTitel || tr('Archieffoto', 'Archive photo'),
+            omschrijving: fotoOmschrijving || '',
+            url,
+            auteur,
+          });
+        }
+
         setFotoTitel('');
         setFotoOmschrijving('');
-        setFotoUrl('');
+        setUploadedPhotos([]);
         setExternalFotoUrl('');
-        setUploadedFileName(null);
-        setSuccessMessage(tr('Foto toegevoegd aan het archief.', 'Photo added to the archive.'));
+        setSuccessMessage(
+          urlsToSave.length > 1
+            ? tr(
+                `${urlsToSave.length} foto's toegevoegd aan het archief.`,
+                `${urlsToSave.length} photos added to the archive.`
+              )
+            : tr('Foto toegevoegd aan het archief.', 'Photo added to the archive.')
+        );
       } else if (activeTab === 'onderhoud') {
         VolvoStore.addMaintenanceContribution({
           kenteken,
@@ -287,43 +309,33 @@ export function AddContributionModal({
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <label className="block text-xs text-neutral-400">
-                      {tr('Afbeelding van deze Volvo', 'Photo of this Volvo')}
+                      {tr("Foto's van deze Volvo (één of meerdere tegelijk)", 'Photos of this Volvo (one or multiple)')}
                     </label>
                     <div className="border border-dashed border-neutral-800 hover:border-neutral-600 p-5 text-center transition-colors">
                       <input
                         type="file"
                         id="photo-upload-input"
                         accept="image/*"
+                        multiple
                         onChange={handlePhotoUpload}
                         className="hidden"
                       />
                       <label htmlFor="photo-upload-input" className="cursor-pointer block space-y-2">
                         {isUploading ? (
                           <span className="text-xs text-neutral-400">
-                            {tr('Afbeelding verwerken...', 'Processing image...')}
+                            {tr("Foto's optimaliseren & verwerken...", 'Optimizing & processing photos...')}
                           </span>
-                        ) : fotoUrl || externalFotoUrl ? (
-                          <div className="space-y-2">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={fotoUrl || externalFotoUrl}
-                              alt="Preview"
-                              className="max-h-36 mx-auto object-cover border border-neutral-800"
-                            />
-                            <div className="text-xs text-neutral-300">
-                              {uploadedFileName || tr('Afbeelding geselecteerd', 'Image selected')}{' '}
-                              · {tr('Klik om te wijzigen', 'Click to change')}
-                            </div>
-                          </div>
                         ) : (
-                          <div className="space-y-1 py-2">
-                            <div className="text-xs text-white">
-                              {tr('Klik om een foto te kiezen', 'Click to select a photo')}
+                          <div className="space-y-1 py-1.5">
+                            <div className="text-xs text-white font-medium">
+                              {uploadedPhotos.length > 0
+                                ? tr("Klik om extra foto's toe te voegen", 'Click to add more photos')
+                                : tr("Klik om één of meerdere foto's te kiezen", 'Click to select one or multiple photos')}
                             </div>
                             <div className="text-[11px] text-neutral-500">
                               {tr(
-                                'JPG, PNG of WEBP · Verborgen GPS/EXIF-locatiedata wordt automatisch gewist',
-                                'JPG, PNG or WEBP · Hidden GPS/EXIF location metadata is automatically stripped'
+                                'Tot 10 foto’s tegelijk · Automatisch geoptimaliseerd & EXIF/GPS-vrij',
+                                'Up to 10 photos at once · Automatically optimized & EXIF/GPS stripped'
                               )}
                             </div>
                           </div>
@@ -331,17 +343,44 @@ export function AddContributionModal({
                       </label>
                     </div>
 
+                    {uploadedPhotos.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 pt-1">
+                        {uploadedPhotos.map((p, idx) => (
+                          <div
+                            key={`${p.url}-${idx}`}
+                            className="relative aspect-[16/10] bg-neutral-900 border border-neutral-800 overflow-hidden rounded-sm group"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={p.url}
+                              alt={p.name}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUploadedPhotos((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="absolute top-1 right-1 bg-black/80 hover:bg-black text-white p-1 rounded-sm cursor-pointer"
+                              title={tr('Verwijder uit selectie', 'Remove')}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {uploadError && (
                       <p className="text-xs text-rose-300">{uploadError}</p>
                     )}
 
-                    {!uploadedFileName && (
+                    {uploadedPhotos.length === 0 && (
                       <input
                         type="url"
                         value={externalFotoUrl}
                         onChange={(e) => {
                           setExternalFotoUrl(e.target.value);
-                          setFotoUrl('');
                           setUploadError(null);
                         }}
                         placeholder={tr(
@@ -601,7 +640,7 @@ export function AddContributionModal({
                   disabled={
                     isSubmitting ||
                     isUploading ||
-                    (activeTab === 'foto' && !(fotoUrl || externalFotoUrl).trim())
+                    (activeTab === 'foto' && uploadedPhotos.length === 0 && !externalFotoUrl.trim())
                   }
                   className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm transition-colors disabled:opacity-40"
                 >

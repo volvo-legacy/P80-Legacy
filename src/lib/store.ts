@@ -808,6 +808,19 @@ export const VolvoStore = {
     return all.filter((p) => cleanKenteken(p.carKenteken) === clean);
   },
 
+  setCarCoverPhoto(kenteken: string, photoUrl: string): boolean {
+    const clean = cleanKenteken(kenteken);
+    const existing = this.getCar(clean);
+    if (!existing || !photoUrl) return false;
+    this.saveCar({
+      ...existing,
+      heroImage: photoUrl,
+      isRdwRegisterOnly: false,
+      laatstBijgewerkt: 'Zojuist',
+    });
+    return true;
+  },
+
   getAllPhotosMap(): Record<string, { count: number; coverUrl: string }> {
     const all = safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS);
     const map: Record<string, { count: number; coverUrl: string }> = {};

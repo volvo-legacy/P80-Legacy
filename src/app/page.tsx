@@ -22,6 +22,9 @@ export default function HomePage() {
   const router = useRouter();
   const { lang, tr } = useLanguage();
   const [cars, setCars] = useState<VolvoCar[]>([]);
+  const [photosMap, setPhotosMap] = useState<Record<string, { count: number; coverUrl: string }>>(
+    {}
+  );
   const [recentTimeline, setRecentTimeline] = useState<TimelineEvent[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -84,6 +87,7 @@ export default function HomePage() {
     const load = () => {
       const allCars = VolvoStore.getCars();
       setCars(allCars);
+      setPhotosMap(VolvoStore.getAllPhotosMap());
       setScrappedList(VolvoStore.getAllScrapped());
 
       const events: TimelineEvent[] = [];
@@ -427,6 +431,88 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+
+        {/* Uitgelicht uit het archief: Volvo's vastgelegd met foto's */}
+        {(() => {
+          const featuredCars = cars
+            .filter((c) => {
+              if (c.isRdwRegisterOnly) return false;
+              const pInfo = photosMap[c.cleanKenteken];
+              return Boolean((pInfo && pInfo.coverUrl) || c.heroImage);
+            })
+            .sort((a, b) => b.historieScore - a.historieScore)
+            .slice(0, 6);
+
+          if (featuredCars.length === 0) return null;
+
+          return (
+            <section className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-neutral-800 pb-4">
+                <div className="space-y-1">
+                  <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+                    {tr('Erfgoedarchief', 'Heritage Archive')}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
+                    {tr('Vastgelegd door eigenaren', 'Documented by owners')}
+                  </h2>
+                </div>
+
+                <Link
+                  href="/zoeken"
+                  className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white transition-colors"
+                >
+                  <span>{tr('Alle archief-Volvo’s bekijken', 'Browse all archive Volvos')}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {featuredCars.map((c) => {
+                  const pInfo = photosMap[c.cleanKenteken];
+                  const imgUrl = c.heroImage || pInfo?.coverUrl || '';
+                  return (
+                    <Link
+                      key={c.cleanKenteken}
+                      href={`/auto/${c.cleanKenteken}`}
+                      className="group border border-neutral-800 hover:border-neutral-600 transition-colors flex flex-col overflow-hidden rounded-sm"
+                    >
+                      <div className="relative aspect-[16/10] w-full bg-neutral-900 overflow-hidden">
+                        <Image
+                          src={imgUrl}
+                          alt={`Volvo ${c.model} ${c.uitvoering} (${c.kenteken})`}
+                          fill
+                          unoptimized
+                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                          className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        />
+                        <div className="absolute bottom-3 left-3">
+                          <KentekenBadge kenteken={c.kenteken} size="sm" />
+                        </div>
+                      </div>
+
+                      <div className="p-4 space-y-1.5 flex-1 flex flex-col justify-between">
+                        <div>
+                          <h3 className="text-sm font-medium text-white group-hover:underline underline-offset-4">
+                            Volvo {c.model} {c.uitvoering}
+                          </h3>
+                          <div className="text-xs text-neutral-400 mt-0.5 flex items-center gap-1.5">
+                            <span>{c.bouwjaar}</span>
+                            <span>·</span>
+                            <span
+                              className="w-2 h-2 rounded-full border border-white/20 shrink-0"
+                              style={{ backgroundColor: c.kleurcode || '#94a3b8' }}
+                            />
+                            <span className="truncate">{c.kleur}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Nieuwe bijdragen uit het archief */}
         {recentTimeline.length > 0 && (

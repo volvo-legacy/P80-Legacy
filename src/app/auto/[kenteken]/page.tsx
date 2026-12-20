@@ -4,7 +4,8 @@ import React, { useState, useEffect, use, Suspense } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { X } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import type { RdwApkInspectionItem } from '@/app/api/rdw/[kenteken]/apk/route';
 import { VolvoStore } from '@/lib/store';
 import {
   VolvoCar,
@@ -86,6 +87,8 @@ function AutoDetailContent({
   const [stories, setStories] = useState<VerhaalRecord[]>([]);
   const [scrappedInfo, setScrappedInfo] = useState<SloopMelding | null>(null);
   const [projectInfo, setProjectInfo] = useState<ProjectMelding | null>(null);
+  const [apkInspections, setApkInspections] = useState<RdwApkInspectionItem[]>([]);
+  const [coverSavedNotice, setCoverSavedNotice] = useState(false);
 
   const initialFilterParam = searchParams.get('filter');
   const initialHistorieFilter: HistorieSubFilter =
@@ -203,6 +206,14 @@ function AutoDetailContent({
 
   useEffect(() => {
     loadData();
+    if (clean && clean.length >= 4 && clean.length <= 8) {
+      fetch(`/api/rdw/${encodeURIComponent(clean)}/apk`)
+        .then((res) => (res.ok ? res.json() : { inspections: [] }))
+        .then((json: { inspections?: RdwApkInspectionItem[] }) => {
+          setApkInspections(Array.isArray(json.inspections) ? json.inspections : []);
+        })
+        .catch(() => {});
+    }
 
     const handleUpdate = () => {
       if (clean) {
@@ -227,6 +238,41 @@ function AutoDetailContent({
     return () => window.removeEventListener('p80legacy_storage_updated', handleUpdate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clean]);
+
+  // Toetsenbordnavigatie (pijltjes & Escape) in de fotolightbox
+  useEffect(() => {
+    if (!selectedPhoto) return;
+    const orderedGalleryPhotos = Object.keys(
+      photos.reduce((acc, p) => {
+        const y = p.jaar || (car?.bouwjaar ?? 1998);
+        if (!acc[y]) acc[y] = [];
+        acc[y].push(p);
+        return acc;
+      }, {} as Record<number, FotoItem[]>)
+    )
+      .map(Number)
+      .sort((a, b) => b - a)
+      .flatMap((y) => photos.filter((p) => (p.jaar || (car?.bouwjaar ?? 1998)) === y));
+
+    const curIdx = orderedGalleryPhotos.findIndex((p) => p.id === selectedPhoto.id);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedPhoto(null);
+      } else if (e.key === 'ArrowRight' && curIdx >= 0 && orderedGalleryPhotos.length > 1) {
+        const nextIdx = (curIdx + 1) % orderedGalleryPhotos.length;
+        setSelectedPhoto(orderedGalleryPhotos[nextIdx]);
+        setCoverSavedNotice(false);
+      } else if (e.key === 'ArrowLeft' && curIdx >= 0 && orderedGalleryPhotos.length > 1) {
+        const prevIdx = (curIdx - 1 + orderedGalleryPhotos.length) % orderedGalleryPhotos.length;
+        setSelectedPhoto(orderedGalleryPhotos[prevIdx]);
+        setCoverSavedNotice(false);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedPhoto, photos, car]);
 
   const handleToggleFollow = () => {
     if (!car) return;
@@ -368,8 +414,13 @@ function AutoDetailContent({
     .map(Number)
     .sort((a, b) => b - a);
 
-  const heroPhotoUrl = photos[0]?.url || car.heroImage;
-  const historieTotal = maintenance.length + mods.length + damages.length + stories.length;
+  const orderedGalleryPhotos = sortedPhotoYears.flatMap((y) => photosByYear[y]);
+  const heroPhotoUrl =
+    car.heroImage && (photos.some((p) => p.url === car.heroImage) || photos.length === 0)
+      ? car.heroImage
+      : photos[0]?.url || car.heroImage;
+  const historieTotal =
+    maintenance.length + mods.length + damages.length + stories.length + apkInspections.length;
 
   const tabs: { id: TabType; label: string; count?: number }[] = [
     { id: 'fotos', label: tr("Foto's", 'Photos'), count: photos.length },
@@ -1341,6 +1392,83 @@ function AutoDetailContent({
                 </div>
               )}
 
+              {/* Officiële RDW APK-keuringshistorie & aandachtspunten */}
+              {(historieSubFilter === 'alle' ||
+                historieSubFilter === 'onderhoud' ||
+                historieSubFilter === 'documenten') &&
+                apkInspections.length > 0 && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+                        {tr(
+                          'Officiële RDW APK-keuringshistorie',
+                          'Official RDW MOT Inspection History'
+                        )}
+                      </div>
+                      <span className="text-[11px] text-neutral-500">
+                        {tr('Bron: RDW Open Data', 'Source: Dutch RDW Open Data')}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-neutral-800 border-y border-neutral-800">
+                      {apkInspections.map((insp) => (
+                        <div
+                          key={insp.key}
+                          className="py-4 grid grid-cols-1 md:grid-cols-12 gap-x-6 gap-y-2 text-xs"
+                        >
+                          <div className="md:col-span-3 space-y-0.5">
+                            <div className="text-white font-mono text-sm">
+                              {insp.datumFormatted}
+                            </div>
+                            {insp.vervaldatumFormatted && (
+                              <div className="text-neutral-500">
+                                {tr('Geldig t/m', 'Valid until')} {insp.vervaldatumFormatted}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="md:col-span-9 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-neutral-200 font-medium capitalize">
+                                {insp.soortMelding}
+                              </span>
+                              {insp.aandachtspunten.length === 0 ? (
+                                <span className="text-[11px] px-2 py-0.5 rounded-sm bg-emerald-950/40 border border-emerald-800/60 text-emerald-300">
+                                  {tr(
+                                    'Goedgekeurd zonder geregistreerde opmerkingen',
+                                    'Passed with zero advisories'
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="text-[11px] px-2 py-0.5 rounded-sm bg-amber-950/40 border border-amber-800/60 text-amber-200">
+                                  {insp.aandachtspunten.length}{' '}
+                                  {insp.aandachtspunten.length === 1
+                                    ? tr('geregistreerd punt', 'recorded item')
+                                    : tr('geregistreerde punten', 'recorded items')}
+                                </span>
+                              )}
+                            </div>
+
+                            {insp.aandachtspunten.length > 0 && (
+                              <ul className="space-y-1 text-neutral-400 pt-0.5">
+                                {insp.aandachtspunten.map((pt, idx) => (
+                                  <li key={`${pt.code}-${idx}`} className="flex items-start gap-2">
+                                    <span className="text-neutral-600">·</span>
+                                    <span>
+                                      {pt.omschrijving}
+                                      {pt.aantal > 1 ? ` (${pt.aantal}×)` : ''}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
               {/* RDW Voertuiggegevens */}
               {(historieSubFilter === 'alle' || historieSubFilter === 'documenten') && (
                 <div className="space-y-4">
@@ -1487,53 +1615,139 @@ function AutoDetailContent({
       />
 
       {/* Foto Lightbox */}
-      {selectedPhoto && (
-        <div
-          onClick={() => setSelectedPhoto(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90"
-        >
+      {selectedPhoto && (() => {
+        const curIdx = orderedGalleryPhotos.findIndex((p) => p.id === selectedPhoto.id);
+        const canSlide = curIdx >= 0 && orderedGalleryPhotos.length > 1;
+        const activeUser = VolvoStore.getCurrentUser();
+        const canSetCover =
+          Boolean(activeUser) &&
+          (VolvoStore.isCurrentCarOwner(car.kenteken) ||
+            (selectedPhoto.userId && selectedPhoto.userId === activeUser?.id) ||
+            (selectedPhoto.userEmail &&
+              activeUser?.email &&
+              selectedPhoto.userEmail.toLowerCase() === activeUser.email.toLowerCase()));
+        const isCurrentCover = heroPhotoUrl === selectedPhoto.url;
+
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-neutral-950 border border-neutral-800 max-w-4xl w-full p-5 space-y-4"
+            onClick={() => {
+              setSelectedPhoto(null);
+              setCoverSavedNotice(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/90"
           >
-            <div className="flex items-center justify-between text-xs text-neutral-400">
-              <span>
-                {selectedPhoto.jaar} · {tVal(selectedPhoto.datum)}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedPhoto(null)}
-                className="text-neutral-400 hover:text-white p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="relative h-80 sm:h-[480px] w-full bg-black">
-              <Image
-                src={selectedPhoto.url}
-                alt={selectedPhoto.titel}
-                fill
-                unoptimized
-                sizes="(max-width: 1024px) 100vw, 900px"
-                className="object-contain"
-              />
-            </div>
-            <div className="space-y-1">
-              {selectedPhoto.omschrijving ? (
-                <p className="text-sm text-neutral-200 leading-relaxed">
-                  {selectedPhoto.omschrijving}
-                </p>
-              ) : null}
-              <div className="text-xs text-neutral-500">
-                {tr('Toegevoegd door', 'Added by')}{' '}
-                <span className="text-neutral-400">
-                  {formatPublicAuthorName(selectedPhoto.toegevoegdDoor)}
-                </span>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-neutral-950 border border-neutral-800 max-w-4xl w-full p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-3 text-xs text-neutral-400">
+                <div className="flex items-center gap-3">
+                  <span>
+                    {selectedPhoto.jaar} · {tVal(selectedPhoto.datum)}
+                  </span>
+                  {canSlide && (
+                    <span className="text-neutral-500 tabular-nums">
+                      ({curIdx + 1} / {orderedGalleryPhotos.length})
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {canSetCover && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        VolvoStore.setCarCoverPhoto(car.kenteken, selectedPhoto.url);
+                        setCoverSavedNotice(true);
+                        loadData();
+                      }}
+                      disabled={isCurrentCover}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border text-[11px] transition-colors cursor-pointer ${
+                        isCurrentCover || coverSavedNotice
+                          ? 'border-emerald-800 bg-emerald-950/40 text-emerald-300'
+                          : 'border-neutral-700 hover:border-white text-neutral-300 hover:text-white'
+                      }`}
+                    >
+                      <Star className="w-3 h-3" />
+                      <span>
+                        {isCurrentCover || coverSavedNotice
+                          ? tr('Actieve omslagfoto', 'Active cover photo')
+                          : tr('Instellen als omslagfoto', 'Set as cover photo')}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPhoto(null);
+                      setCoverSavedNotice(false);
+                    }}
+                    className="text-neutral-400 hover:text-white p-1 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative h-80 sm:h-[500px] w-full bg-black group">
+                <Image
+                  src={selectedPhoto.url}
+                  alt={selectedPhoto.titel || `Volvo ${car.model}`}
+                  fill
+                  unoptimized
+                  sizes="(max-width: 1024px) 100vw, 900px"
+                  className="object-contain"
+                />
+
+                {canSlide && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prevIdx =
+                          (curIdx - 1 + orderedGalleryPhotos.length) % orderedGalleryPhotos.length;
+                        setSelectedPhoto(orderedGalleryPhotos[prevIdx]);
+                        setCoverSavedNotice(false);
+                      }}
+                      aria-label={tr('Vorige foto', 'Previous photo')}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/70 hover:bg-black text-white border border-white/20 p-2.5 rounded-full transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextIdx = (curIdx + 1) % orderedGalleryPhotos.length;
+                        setSelectedPhoto(orderedGalleryPhotos[nextIdx]);
+                        setCoverSavedNotice(false);
+                      }}
+                      aria-label={tr('Volgende foto', 'Next photo')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 bg-black/70 hover:bg-black text-white border border-white/20 p-2.5 rounded-full transition-colors cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                {selectedPhoto.omschrijving ? (
+                  <p className="text-sm text-neutral-200 leading-relaxed">
+                    {selectedPhoto.omschrijving}
+                  </p>
+                ) : null}
+                <div className="text-xs text-neutral-500">
+                  {tr('Toegevoegd door', 'Added by')}{' '}
+                  <span className="text-neutral-400">
+                    {formatPublicAuthorName(selectedPhoto.toegevoegdDoor)}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

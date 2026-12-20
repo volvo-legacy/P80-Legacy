@@ -73,7 +73,7 @@ export const getServerCarPreview = cache(
 
           if (carRows.length > 0) {
             const c = carRows[0];
-            if (!heroPhotoUrl && c.hero_image && c.hero_image.startsWith('https://')) {
+            if (c.hero_image && c.hero_image.startsWith('https://')) {
               heroPhotoUrl = c.hero_image;
             }
             return {

@@ -515,7 +515,7 @@ export async function stripExifFromImageFile(file: File): Promise<File> {
 
     img.onload = () => {
       try {
-        const maxDim = 2048;
+        const maxDim = 1920;
         let width = img.naturalWidth || img.width;
         let height = img.naturalHeight || img.height;
 
@@ -544,21 +544,34 @@ export async function stripExifFromImageFile(file: File): Promise<File> {
         ctx.drawImage(img, 0, 0, width, height);
         URL.revokeObjectURL(objectUrl);
 
-        const keepPng = file.type === 'image/png' && file.size <= 1_500_000;
-        const outMime = keepPng ? 'image/png' : 'image/jpeg';
-        const outExt = keepPng ? 'png' : 'jpg';
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'volvo-p80';
+        const keepPng = file.type === 'image/png' && file.size <= 1_000_000;
+        if (keepPng) {
+          canvas.toBlob((blob) => {
+            if (!blob) return resolve(file);
+            resolve(new File([blob], `${baseName}.png`, { type: 'image/png' }));
+          }, 'image/png');
+          return;
+        }
 
+        // Probeer eerst moderne WebP-compressie (~250-350 KB, haarscherp) met automatische JPEG-fallback
         canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              resolve(file);
+          (webpBlob) => {
+            if (webpBlob && webpBlob.type === 'image/webp') {
+              resolve(new File([webpBlob], `${baseName}.webp`, { type: 'image/webp' }));
               return;
             }
-            const baseName = file.name.replace(/\.[^.]+$/, '') || 'volvo-p80';
-            resolve(new File([blob], `${baseName}.${outExt}`, { type: outMime }));
+            canvas.toBlob(
+              (jpgBlob) => {
+                if (!jpgBlob) return resolve(file);
+                resolve(new File([jpgBlob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+              },
+              'image/jpeg',
+              0.86
+            );
           },
-          outMime,
-          0.88
+          'image/webp',
+          0.84
         );
       } catch {
         URL.revokeObjectURL(objectUrl);
