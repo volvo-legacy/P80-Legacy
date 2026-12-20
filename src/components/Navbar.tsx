@@ -9,11 +9,13 @@ import { VolvoCar } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useAuthModal } from '@/components/AuthModalContext';
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { tr } = useLanguage();
+  const { openAuthModal } = useAuthModal();
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [quickKenteken, setQuickKenteken] = useState('');
@@ -95,6 +97,19 @@ export function Navbar() {
           <nav className="hidden sm:flex items-center gap-7 text-sm">
             {navItems.map((item) => {
               const active = isActiveHref(item.href);
+              const isGuestLoginItem = item.href === '/profiel' && !isLoggedIn;
+              if (isGuestLoginItem) {
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    onClick={() => openAuthModal()}
+                    className="relative py-5 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <span>{item.label}</span>
+                  </button>
+                );
+              }
               return (
                 <Link
                   key={item.href}
@@ -196,6 +211,22 @@ export function Navbar() {
         {mobileItems.map((item) => {
           const Icon = item.icon;
           const active = isActiveHref(item.href);
+          const isGuestLoginItem = item.href === '/profiel' && !isLoggedIn;
+          if (isGuestLoginItem) {
+            return (
+              <button
+                key={item.href}
+                type="button"
+                onClick={() => openAuthModal()}
+                className="flex flex-col items-center justify-center gap-1 py-1 px-2 text-[11px] font-medium relative transition-colors hover:text-neutral-200 cursor-pointer"
+              >
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                </div>
+                <span>{item.mobileLabel}</span>
+              </button>
+            );
+          }
           return (
             <Link
               key={item.href}

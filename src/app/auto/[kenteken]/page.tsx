@@ -33,6 +33,7 @@ import {
   formatPublicTimelineTitle,
 } from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useAuthModal } from '@/components/AuthModalContext';
 
 type TabType = 'fotos' | 'tijdlijn' | 'eigenaren' | 'historie';
 type HistorieSubFilter =
@@ -52,6 +53,7 @@ function AutoDetailContent({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { lang, tr, tVal } = useLanguage();
+  const { openAuthModal } = useAuthModal();
   const numLocale = lang === 'en' ? 'en-GB' : 'nl-NL';
   const rawKenteken = resolvedParams.kenteken;
   const clean = cleanKenteken(rawKenteken);
@@ -118,38 +120,54 @@ function AutoDetailContent({
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const ensureSignedIn = (): boolean => {
+  const ensureSignedIn = (onSignedIn?: () => void): boolean => {
     if (VolvoStore.getCurrentUser()) return true;
-    router.push(`/profiel?next=${encodeURIComponent(`/auto/${clean}`)}`);
+    openAuthModal({ onSuccess: onSignedIn });
     return false;
   };
 
   const openClaimModal = (preset: ClaimSlotPreset | null = null) => {
-    if (!ensureSignedIn()) return;
+    if (
+      !ensureSignedIn(() => {
+        setClaimModalMode('claim');
+        setClaimPreset(preset);
+        setIsClaimModalOpen(true);
+      })
+    ) {
+      return;
+    }
     setClaimModalMode('claim');
     setClaimPreset(preset);
     setIsClaimModalOpen(true);
   };
 
   const openSpecsCheckModal = () => {
-    if (!ensureSignedIn()) return;
+    if (
+      !ensureSignedIn(() => {
+        setClaimModalMode('verify_only');
+        setClaimPreset(null);
+        setIsClaimModalOpen(true);
+      })
+    ) {
+      return;
+    }
     setClaimModalMode('verify_only');
     setClaimPreset(null);
     setIsClaimModalOpen(true);
   };
 
   const openContributionModal = () => {
-    if (!ensureSignedIn()) return;
+    if (!ensureSignedIn(() => setIsContributionModalOpen(true))) return;
     setIsContributionModalOpen(true);
   };
 
   const openProjectModal = () => {
-    if (!ensureSignedIn()) return;
+    if (!ensureSignedIn(() => setIsProjectModalOpen(true))) return;
     setIsProjectModalOpen(true);
   };
 
   const openScrapModal = () => {
-    if (!ensureSignedIn()) return;
+    if (!ensureSignedIn(() => setIsScrapModalOpen(true))) return;
     setIsScrapModalOpen(true);
   };
 
@@ -276,7 +294,14 @@ function AutoDetailContent({
 
   const handleToggleFollow = () => {
     if (!car) return;
-    if (!ensureSignedIn()) return;
+    if (
+      !ensureSignedIn(() => {
+        const nextState = VolvoStore.toggleFollow(car.kenteken);
+        setIsFollowing(nextState);
+      })
+    ) {
+      return;
+    }
     const newState = VolvoStore.toggleFollow(car.kenteken);
     setIsFollowing(newState);
   };

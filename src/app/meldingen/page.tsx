@@ -9,11 +9,13 @@ import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
 import { sanitizeNotificationMessage } from '@/utils/privacy';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useAuthModal } from '@/components/AuthModalContext';
 
 type FilterType = 'alle' | 'ongelezen' | 'eigenaar' | 'onderhoud' | 'claim';
 
 export default function MeldingenPage() {
   const { tr, tVal } = useLanguage();
+  const { openAuthModal } = useAuthModal();
   const [mounted, setMounted] = useState(false);
   const [currentUser, setCurrentUser] = useState<GebruikerProfiel | null>(null);
   const [notifications, setNotifications] = useState<Melding[]>([]);
@@ -78,13 +80,14 @@ export default function MeldingenPage() {
               )}
             </p>
           </div>
-          <Link
-            href="/profiel"
-            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm text-xs transition-colors"
+          <button
+            type="button"
+            onClick={() => openAuthModal({ onSuccess: load })}
+            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm text-xs transition-colors cursor-pointer"
           >
             <span>{tr('Inloggen of registreren', 'Sign in or register')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </button>
         </div>
       </div>
     );

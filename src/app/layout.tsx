@@ -7,6 +7,7 @@ import { Footer } from '@/components/Footer';
 import { CloudSyncProvider } from '@/components/CloudSyncProvider';
 import { ThemeProvider } from '@/components/ThemeContext';
 import { LanguageProvider } from '@/i18n/LanguageContext';
+import { AuthModalProvider } from '@/components/AuthModalContext';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -61,12 +62,14 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100 selection:bg-white selection:text-neutral-950">
         <ThemeProvider>
           <LanguageProvider>
-            <CloudSyncProvider />
-            <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
-              <Navbar />
-            </Suspense>
-            <main className="flex-1 flex flex-col">{children}</main>
-            <Footer />
+            <AuthModalProvider>
+              <CloudSyncProvider />
+              <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
+                <Navbar />
+              </Suspense>
+              <main className="flex-1 flex flex-col">{children}</main>
+              <Footer />
+            </AuthModalProvider>
           </LanguageProvider>
         </ThemeProvider>
       </body>

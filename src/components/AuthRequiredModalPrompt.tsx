@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { ArrowRight, X } from 'lucide-react';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useAuthModal } from '@/components/AuthModalContext';
 
 interface AuthRequiredModalPromptProps {
   onClose: () => void;
@@ -12,15 +12,9 @@ interface AuthRequiredModalPromptProps {
 
 export function AuthRequiredModalPrompt({
   onClose,
-  nextPath,
 }: AuthRequiredModalPromptProps) {
   const { tr } = useLanguage();
-  const resolvedNext =
-    nextPath ||
-    (typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}`
-      : '/');
-  const loginHref = `/profiel?next=${encodeURIComponent(resolvedNext)}`;
+  const { openAuthModal } = useAuthModal();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 overflow-y-auto">
@@ -37,7 +31,7 @@ export function AuthRequiredModalPrompt({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-neutral-500 hover:text-white transition-colors"
+            className="p-1 text-neutral-500 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -54,18 +48,21 @@ export function AuthRequiredModalPrompt({
           <button
             type="button"
             onClick={onClose}
-            className="text-xs text-neutral-400 hover:text-white transition-colors py-2"
+            className="text-xs text-neutral-400 hover:text-white transition-colors py-2 cursor-pointer"
           >
             {tr('Annuleren', 'Cancel')}
           </button>
-          <Link
-            href={loginHref}
-            onClick={onClose}
-            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm text-xs transition-colors"
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              openAuthModal();
+            }}
+            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-5 py-2.5 rounded-sm text-xs transition-colors cursor-pointer"
           >
             <span>{tr('Inloggen of registreren', 'Sign in or register')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </button>
         </div>
       </div>
     </div>

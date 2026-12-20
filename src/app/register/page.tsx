@@ -28,6 +28,7 @@ import {
   matchesRegisterFilters,
 } from '@/utils/rdwRegister';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useAuthModal } from '@/components/AuthModalContext';
 
 const MODELS: { value: 'ALL' | VolvoModel; nl: string; en: string }[] = [
   { value: 'ALL', nl: 'Alle P80', en: 'All P80' },
@@ -63,14 +64,19 @@ const OEM_COLOR_OPTIONS = [
 const YEARS = Array.from({ length: 15 }, (_, i) => String(1991 + i));
 
 function RegisterContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { lang, tr, tVal } = useLanguage();
+  const { openAuthModal } = useAuthModal();
   const numLocale = lang === 'en' ? 'en-GB' : 'nl-NL';
 
   const openProjectModalAuth = (vehicle: ProjectInitialVehicle | null) => {
     if (!VolvoStore.getCurrentUser()) {
-      router.push('/profiel?next=%2Fregister');
+      openAuthModal({
+        onSuccess: () => {
+          setProjectModalVehicle(vehicle);
+          setIsProjectModalOpen(true);
+        },
+      });
       return;
     }
     setProjectModalVehicle(vehicle);
@@ -79,7 +85,12 @@ function RegisterContent() {
 
   const openScrapModalAuth = (vehicle: ScrappedInitialVehicle | null) => {
     if (!VolvoStore.getCurrentUser()) {
-      router.push('/profiel?next=%2Fregister');
+      openAuthModal({
+        onSuccess: () => {
+          setScrapModalVehicle(vehicle);
+          setIsScrapModalOpen(true);
+        },
+      });
       return;
     }
     setScrapModalVehicle(vehicle);
