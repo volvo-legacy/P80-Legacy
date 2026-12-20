@@ -1,10 +1,16 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest, NextResponse } from 'next/server';
+import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/utils/adminAuth';
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ asset: string }> }
 ) {
+  const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
+  if (!verifyAdminSessionToken(token)) {
+    return NextResponse.json({ error: 'Niet geautoriseerd.' }, { status: 401 });
+  }
+
   const { asset } = await params;
   const cleanName = asset.toLowerCase();
 
@@ -122,6 +128,7 @@ export async function GET(
         height: 800,
         headers: {
           'Content-Disposition': 'inline; filename="p80-legacy-facebook-avatar.png"',
+          'Cache-Control': 'private, no-store',
         },
       }
     );
@@ -270,6 +277,7 @@ export async function GET(
         height: 924,
         headers: {
           'Content-Disposition': 'inline; filename="p80-legacy-facebook-cover.png"',
+          'Cache-Control': 'private, no-store',
         },
       }
     );
@@ -414,6 +422,7 @@ export async function GET(
         height: 630,
         headers: {
           'Content-Disposition': 'inline; filename="p80-legacy-facebook-post.png"',
+          'Cache-Control': 'private, no-store',
         },
       }
     );
@@ -504,6 +513,7 @@ export async function GET(
         height: 1000,
         headers: {
           'Content-Disposition': 'inline; filename="p80-logo-transparent.png"',
+          'Cache-Control': 'private, no-store',
         },
       }
     );

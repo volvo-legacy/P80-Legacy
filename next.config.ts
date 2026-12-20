@@ -59,14 +59,6 @@ const nextConfig: NextConfig = {
   experimental: {
     turbopackFileSystemCacheForDev: false,
   },
-  async rewrites() {
-    return [
-      {
-        source: "/branding/:asset",
-        destination: "/api/branding/:asset",
-      },
-    ];
-  },
   async headers() {
     return [
       {
