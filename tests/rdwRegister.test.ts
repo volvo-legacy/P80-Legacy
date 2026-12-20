@@ -989,5 +989,46 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(fullSxjl95.car.uitvoering, '2.3 T5 Coupé');
     assert.equal(fullSxjl95.car.motor, '2.3 B5234T3 5-cilinder Turbo (240 pk)');
     assert.equal(fullSxjl95.car.transmissie, 'Handgeschakeld (5-bak)');
+
+    // 22. RH-PF-72: kale RDW "S70" met 2435 cc maar leeg vermogen (0 kW), bruto_bpm 8076 en max. massa 1890 kg
+    //     wordt herkend als S70 2.5 10V Handgeschakeld (144 pk), en RHBZ96 (max. massa 1930 kg, bpm 11498) als S70 2.5T Aut.!
+    const regRhpf72 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'RHPF72',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        inrichting: 'sedan',
+        eerste_kleur: 'GROEN',
+        cilinderinhoud: '2435',
+        bruto_bpm: '8076',
+        toegestane_maximum_massa_voertuig: '1890',
+        datum_eerste_toelating: '19970312',
+        datum_eerste_tenaamstelling_in_nederland: '19970312',
+      },
+      '20261220'
+    );
+    assert.equal(regRhpf72.handelsbenaming, 'S70 2.5 10V');
+    assert.equal(regRhpf72.motorLabel, '2.5 10V (144 pk)');
+    assert.equal(regRhpf72.transmissie, 'HANDGESCHAKELD');
+    assert.equal(regRhpf72.transmissieLabel, 'Handgeschakeld');
+
+    const regRhbz96 = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'RHBZ96',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        inrichting: 'sedan',
+        eerste_kleur: 'GRIJS',
+        cilinderinhoud: '2435',
+        bruto_bpm: '11498',
+        toegestane_maximum_massa_voertuig: '1930',
+        datum_eerste_toelating: '19970305',
+        datum_eerste_tenaamstelling_in_nederland: '19970305',
+      },
+      '20261220'
+    );
+    assert.equal(regRhbz96.handelsbenaming, 'S70 2.5T Aut.');
+    assert.equal(regRhbz96.motorLabel, '2.5T (193 pk)');
+    assert.equal(regRhbz96.transmissie, 'AUTOMAAT');
   });
 });
