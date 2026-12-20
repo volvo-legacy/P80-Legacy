@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Search, ArrowRight, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, ArrowRight, X, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import {
@@ -112,6 +112,7 @@ function RegisterContent() {
 
   const [data, setData] = useState<RdwRegisterResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isExportingCsv, setIsExportingCsv] = useState<boolean>(false);
   const [photosMap, setPhotosMap] = useState<Record<string, { count: number; coverUrl: string }>>(
     {}
   );
@@ -402,6 +403,122 @@ function RegisterContent() {
     setHerkomst('ALL');
     setOnlyWithPhotos(false);
     setPage(1);
+  };
+
+  const handleExportCsv = async () => {
+    if (isExportingCsv) return;
+    setIsExportingCsv(true);
+    try {
+      let rowsToExport: RdwRegisterVehicle[] = [];
+      if (onlyWithPhotos) {
+        rowsToExport = displayedVehicles;
+      } else {
+        const params = new URLSearchParams();
+        if (activeFilters.q) params.set('q', activeFilters.q);
+        if (activeFilters.model && activeFilters.model !== 'ALL')
+          params.set('model', activeFilters.model);
+        if (activeFilters.carrosserie && activeFilters.carrosserie !== 'ALL')
+          params.set('carrosserie', activeFilters.carrosserie);
+        if (activeFilters.editie && activeFilters.editie !== 'ALL')
+          params.set('editie', activeFilters.editie);
+        if (activeFilters.apk && activeFilters.apk !== 'ALL') params.set('apk', activeFilters.apk);
+        if (activeFilters.kleur && activeFilters.kleur !== 'ALL')
+          params.set('kleur', activeFilters.kleur);
+        if (activeFilters.motor && activeFilters.motor !== 'ALL')
+          params.set('motor', activeFilters.motor);
+        if (activeFilters.transmissie && activeFilters.transmissie !== 'ALL')
+          params.set('transmissie', activeFilters.transmissie);
+        if (activeFilters.bouwjaarVan) params.set('bouwjaarVan', activeFilters.bouwjaarVan);
+        if (activeFilters.bouwjaarTot) params.set('bouwjaarTot', activeFilters.bouwjaarTot);
+        if (activeFilters.herkomst && activeFilters.herkomst !== 'ALL')
+          params.set('herkomst', activeFilters.herkomst);
+        if (activeFilters.sort) params.set('sort', activeFilters.sort);
+        if (activeFilters.excludePlates && activeFilters.excludePlates.length > 0) {
+          params.set('exclude', activeFilters.excludePlates.join(','));
+        }
+        if (activeFilters.onlyPlates !== undefined) {
+          params.set('onlyPlates', activeFilters.onlyPlates.join(','));
+        }
+        params.set('export', 'all');
+
+        const res = await fetch(`/api/rdw/register?${params.toString()}`);
+        if (res.ok) {
+          const json: RdwRegisterResponse = await res.json();
+          const verifiedByPlate = new Map(localVerifiedCars.map((v) => [v.cleanKenteken, v]));
+          rowsToExport = (json.vehicles || [])
+            .map((v) => verifiedByPlate.get(v.cleanKenteken) || v)
+            .filter((v) => matchesRegisterFilters(v, activeFilters));
+        } else {
+          rowsToExport = displayedVehicles;
+        }
+      }
+
+      const escapeCsv = (val: string | number | null | undefined) => {
+        const s = String(val ?? '').replace(/"/g, '""');
+        return `"${s}"`;
+      };
+
+      const headers = [
+        'Kenteken',
+        'Model',
+        'Handelsbenaming / Uitvoering',
+        'Editie',
+        'Bouwjaar',
+        'Eerste Toelating',
+        'Kleur',
+        'Lakcode',
+        'Motor',
+        'Cilinderinhoud (cc)',
+        'Transmissie',
+        'Carrosserie',
+        'Herkomst',
+        'APK Status',
+        'APK Geldig Tot',
+      ];
+
+      const csvLines = [
+        headers.join(';'),
+        ...rowsToExport.map((v) =>
+          [
+            escapeCsv(v.kenteken),
+            escapeCsv(`Volvo ${v.model}`),
+            escapeCsv(v.handelsbenaming),
+            escapeCsv(v.specialeEditie || 'Classic'),
+            escapeCsv(v.bouwjaar),
+            escapeCsv(v.datumEersteToelating),
+            escapeCsv(v.kleurLabel),
+            escapeCsv(v.p80KleurCode || ''),
+            escapeCsv(v.motorLabel),
+            escapeCsv(v.cilinderinhoud || ''),
+            escapeCsv(v.transmissieLabel || v.transmissie),
+            escapeCsv(v.carrosserie),
+            escapeCsv(v.isOrigineelNL ? 'Origineel NL' : 'Import'),
+            escapeCsv(v.apkIsGeldig ? 'Geldige APK' : 'Zonder geldige APK'),
+            escapeCsv(v.apkGeldigTot || ''),
+          ].join(';')
+        ),
+      ];
+
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], {
+        type: 'text/csv;charset=utf-8;',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slugParts = [
+        'p80-register',
+        model !== 'ALL' ? model.toLowerCase() : null,
+        editie !== 'ALL' ? editie.toLowerCase() : null,
+        new Date().toISOString().slice(0, 10),
+      ].filter(Boolean);
+      a.href = url;
+      a.download = `${slugParts.join('-')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } finally {
+      setIsExportingCsv(false);
+    }
   };
 
   const isInitialLoad = isLoading && !data;
@@ -765,9 +882,23 @@ function RegisterContent() {
             <button
               type="button"
               onClick={() => openScrapModalAuth(null)}
-              className="px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-400 hover:text-white transition-colors"
+              className="px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-400 hover:text-white transition-colors cursor-pointer"
             >
               {tr('Sloopmelding doorgeven', 'Report scrapped car')}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={isExportingCsv || isLoading || displayedVehicles.length === 0}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 bg-neutral-950 text-neutral-300 hover:text-white transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {isExportingCsv
+                  ? tr('Exporteren...', 'Exporting...')
+                  : tr('Exporteer CSV', 'Export CSV')}
+              </span>
             </button>
           </div>
 

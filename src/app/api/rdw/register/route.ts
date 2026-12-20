@@ -44,9 +44,12 @@ export async function GET(request: NextRequest) {
     onlyPlates,
   };
 
+  const isExport = sp.get('export') === 'all';
   const page = Math.max(1, parseInt(sp.get('page') || '1', 10) || 1);
-  const limit = Math.min(100, Math.max(10, parseInt(sp.get('limit') || '50', 10) || 50));
-  const offset = (page - 1) * limit;
+  const limit = isExport
+    ? 15000
+    : Math.min(100, Math.max(10, parseInt(sp.get('limit') || '50', 10) || 50));
+  const offset = isExport ? 0 : (page - 1) * limit;
 
   try {
     const allVehicles = await getCachedRdwP80Vehicles();

@@ -19,8 +19,25 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://p80legacy.nl'),
   title: 'P80 Legacy — Waar de geschiedenis van jouw Volvo voortleeft',
-  description: 'Digitaal archief waarin de geschiedenis van klassieke P80 Volvo’s (850, S70, V70, C70) wordt vastgelegd. De auto is de hoofdpersoon. De auto blijft, de eigenaar verandert.',
+  description:
+    'Digitaal archief en overlevingsregister waarin de geschiedenis van klassieke P80 Volvo’s (850, S70, V70, C70) in Nederland wordt vastgelegd. De auto blijft, de eigenaar verandert.',
+  openGraph: {
+    title: 'P80 Legacy — Waar de geschiedenis van jouw Volvo voortleeft',
+    description:
+      'Het Nederlandse overlevingsregister & erfgoedarchief voor de Volvo 850, S70, V70 en C70.',
+    url: 'https://p80legacy.nl',
+    siteName: 'P80 Legacy',
+    locale: 'nl_NL',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'P80 Legacy — Waar de geschiedenis van jouw Volvo voortleeft',
+    description:
+      'Het Nederlandse overlevingsregister & erfgoedarchief voor de Volvo 850, S70, V70 en C70.',
+  },
 };
 
 export default function RootLayout({

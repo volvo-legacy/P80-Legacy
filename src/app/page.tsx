@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Search, ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { VolvoCar, TimelineEvent, RdwP80Stats, SloopMelding } from '@/types/volvo';
+import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import {
   formatPublicAuthorName,
@@ -23,6 +24,7 @@ export default function HomePage() {
   const [cars, setCars] = useState<VolvoCar[]>([]);
   const [recentTimeline, setRecentTimeline] = useState<TimelineEvent[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [isSearchingRdw, setIsSearchingRdw] = useState(false);
   const [rdwMessage, setRdwMessage] = useState<{
     text: string;
@@ -214,14 +216,17 @@ export default function HomePage() {
               )}
             </p>
 
-            <form onSubmit={handleSearchSubmit} className="pt-3 max-w-xl">
+            <form onSubmit={handleSearchSubmit} className="pt-3 max-w-xl relative">
               <div className="flex items-stretch bg-neutral-950/80 backdrop-blur-sm border border-neutral-500 hover:border-neutral-300 focus-within:border-white transition-colors rounded-sm">
                 <Search className="w-5 h-5 text-neutral-400 ml-4 self-center shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
+                    setSearchFocused(true);
                     if (rdwMessage) setRdwMessage(null);
                   }}
                   placeholder={tr(
@@ -233,11 +238,79 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={isSearchingRdw || !searchQuery.trim()}
-                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 text-sm transition-colors disabled:opacity-40 shrink-0"
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-6 text-sm transition-colors disabled:opacity-40 shrink-0 cursor-pointer"
                 >
                   {isSearchingRdw ? tr('Zoeken...', 'Searching...') : tr('Zoeken', 'Search')}
                 </button>
               </div>
+
+              {/* Live suggesties bij het typen */}
+              {searchFocused && searchQuery.trim().length >= 2 && (() => {
+                const rawTrim = searchQuery.trim();
+                const qLower = rawTrim.toLowerCase();
+                const cleanQ = cleanKenteken(rawTrim);
+                const matchedArchiveCars = cars
+                  .filter(
+                    (c) =>
+                      !c.isRdwRegisterOnly &&
+                      ((cleanQ.length >= 2 && c.cleanKenteken.includes(cleanQ)) ||
+                        c.kenteken.toLowerCase().includes(qLower) ||
+                        `volvo ${c.model} ${c.uitvoering}`.toLowerCase().includes(qLower) ||
+                        c.kleur.toLowerCase().includes(qLower))
+                  )
+                  .slice(0, 5);
+
+                const isFullPlateCandidate =
+                  cleanQ.length >= 5 &&
+                  cleanQ.length <= 8 &&
+                  /\d/.test(cleanQ) &&
+                  !matchedArchiveCars.some((c) => c.cleanKenteken === cleanQ);
+
+                if (matchedArchiveCars.length === 0 && !isFullPlateCandidate) return null;
+
+                return (
+                  <div className="absolute left-0 right-0 top-full mt-2 z-30 bg-neutral-950 border border-neutral-700 rounded-sm shadow-2xl divide-y divide-neutral-800 overflow-hidden text-left">
+                    {matchedArchiveCars.map((c) => (
+                      <Link
+                        key={c.cleanKenteken}
+                        href={`/auto/${c.cleanKenteken}`}
+                        className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-neutral-900 transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <KentekenBadge kenteken={c.kenteken} size="sm" />
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm text-white font-medium truncate">
+                              Volvo {c.model} {c.uitvoering}
+                            </div>
+                            <div className="text-[11px] text-neutral-400 truncate">
+                              {c.bouwjaar} · {c.kleur}
+                            </div>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-neutral-500 shrink-0" />
+                      </Link>
+                    ))}
+
+                    {isFullPlateCandidate && (
+                      <Link
+                        href={`/auto/${cleanQ}`}
+                        className="flex items-center justify-between gap-3 px-4 py-3 bg-neutral-900/60 hover:bg-neutral-900 transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <KentekenBadge kenteken={formatKenteken(cleanQ)} size="sm" />
+                          <span className="text-xs text-neutral-200">
+                            {tr(
+                              `Open kenteken ${formatKenteken(cleanQ)} direct uit RDW-register`,
+                              `Open license plate ${formatKenteken(cleanQ)} directly from RDW`
+                            )}
+                          </span>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-neutral-300 shrink-0" />
+                      </Link>
+                    )}
+                  </div>
+                );
+              })()}
 
               {rdwMessage && (
                 <div

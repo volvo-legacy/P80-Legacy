@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Home, Search, Bell, User, ArrowRight, Database } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { cleanKenteken } from '@/utils/kenteken';
+import { VolvoCar } from '@/types/volvo';
+import { KentekenBadge } from '@/components/KentekenBadge';
+import { cleanKenteken, formatKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 export function Navbar() {
@@ -15,11 +17,14 @@ export function Navbar() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [quickKenteken, setQuickKenteken] = useState('');
+  const [quickFocused, setQuickFocused] = useState(false);
+  const [archiveCars, setArchiveCars] = useState<VolvoCar[]>([]);
 
   useEffect(() => {
     const update = () => {
       const user = VolvoStore.getCurrentUser();
       setIsLoggedIn(Boolean(user));
+      setArchiveCars(VolvoStore.getCars().filter((c) => !c.isRdwRegisterOnly));
       if (user) {
         const notifs = VolvoStore.getNotifications();
         setUnreadCount(notifs.filter((n) => !n.gelezen).length);
@@ -110,12 +115,17 @@ export function Navbar() {
             })}
           </nav>
 
-          <form onSubmit={handleQuickLookup} className="hidden md:block w-52">
+          <form onSubmit={handleQuickLookup} className="hidden md:block w-52 relative">
             <div className="relative">
               <input
                 type="text"
                 value={quickKenteken}
-                onChange={(e) => setQuickKenteken(e.target.value)}
+                onFocus={() => setQuickFocused(true)}
+                onBlur={() => setTimeout(() => setQuickFocused(false), 180)}
+                onChange={(e) => {
+                  setQuickKenteken(e.target.value);
+                  setQuickFocused(true);
+                }}
                 placeholder={tr('Kenteken', 'License plate')}
                 aria-label={tr('Kenteken direct openen', 'Open license plate directly')}
                 className="w-full bg-transparent border-b border-neutral-700 focus:border-white text-sm pl-0 pr-7 py-1.5 text-neutral-100 placeholder-neutral-500 font-mono tracking-wider uppercase transition-colors focus:outline-none"
@@ -123,12 +133,61 @@ export function Navbar() {
               <button
                 type="submit"
                 disabled={!quickKenteken.trim()}
-                className="absolute right-0 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white disabled:opacity-30 transition-colors"
+                className="absolute right-0 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white disabled:opacity-30 transition-colors cursor-pointer"
                 title={tr('Direct openen', 'Open directly')}
               >
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
+
+            {quickFocused && cleanKenteken(quickKenteken).length >= 2 && (() => {
+              const cleanQ = cleanKenteken(quickKenteken);
+              const matches = archiveCars
+                .filter((c) => c.cleanKenteken.includes(cleanQ))
+                .slice(0, 4);
+              const showDirectRdw =
+                cleanQ.length >= 5 &&
+                cleanQ.length <= 8 &&
+                !matches.some((c) => c.cleanKenteken === cleanQ);
+
+              if (matches.length === 0 && !showDirectRdw) return null;
+
+              return (
+                <div className="absolute right-0 top-full mt-2 w-72 z-50 bg-neutral-950 border border-neutral-800 rounded-sm shadow-2xl divide-y divide-neutral-800 overflow-hidden">
+                  {matches.map((c) => (
+                    <Link
+                      key={c.cleanKenteken}
+                      href={`/auto/${c.cleanKenteken}`}
+                      onClick={() => setQuickKenteken('')}
+                      className="flex items-center justify-between gap-2.5 px-3 py-2.5 hover:bg-neutral-900 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <KentekenBadge kenteken={c.kenteken} size="sm" />
+                        <span className="text-xs text-neutral-200 truncate">
+                          Volvo {c.model} {c.uitvoering}
+                        </span>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+                    </Link>
+                  ))}
+                  {showDirectRdw && (
+                    <Link
+                      href={`/auto/${cleanQ}`}
+                      onClick={() => setQuickKenteken('')}
+                      className="flex items-center justify-between gap-2.5 px-3 py-2.5 bg-neutral-900/50 hover:bg-neutral-900 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <KentekenBadge kenteken={formatKenteken(cleanQ)} size="sm" />
+                        <span className="text-xs text-neutral-300">
+                          {tr('Open via RDW', 'Open via RDW')}
+                        </span>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                    </Link>
+                  )}
+                </div>
+              );
+            })()}
           </form>
         </div>
       </header>

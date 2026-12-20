@@ -235,12 +235,31 @@ function AutoDetailContent({
     setIsFollowing(newState);
   };
 
-  const handleShare = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
+  const handleShare = async () => {
+    if (typeof window === 'undefined' || !car) return;
+    const shareUrl = window.location.href;
+    const shareTitle = `Volvo ${car.model} ${car.uitvoering} (${car.kenteken}) · P80 Legacy`;
+    const shareText = tr(
+      `Bekijk de foto's, tijdlijn en historie van deze Volvo ${car.model} (${car.kenteken}) op P80 Legacy.`,
+      `Explore the photos, timeline and history of this Volvo ${car.model} (${car.kenteken}) on P80 Legacy.`
+    );
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
     }
+
+    navigator.clipboard.writeText(shareUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
   };
 
   if (isLoading) {
