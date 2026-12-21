@@ -120,8 +120,8 @@ export default function MeldingenPage() {
           </h1>
           <p className="text-sm text-neutral-400">
             {tr(
-              "Updates en nieuwe hoofdstukken van de Volvo's die jij volgt.",
-              'Updates and new chapters from the Volvos you follow.'
+              "Updates en nieuwe hoofdstukken van de Volvo's.",
+              'Updates and new chapters from the Volvos.'
             )}
           </p>
         </div>
