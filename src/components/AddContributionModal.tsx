@@ -35,6 +35,8 @@ export function AddContributionModal({
   const [fotoTitel, setFotoTitel] = useState('');
   const [fotoOmschrijving, setFotoOmschrijving] = useState('');
   const [uploadedPhotos, setUploadedPhotos] = useState<{ name: string; url: string }[]>([]);
+  const [showAltImport, setShowAltImport] = useState(false);
+  const [altImportType, setAltImportType] = useState<'instagram' | 'url'>('instagram');
   const [externalFotoUrl, setExternalFotoUrl] = useState('');
   const [instagramUrl, setInstagramUrl] = useState('');
   const [isImportingInstagram, setIsImportingInstagram] = useState(false);
@@ -190,8 +192,8 @@ export function AddContributionModal({
         for (const url of urlsToSave) {
           VolvoStore.addPhotoContribution({
             kenteken,
-            datum,
-            jaar: Number(jaar),
+            datum: datum.trim() || `${jaar}`,
+            jaar: Number(jaar) || new Date().getFullYear(),
             titel: fotoTitel || tr('Archieffoto', 'Archive photo'),
             omschrijving: fotoOmschrijving || '',
             url,
@@ -203,6 +205,7 @@ export function AddContributionModal({
         setFotoOmschrijving('');
         setUploadedPhotos([]);
         setExternalFotoUrl('');
+        setShowAltImport(false);
         setSuccessMessage(
           urlsToSave.length > 1
             ? tr(
@@ -334,39 +337,39 @@ export function AddContributionModal({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-400">{tr('Jaartal', 'Year')}</label>
-                  <input
-                    type="number"
-                    min={1970}
-                    max={2035}
-                    value={jaar}
-                    onChange={(e) => setJaar(Number(e.target.value))}
-                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
-                    required
-                  />
+              {activeTab !== 'foto' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">{tr('Jaartal', 'Year')}</label>
+                    <input
+                      type="number"
+                      min={1970}
+                      max={2035}
+                      value={jaar}
+                      onChange={(e) => setJaar(Number(e.target.value))}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-neutral-400">{tr('Datum', 'Date')}</label>
+                    <input
+                      type="text"
+                      value={datum}
+                      onChange={(e) => setDatum(e.target.value)}
+                      placeholder={tr('Bijv. 14 april 1995', 'E.g. 14 April 1995')}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs text-neutral-400">{tr('Datum', 'Date')}</label>
-                  <input
-                    type="text"
-                    value={datum}
-                    onChange={(e) => setDatum(e.target.value)}
-                    placeholder={tr('Bijv. 14 april 1995', 'E.g. 14 April 1995')}
-                    className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
-                    required
-                  />
-                </div>
-              </div>
+              )}
 
               {activeTab === 'foto' && (
-                <div className="space-y-4">
+                <div className="space-y-5">
+                  {/* 1. Primaire uploadzone (centraal & rustig) */}
                   <div className="space-y-2">
-                    <label className="block text-xs text-neutral-400">
-                      {tr("Foto's van deze Volvo (één of meerdere tegelijk)", 'Photos of this Volvo (one or multiple)')}
-                    </label>
-                    <div className="border border-dashed border-neutral-800 hover:border-neutral-600 p-5 text-center transition-colors">
+                    <div className="border border-dashed border-neutral-800 hover:border-neutral-500 bg-neutral-900/40 p-6 text-center transition-colors rounded-sm">
                       <input
                         type="file"
                         id="photo-upload-input"
@@ -377,20 +380,25 @@ export function AddContributionModal({
                       />
                       <label htmlFor="photo-upload-input" className="cursor-pointer block space-y-2">
                         {isUploading ? (
-                          <span className="text-xs text-neutral-400">
-                            {tr("Foto's optimaliseren & verwerken...", 'Optimizing & processing photos...')}
-                          </span>
-                        ) : (
-                          <div className="space-y-1 py-1.5">
-                            <div className="text-xs text-white font-medium">
-                              {uploadedPhotos.length > 0
-                                ? tr("Klik om extra foto's toe te voegen", 'Click to add more photos')
-                                : tr("Klik om één of meerdere foto's te kiezen", 'Click to select one or multiple photos')}
-                            </div>
+                          <div className="py-2 space-y-1">
+                            <span className="text-xs text-white font-medium">
+                              {tr("Foto's verwerken & optimaliseren...", 'Optimizing photos...')}
+                            </span>
                             <div className="text-[11px] text-neutral-500">
+                              {tr('Locatiegegevens worden gewist en beelden geschaald', 'Stripping EXIF and optimizing size')}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 py-1">
+                            <div className="text-sm text-white font-medium">
+                              {uploadedPhotos.length > 0
+                                ? tr("Klik om nog meer foto's toe te voegen", 'Click to add more photos')
+                                : tr("Kies één of meerdere foto's vanaf je apparaat", 'Select photos from your device')}
+                            </div>
+                            <div className="text-xs text-neutral-400">
                               {tr(
-                                'Tot 10 foto’s tegelijk · Automatisch geoptimaliseerd & EXIF/GPS-vrij',
-                                'Up to 10 photos at once · Automatically optimized & EXIF/GPS stripped'
+                                'Selecteer tot 10 foto’s tegelijk (JPG, PNG, WEBP) · Slepen mag ook',
+                                'Select up to 10 photos at once · Or drag and drop'
                               )}
                             </div>
                           </div>
@@ -398,6 +406,7 @@ export function AddContributionModal({
                       </label>
                     </div>
 
+                    {/* Geüploade fotootjes netjes in een compact raster */}
                     {uploadedPhotos.length > 0 && (
                       <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 pt-1">
                         {uploadedPhotos.map((p, idx) => (
@@ -427,75 +436,139 @@ export function AddContributionModal({
                     )}
 
                     {uploadError && (
-                      <p className="text-xs text-rose-300">{uploadError}</p>
-                    )}
-
-                    {/* Direct importeren via een openbare Instagram-postlink */}
-                    <div className="pt-1 space-y-1.5">
-                      <label className="block text-[11px] text-neutral-400">
-                        {tr(
-                          'Of importeer direct vanaf een openbare Instagram-post',
-                          'Or import directly from a public Instagram post'
-                        )}
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          type="url"
-                          value={instagramUrl}
-                          onChange={(e) => {
-                            setInstagramUrl(e.target.value);
-                            if (uploadError) setUploadError(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && instagramUrl.trim()) {
-                              e.preventDefault();
-                              handleInstagramImport();
-                            }
-                          }}
-                          placeholder="https://www.instagram.com/p/..."
-                          className="flex-1 bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleInstagramImport}
-                          disabled={isImportingInstagram || !instagramUrl.trim()}
-                          className="px-3.5 py-2 rounded-sm border border-neutral-700 hover:border-white bg-neutral-900 text-neutral-200 hover:text-white text-xs font-medium transition-colors disabled:opacity-40 shrink-0 cursor-pointer"
-                        >
-                          {isImportingInstagram
-                            ? tr('Ophalen...', 'Importing...')
-                            : tr('Haal foto op', 'Import photo')}
-                        </button>
-                      </div>
-                    </div>
-
-                    {uploadedPhotos.length === 0 && (
-                      <input
-                        type="url"
-                        value={externalFotoUrl}
-                        onChange={(e) => {
-                          setExternalFotoUrl(e.target.value);
-                          setUploadError(null);
-                        }}
-                        placeholder={tr(
-                          'Of plak een directe afbeeldings-URL (https://...)',
-                          'Or paste a direct image URL (https://...)'
-                        )}
-                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
-                      />
+                      <p className="text-xs text-rose-300 border border-rose-900 bg-rose-950/40 p-2.5 rounded-sm">
+                        {uploadError}
+                      </p>
                     )}
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="block text-xs text-neutral-400">
-                      {tr('Toelichting (optioneel)', 'Notes (optional)')}
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={fotoOmschrijving}
-                      onChange={(e) => setFotoOmschrijving(e.target.value)}
-                      placeholder={tr('Locatie of bijzonderheden...', 'Location or details...')}
-                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
-                    />
+                  {/* 2. Subtiele link voor alternatieve import (Instagram of weblink) */}
+                  <div className="pt-1 border-t border-neutral-800/80">
+                    {!showAltImport ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAltImport(true)}
+                        className="text-xs text-neutral-400 hover:text-white underline underline-offset-4 transition-colors cursor-pointer"
+                      >
+                        {tr(
+                          '🔗 Of importeer via Instagram / afbeeldingslink',
+                          '🔗 Or import via Instagram / image URL'
+                        )}
+                      </button>
+                    ) : (
+                      <div className="space-y-3 bg-neutral-900/50 border border-neutral-800 p-3.5 rounded-sm">
+                        <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setAltImportType('instagram')}
+                              className={`pb-0.5 transition-colors cursor-pointer ${
+                                altImportType === 'instagram'
+                                  ? 'text-white border-b border-white font-medium'
+                                  : 'text-neutral-500 hover:text-neutral-300'
+                              }`}
+                            >
+                              Instagram post
+                            </button>
+                            <span className="text-neutral-700">·</span>
+                            <button
+                              type="button"
+                              onClick={() => setAltImportType('url')}
+                              className={`pb-0.5 transition-colors cursor-pointer ${
+                                altImportType === 'url'
+                                  ? 'text-white border-b border-white font-medium'
+                                  : 'text-neutral-500 hover:text-neutral-300'
+                              }`}
+                            >
+                              {tr('Weblink (URL)', 'Web URL')}
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowAltImport(false);
+                              setInstagramUrl('');
+                              setExternalFotoUrl('');
+                            }}
+                            className="text-neutral-500 hover:text-white cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {altImportType === 'instagram' ? (
+                          <div className="flex gap-2">
+                            <input
+                              type="url"
+                              value={instagramUrl}
+                              onChange={(e) => {
+                                setInstagramUrl(e.target.value);
+                                if (uploadError) setUploadError(null);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && instagramUrl.trim()) {
+                                  e.preventDefault();
+                                  handleInstagramImport();
+                                }
+                              }}
+                              placeholder="https://www.instagram.com/p/..."
+                              className="flex-1 bg-neutral-950 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleInstagramImport}
+                              disabled={isImportingInstagram || !instagramUrl.trim()}
+                              className="px-3.5 py-2 rounded-sm border border-neutral-700 hover:border-white bg-white text-neutral-950 text-xs font-medium transition-colors disabled:opacity-40 shrink-0 cursor-pointer"
+                            >
+                              {isImportingInstagram ? tr('Laden...', 'Loading...') : tr('Ophalen', 'Fetch')}
+                            </button>
+                          </div>
+                        ) : (
+                          <input
+                            type="url"
+                            value={externalFotoUrl}
+                            onChange={(e) => {
+                              setExternalFotoUrl(e.target.value);
+                              setUploadError(null);
+                            }}
+                            placeholder="https://voorbeeld.nl/volvo.jpg"
+                            className="w-full bg-neutral-950 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Fotodetails (Jaartal & Optionele toelichting) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-neutral-800/80">
+                    <div className="space-y-1.5 sm:col-span-1">
+                      <label className="block text-xs text-neutral-400">
+                        {tr('Jaar van de foto', 'Year of photo')}
+                      </label>
+                      <input
+                        type="number"
+                        min={1970}
+                        max={2035}
+                        value={jaar}
+                        onChange={(e) => setJaar(Number(e.target.value))}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label className="block text-xs text-neutral-400">
+                        {tr('Toelichting of locatie (optioneel)', 'Notes or location (optional)')}
+                      </label>
+                      <input
+                        type="text"
+                        value={fotoOmschrijving}
+                        onChange={(e) => setFotoOmschrijving(e.target.value)}
+                        placeholder={tr('Bijv. Zomervakantie Zweden, net gewassen...', 'E.g. Summer trip, just polished...')}
+                        className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-sm text-white focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
