@@ -8,6 +8,7 @@ import { CloudSyncProvider } from '@/components/CloudSyncProvider';
 import { ThemeProvider } from '@/components/ThemeContext';
 import { LanguageProvider } from '@/i18n/LanguageContext';
 import { AuthModalProvider } from '@/components/AuthModalContext';
+import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -64,6 +65,9 @@ export default function RootLayout({
           <LanguageProvider>
             <AuthModalProvider>
               <CloudSyncProvider />
+              <Suspense fallback={null}>
+                <AnalyticsTracker />
+              </Suspense>
               <Suspense fallback={<div className="h-16 bg-neutral-950 border-b border-neutral-800" />}>
                 <Navbar />
               </Suspense>

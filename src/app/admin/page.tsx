@@ -26,6 +26,7 @@ import { cleanKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
 
 type AdminTab =
+  | 'bezoekers'
   | 'claims'
   | 'leden'
   | 'projecten'
@@ -105,6 +106,17 @@ interface CloudBackupItem {
   sizeBytes: number;
   createdAt: string;
 }
+
+interface AnalyticsSummary {
+  today: { views: number; uniques: number };
+  last7Days: { views: number; uniques: number };
+  last30Days: { views: number; uniques: number };
+  dailySeries: { date: string; views: number; uniques: number }[];
+  topPlates: { cleanKenteken: string; kenteken: string; views: number }[];
+  topPages: { path: string; views: number }[];
+  topReferrers: { source: string; views: number }[];
+}
+
 type ContributionFilter = 'alle' | 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade';
 
 export default function AdminPage() {
@@ -116,7 +128,7 @@ export default function AdminPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('claims');
+  const [activeTab, setActiveTab] = useState<AdminTab>('bezoekers');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   // Archiefdata
@@ -134,6 +146,8 @@ export default function AdminPage() {
   const [cloudBackups, setCloudBackups] = useState<CloudBackupItem[]>([]);
   const [isCreatingCloudBackup, setIsCreatingCloudBackup] = useState(false);
   const [restoringBackupName, setRestoringBackupName] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
 
   // Filters
   const [claimFilter, setClaimFilter] = useState<'alle' | 'huidig' | 'voormalig' | 'conflict'>('alle');
@@ -326,11 +340,27 @@ export default function AdminPage() {
       .catch(() => {});
   };
 
+  const loadAnalytics = () => {
+    setIsLoadingAnalytics(true);
+    fetch('/api/analytics')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AnalyticsSummary | null) => {
+        if (data && data.today) {
+          setAnalytics(data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        setIsLoadingAnalytics(false);
+      });
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
     loadArchiveData();
     loadContactMessages();
     loadCloudBackups();
+    loadAnalytics();
     VolvoStore.syncFromCloud().catch(() => {});
     VolvoStore.refreshMembers().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', loadArchiveData);
@@ -736,6 +766,11 @@ export default function AdminPage() {
 
   const tabs: { id: AdminTab; label: string; count?: number }[] = [
     {
+      id: 'bezoekers',
+      label: tr('Bezoekers', 'Visitors'),
+      count: analytics ? analytics.today.uniques : undefined,
+    },
+    {
       id: 'claims',
       label: tr('Eigenaren', 'Owners'),
       count: owners.length,
@@ -804,7 +839,24 @@ export default function AdminPage() {
       )}
 
       {/* 2. Kerncijfers */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 border-t border-l border-neutral-800">
+      <div className="grid grid-cols-2 lg:grid-cols-6 border-t border-l border-neutral-800">
+        <button
+          type="button"
+          onClick={() => setActiveTab('bezoekers')}
+          className="border-r border-b border-neutral-800 p-5 space-y-1 text-left hover:bg-neutral-900/50 transition-colors cursor-pointer"
+        >
+          <div className="text-xs text-neutral-500">
+            {tr('Bezoekers vandaag', 'Visitors today')}
+          </div>
+          <div className="text-3xl font-light text-white tabular-nums">
+            {analytics ? analytics.today.uniques : '—'}
+          </div>
+          <div className="text-[11px] text-neutral-500 tabular-nums">
+            {analytics
+              ? `${analytics.today.views} ${tr('weergaves', 'views')} · 7d: ${analytics.last7Days.uniques}`
+              : tr('Laden...', 'Loading...')}
+          </div>
+        </button>
         <div className="border-r border-b border-neutral-800 p-5 space-y-1">
           <div className="text-xs text-neutral-500">
             {tr('Geregistreerde leden', 'Registered members')}
@@ -861,6 +913,318 @@ export default function AdminPage() {
           );
         })}
       </div>
+
+      {/* TAB 0: BEZOEKERS & VERKEER */}
+      {activeTab === 'bezoekers' && (
+        <section className="space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-neutral-400">
+              {tr(
+                '100% cookieloze, AVG-vriendelijke bezoekersstatistieken (geen IP-opslag of trackingcookies). Bezoeken van zoekmachine-bots en je eigen /admin-sessies worden automatisch uitgefilterd.',
+                '100% cookieless, GDPR-friendly visitor analytics (no IP storage or tracking cookies). Bot traffic and /admin views are excluded automatically.'
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={loadAnalytics}
+              disabled={isLoadingAnalytics}
+              className="self-start sm:self-auto px-3 py-1.5 rounded-sm border border-neutral-800 hover:border-neutral-600 text-xs text-neutral-300 hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {isLoadingAnalytics ? tr('Laden...', 'Loading...') : tr('Vernieuwen', 'Refresh')}
+            </button>
+          </div>
+
+          {/* Periode-overzicht: Vandaag / 7 dagen / 30 dagen */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="border border-neutral-800 bg-neutral-950 p-5 rounded-sm space-y-2">
+              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                {tr('Vandaag', 'Today')}
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <div>
+                  <div className="text-3xl font-light text-white tabular-nums">
+                    {analytics ? analytics.today.uniques.toLocaleString('nl-NL') : '—'}
+                  </div>
+                  <div className="text-xs text-neutral-400">
+                    {tr('Unieke bezoekers', 'Unique visitors')}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xl font-light text-neutral-200 tabular-nums">
+                    {analytics ? analytics.today.views.toLocaleString('nl-NL') : '—'}
+                  </div>
+                  <div className="text-xs text-neutral-500">
+                    {tr("Paginaweergaves", 'Pageviews')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-neutral-800 bg-neutral-950 p-5 rounded-sm space-y-2">
+              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                {tr('Afgelopen 7 dagen', 'Last 7 days')}
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <div>
+                  <div className="text-3xl font-light text-white tabular-nums">
+                    {analytics ? analytics.last7Days.uniques.toLocaleString('nl-NL') : '—'}
+                  </div>
+                  <div className="text-xs text-neutral-400">
+                    {tr('Dagbezoekers', 'Daily visitors')}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xl font-light text-neutral-200 tabular-nums">
+                    {analytics ? analytics.last7Days.views.toLocaleString('nl-NL') : '—'}
+                  </div>
+                  <div className="text-xs text-neutral-500">
+                    {tr("Paginaweergaves", 'Pageviews')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-neutral-800 bg-neutral-950 p-5 rounded-sm space-y-2">
+              <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                {tr('Afgelopen 30 dagen', 'Last 30 days')}
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <div>
+                  <div className="text-3xl font-light text-white tabular-nums">
+                    {analytics ? analytics.last30Days.uniques.toLocaleString('nl-NL') : '—'}
+                  </div>
+                  <div className="text-xs text-neutral-400">
+                    {tr('Dagbezoekers', 'Daily visitors')}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xl font-light text-neutral-200 tabular-nums">
+                    {analytics ? analytics.last30Days.views.toLocaleString('nl-NL') : '—'}
+                  </div>
+                  <div className="text-xs text-neutral-500">
+                    {tr("Paginaweergaves", 'Pageviews')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 14-daagse grafiek */}
+          <div className="border border-neutral-800 bg-neutral-950 p-6 rounded-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                  {tr('Trendoverzicht', 'Traffic trend')}
+                </div>
+                <h3 className="text-base font-medium text-white">
+                  {tr('Bezoekers & weergaves per dag (14 dagen)', 'Daily visitors & views (14 days)')}
+                </h3>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-neutral-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-white inline-block rounded-[1px]" />
+                  {tr('Unieke bezoekers', 'Unique visitors')}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-neutral-700 inline-block rounded-[1px]" />
+                  {tr('Paginaweergaves', 'Pageviews')}
+                </span>
+              </div>
+            </div>
+
+            {(() => {
+              const series = analytics?.dailySeries || [];
+              const maxVal = Math.max(1, ...series.map((d) => Math.max(d.views, d.uniques)));
+
+              if (series.length === 0) {
+                return (
+                  <p className="py-8 text-xs text-neutral-500">
+                    {isLoadingAnalytics
+                      ? tr('Grafiek laden...', 'Loading chart...')
+                      : tr('Nog geen daggegevens beschikbaar.', 'No daily data available yet.')}
+                  </p>
+                );
+              }
+
+              return (
+                <div
+                  className="grid gap-1.5 sm:gap-2.5 pt-4 items-end h-44 border-b border-neutral-800 pb-2"
+                  style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}
+                >
+                  {series.map((day) => {
+                    const viewHeightPct = Math.max(day.views > 0 ? 6 : 1, Math.round((day.views / maxVal) * 100));
+                    const uniqHeightPct = Math.max(
+                      day.uniques > 0 ? 6 : 0,
+                      Math.round((day.uniques / maxVal) * 100)
+                    );
+                    const shortDate = `${day.date.slice(8, 10)}/${day.date.slice(5, 7)}`;
+
+                    return (
+                      <div
+                        key={day.date}
+                        className="flex flex-col items-center justify-end h-full gap-1.5 group"
+                        title={`${day.date}: ${day.uniques} bezoekers · ${day.views} weergaves`}
+                      >
+                        <div className="text-[10px] text-neutral-400 tabular-nums opacity-80 group-hover:text-white">
+                          {day.uniques > 0 ? day.uniques : ''}
+                        </div>
+                        <div className="w-full flex-1 flex items-end justify-center">
+                          <div
+                            className="w-full max-w-[28px] bg-neutral-700/80 rounded-t-[2px] relative overflow-hidden transition-all"
+                            style={{ height: `${viewHeightPct}%` }}
+                          >
+                            {uniqHeightPct > 0 && (
+                              <div
+                                className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[1px]"
+                                style={{
+                                  height: `${Math.min(100, Math.round((day.uniques / Math.max(1, day.views)) * 100))}%`,
+                                }}
+                              />
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-[10px] font-mono text-neutral-500 tabular-nums">
+                          {shortDate}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* 3 kolommen: Populairste Kentekens / Herkomst / Top Pagina's */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Kolom 1: Populairste kentekens */}
+            <div className="border border-neutral-800 bg-neutral-950 p-6 rounded-sm space-y-4">
+              <div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                  {tr('Afgelopen 30 dagen', 'Last 30 days')}
+                </div>
+                <h3 className="text-base font-medium text-white">
+                  {tr("Populairste kentekens", 'Most viewed plates')}
+                </h3>
+              </div>
+
+              {!analytics || analytics.topPlates.length === 0 ? (
+                <p className="text-xs text-neutral-500 py-4">
+                  {tr(
+                    "Zodra bezoekers auto-pagina's bekijken verschijnen hier de meest bezochte kentekens.",
+                    'Once visitors view car pages, the most popular plates appear here.'
+                  )}
+                </p>
+              ) : (
+                <div className="divide-y divide-neutral-800 border-t border-neutral-800">
+                  {analytics.topPlates.map((item) => {
+                    const matchedCar = cars.find((c) => c.cleanKenteken === item.cleanKenteken);
+                    return (
+                      <div
+                        key={item.cleanKenteken}
+                        className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Link href={`/auto/${item.cleanKenteken}`} className="shrink-0">
+                            <KentekenBadge kenteken={item.kenteken} size="sm" />
+                          </Link>
+                          {matchedCar && (
+                            <span className="text-neutral-400 truncate">
+                              {matchedCar.model} {matchedCar.uitvoering}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-white tabular-nums shrink-0">
+                          {item.views}×
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Kolom 2: Herkomst (Facebook, Google, Direct, etc.) */}
+            <div className="border border-neutral-800 bg-neutral-950 p-6 rounded-sm space-y-4">
+              <div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                  {tr('Verkeersbronnen (30d)', 'Traffic sources (30d)')}
+                </div>
+                <h3 className="text-base font-medium text-white">
+                  {tr('Waar bezoekers vandaan komen', 'Where visitors come from')}
+                </h3>
+              </div>
+
+              {!analytics || analytics.topReferrers.length === 0 ? (
+                <p className="text-xs text-neutral-500 py-4">
+                  {tr(
+                    'Nog geen externe verwijzingen gemeten (zoals Facebook, Google of WhatsApp).',
+                    'No external referrals recorded yet (such as Facebook, Google or WhatsApp).'
+                  )}
+                </p>
+              ) : (
+                <div className="divide-y divide-neutral-800 border-t border-neutral-800">
+                  {(() => {
+                    const maxRef = Math.max(1, ...analytics.topReferrers.map((r) => r.views));
+                    return analytics.topReferrers.map((ref) => (
+                      <div key={ref.source} className="py-2.5 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-neutral-200 font-medium truncate">{ref.source}</span>
+                          <span className="font-mono text-white tabular-nums shrink-0">
+                            {ref.views}
+                          </span>
+                        </div>
+                        <div className="h-1 w-full bg-neutral-900 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-neutral-300"
+                            style={{ width: `${Math.max(4, Math.round((ref.views / maxRef) * 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              )}
+            </div>
+
+            {/* Kolom 3: Meest bekeken pagina's */}
+            <div className="border border-neutral-800 bg-neutral-950 p-6 rounded-sm space-y-4">
+              <div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                  {tr('Afgelopen 30 dagen', 'Last 30 days')}
+                </div>
+                <h3 className="text-base font-medium text-white">
+                  {tr("Meest bekeken pagina's", 'Top pages')}
+                </h3>
+              </div>
+
+              {!analytics || analytics.topPages.length === 0 ? (
+                <p className="text-xs text-neutral-500 py-4">
+                  {tr('Nog geen paginaweergaves geregistreerd.', 'No pageviews recorded yet.')}
+                </p>
+              ) : (
+                <div className="divide-y divide-neutral-800 border-t border-neutral-800">
+                  {analytics.topPages.map((pg) => (
+                    <div
+                      key={pg.path}
+                      className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <Link
+                        href={pg.path}
+                        className="font-mono text-neutral-300 hover:text-white truncate underline-offset-4 hover:underline"
+                      >
+                        {pg.path === '/' ? '/ (Voorpagina)' : pg.path}
+                      </Link>
+                      <span className="font-mono text-white tabular-nums shrink-0">
+                        {pg.views}×
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* TAB 1: EIGENAREN BEHEREN */}
       {activeTab === 'claims' && (
