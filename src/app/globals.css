@@ -38,6 +38,10 @@
   --color-emerald-300: #065f46;
   --color-emerald-800: #6ee7b7;
   --color-emerald-950: #ecfdf5;
+
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
+  --color-sky-500: #0284c7;
 }
 
 @theme inline {
@@ -85,6 +89,10 @@ html.dark {
   --color-emerald-300: oklch(84.5% 0.143 164.978);
   --color-emerald-800: oklch(45.8% 0.147 163.225);
   --color-emerald-950: oklch(27.9% 0.077 165);
+
+  --color-sky-300: oklch(82.8% 0.111 230.318);
+  --color-sky-400: oklch(74.6% 0.16 232.661);
+  --color-sky-500: oklch(68.5% 0.169 237.323);
 }
 
 body {

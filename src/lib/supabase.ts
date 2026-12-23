@@ -594,6 +594,17 @@ export async function stripExifFromImageFile(file: File): Promise<File> {
  * Indien Supabase niet is geconfigureerd, converteert de functie het bestand
  * automatisch naar een direct bruikbare data-URL (Base64).
  */
+export async function getSupabaseAccessToken(): Promise<string | null> {
+  const client = await getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data } = await client.auth.getSession();
+    return data.session?.access_token || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function uploadVehicleMedia(
   rawFile: File,
   cleanKentekenStr: string
@@ -603,12 +614,19 @@ export async function uploadVehicleMedia(
   // 1. In de browser: upload veilig via de server-API naar de bucket 'p80-legacy-media'
   if (typeof window !== 'undefined') {
     try {
+      const accessToken = await getSupabaseAccessToken();
       const formData = new FormData();
       formData.append('file', file);
       formData.append('kenteken', cleanKentekenStr);
 
+      const headers: HeadersInit = {};
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+
       const serverRes = await fetch('/api/archive/upload', {
         method: 'POST',
+        headers,
         body: formData,
       });
 
@@ -1115,9 +1133,20 @@ async function tryServerArchiveWrite(body: {
 }): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   try {
+    const accessToken = await getSupabaseAccessToken();
+    const onAdminPage = window.location.pathname.startsWith('/admin');
+    if (!accessToken && !onAdminPage) {
+      return false;
+    }
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+
     const res = await fetch('/api/archive/write', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(body),
     });
     if (!res.ok) return false;
@@ -1149,6 +1178,11 @@ async function upsertRow(
 }
 
 export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
+  // Sla pure, ongeclaimde RDW-registerweergaves van gasten niet onnodig op in de community-tabel
+  if (car.isRdwRegisterOnly && !car.specsGeverifieerdDoorEigenaar) {
+    return;
+  }
+
   await upsertRow(
     'cars',
     {

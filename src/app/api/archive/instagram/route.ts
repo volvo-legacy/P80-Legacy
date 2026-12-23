@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { cleanKenteken } from '@/utils/kenteken';
+import { verifyArchiveCaller } from '@/lib/serverArchiveAuth';
 
 function getServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -64,6 +65,14 @@ function isAllowedInstagramCdnHost(urlStr: string): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  const supabaseForAuth = getServerSupabase();
+  if (supabaseForAuth) {
+    const caller = await verifyArchiveCaller(request, supabaseForAuth);
+    if (!caller.authorized) {
+      return NextResponse.json({ error: 'Log eerst in om foto’s te importeren.' }, { status: 401 });
+    }
+  }
+
   try {
     const body = (await request.json()) as {
       instagramUrl?: string;

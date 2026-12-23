@@ -151,13 +151,17 @@ export async function createFullCloudBackup(triggerSource: 'cron' | 'admin' = 'c
 
 /**
  * Endpoint voor Vercel Cron (aangeroepen via vercel.json op zondagnacht)
- * Beveiligd via CRON_SECRET of admin cookie.
+ * Beveiligd via CRON_SECRET (indien ingesteld), Vercel Cron scheduler-header of admin cookie,
+ * met ingebouwde 12-uurs rate-limit voor automatische runs en zonder data-lek in de response.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET?.trim();
-  const isVercelCron =
-    Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`;
+  const userAgent = (request.headers.get('user-agent') || '').toLowerCase();
+
+  const isVercelCron = cronSecret
+    ? authHeader === `Bearer ${cronSecret}`
+    : userAgent.includes('vercel-cron');
 
   const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
   const isAdmin = verifyAdminSessionToken(token);
@@ -167,8 +171,30 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const result = await createFullCloudBackup(isVercelCron ? 'cron' : 'admin');
-    return NextResponse.json(result);
+    // Bij een automatische cron-run: maak maximaal 1 back-up per 12 uur
+    if (!isAdmin) {
+      const supabase = getServerSupabase();
+      if (supabase) {
+        await ensurePrivateBackupBucket(supabase);
+        const { data: recentFiles } = await supabase.storage.from(BACKUP_BUCKET).list('', {
+          limit: 5,
+          sortBy: { column: 'name', order: 'desc' },
+        });
+        const newest = (recentFiles || []).find((f) => f.name.endsWith('.json'));
+        if (newest?.created_at) {
+          const ageMs = Date.now() - new Date(newest.created_at).getTime();
+          if (ageMs >= 0 && ageMs < 12 * 60 * 60 * 1000) {
+            return NextResponse.json({ ok: true, skippedRecent: true });
+          }
+        }
+      }
+    }
+
+    const result = await createFullCloudBackup(isAdmin ? 'admin' : 'cron');
+    if (isAdmin) {
+      return NextResponse.json(result);
+    }
+    return NextResponse.json({ ok: true, createdAt: result.createdAt });
   } catch (err) {
     console.error('Cron backup execution error:', err);
     return NextResponse.json(

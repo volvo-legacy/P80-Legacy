@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { verifyArchiveCaller } from '@/lib/serverArchiveAuth';
 
 const USER_OWNED_TABLES = new Set([
   'owners',
@@ -35,6 +36,11 @@ export async function POST(request: NextRequest) {
   const supabase = getServerSupabase();
   if (!supabase) {
     return NextResponse.json({ serviceRoleConfigured: false }, { status: 200 });
+  }
+
+  const caller = await verifyArchiveCaller(request, supabase);
+  if (!caller.authorized) {
+    return NextResponse.json({ error: 'Niet geautoriseerd.' }, { status: 401 });
   }
 
   try {
@@ -94,17 +100,21 @@ export async function POST(request: NextRequest) {
 
     if (action === 'delete' && body.matchColumn && body.matchValue) {
       if (USER_OWNED_TABLES.has(table)) {
-        if (!body.actorUserId) {
+        const verifiedActorId = caller.isAdmin
+          ? body.actorUserId
+          : caller.user?.id;
+
+        if (!verifiedActorId && !caller.isAdmin) {
           return NextResponse.json(
             { error: 'Alleen eigen bijdragen kunnen worden verwijderd.' },
             { status: 403 }
           );
         }
-        const { error } = await supabase
-          .from(table)
-          .delete()
-          .eq(body.matchColumn, body.matchValue)
-          .eq('user_id', body.actorUserId);
+        let delQuery = supabase.from(table).delete().eq(body.matchColumn, body.matchValue);
+        if (!caller.isAdmin && verifiedActorId) {
+          delQuery = delQuery.eq('user_id', verifiedActorId);
+        }
+        const { error } = await delQuery;
 
         if (error) {
           return NextResponse.json({ error: error.message }, { status: 400 });

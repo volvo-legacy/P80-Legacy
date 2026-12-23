@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { OnderhoudRecord, ModificatieRecord, SchadeRecord } from '@/types/volvo';
-import { uploadVehicleMedia } from '@/lib/supabase';
+import { getSupabaseAccessToken, uploadVehicleMedia } from '@/lib/supabase';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { AuthRequiredModalPrompt } from './AuthRequiredModalPrompt';
 
@@ -50,9 +50,14 @@ export function AddContributionModal({
     setUploadError(null);
 
     try {
+      const accessToken = await getSupabaseAccessToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
       const res = await fetch('/api/archive/instagram', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           instagramUrl: trimmed,
           kenteken,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { cleanKenteken } from '@/utils/kenteken';
+import { verifyArchiveCaller } from '@/lib/serverArchiveAuth';
 
 function getServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -24,6 +25,11 @@ export async function POST(request: NextRequest) {
       { error: 'Cloud opslag is niet geconfigureerd.' },
       { status: 500 }
     );
+  }
+
+  const caller = await verifyArchiveCaller(request, supabase);
+  if (!caller.authorized) {
+    return NextResponse.json({ error: 'Niet geautoriseerd.' }, { status: 401 });
   }
 
   try {
