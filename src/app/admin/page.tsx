@@ -99,6 +99,12 @@ interface ContactMessageItem {
   bericht: string;
   createdAt: string;
 }
+
+interface CloudBackupItem {
+  name: string;
+  sizeBytes: number;
+  createdAt: string;
+}
 type ContributionFilter = 'alle' | 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade';
 
 export default function AdminPage() {
@@ -125,6 +131,9 @@ export default function AdminPage() {
   const [projects, setProjects] = useState<ProjectMelding[]>([]);
   const [members, setMembers] = useState<AdminMemberRecord[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessageItem[]>([]);
+  const [cloudBackups, setCloudBackups] = useState<CloudBackupItem[]>([]);
+  const [isCreatingCloudBackup, setIsCreatingCloudBackup] = useState(false);
+  const [restoringBackupName, setRestoringBackupName] = useState<string | null>(null);
 
   // Filters
   const [claimFilter, setClaimFilter] = useState<'alle' | 'huidig' | 'voormalig' | 'conflict'>('alle');
@@ -308,10 +317,20 @@ export default function AdminPage() {
       .catch(() => {});
   };
 
+  const loadCloudBackups = () => {
+    fetch('/api/admin/backups')
+      .then((res) => (res.ok ? res.json() : { backups: [] }))
+      .then((data: { backups?: CloudBackupItem[] }) => {
+        setCloudBackups(Array.isArray(data.backups) ? data.backups : []);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
     loadArchiveData();
     loadContactMessages();
+    loadCloudBackups();
     VolvoStore.syncFromCloud().catch(() => {});
     VolvoStore.refreshMembers().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', loadArchiveData);
@@ -3382,6 +3401,134 @@ export default function AdminPage() {
                 ? tr('AVG Strikte Modus', 'GDPR Strict Mode')
                 : tr('Standaard Modus', 'Standard Mode')}
             </span>
+          </div>
+
+          {/* Automatische Wekelijkse Cloud-Back-ups */}
+          <div className="border border-neutral-800 p-6 rounded-sm space-y-5 bg-neutral-950">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                  {tr('Cloud Back-upbeheer', 'Cloud Backup Management')}
+                </div>
+                <h3 className="text-lg font-light text-white">
+                  {tr('Automatische Cloud Back-ups (Vercel Cron & Supabase)', 'Automated Cloud Backups')}
+                </h3>
+                <p className="text-xs text-neutral-400 leading-relaxed">
+                  {tr(
+                    'Wekelijks op zondagnacht om 03:00 uur wordt automatisch een complete momentopname van alle tabellen versleuteld opgeslagen in de afgeschermde p80-backups bucket.',
+                    'Every Sunday at 03:00 AM UTC a full snapshot of all tables is encrypted and stored in the private p80-backups bucket.'
+                  )}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isCreatingCloudBackup}
+                  onClick={async () => {
+                    setIsCreatingCloudBackup(true);
+                    try {
+                      const res = await fetch('/api/admin/backups', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'create' }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (res.ok) {
+                        showNotice(tr('Nieuwe cloud back-up succesvol aangemaakt.', 'New cloud backup created successfully.'));
+                        loadCloudBackups();
+                      } else {
+                        showNotice(data.error || tr('Maken van back-up mislukt.', 'Backup creation failed.'));
+                      }
+                    } catch {
+                      showNotice(tr('Netwerkfout bij maken van back-up.', 'Network error creating backup.'));
+                    } finally {
+                      setIsCreatingCloudBackup(false);
+                    }
+                  }}
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {isCreatingCloudBackup
+                    ? tr('Bezig met back-up...', 'Creating backup...')
+                    : tr('Nu handmatig cloud back-up maken', 'Create cloud backup now')}
+                </button>
+              </div>
+            </div>
+
+            {cloudBackups.length === 0 ? (
+              <p className="text-xs text-neutral-500 border-t border-neutral-800 pt-4">
+                {tr(
+                  'Nog geen eerdere wekelijkse back-ups gevonden. Klik op de knop hierboven om de eerste cloud back-up direct te genereren.',
+                  'No previous weekly backups found yet. Click the button above to generate the first cloud backup immediately.'
+                )}
+              </p>
+            ) : (
+              <div className="divide-y divide-neutral-800 border-t border-neutral-800 pt-2">
+                {cloudBackups.map((b) => (
+                  <div
+                    key={b.name}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-mono text-white text-sm">{b.name}</div>
+                      <div className="text-neutral-500">
+                        {b.createdAt ? new Date(b.createdAt).toLocaleString('nl-NL') : 'Onbekende datum'} ·{' '}
+                        <span className="tabular-nums">{(b.sizeBytes / 1024).toFixed(1)} KB</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={`/api/admin/backups?download=${encodeURIComponent(b.name)}`}
+                        className="px-3 py-1.5 rounded-sm border border-neutral-700 hover:border-white text-neutral-200 hover:text-white transition-colors"
+                      >
+                        {tr('Downloaden', 'Download')}
+                      </a>
+
+                      <button
+                        type="button"
+                        disabled={restoringBackupName === b.name}
+                        onClick={async () => {
+                          const confirmed = window.confirm(
+                            tr(
+                              `Weet je zeker dat je alle database-tabellen wilt herstellen vanuit ${b.name}?`,
+                              `Are you sure you want to restore all database tables from ${b.name}?`
+                            )
+                          );
+                          if (!confirmed) return;
+
+                          setRestoringBackupName(b.name);
+                          try {
+                            const res = await fetch('/api/admin/backups', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ action: 'restore', filename: b.name }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (res.ok) {
+                              showNotice(tr('Archief succesvol hersteld vanuit cloud back-up.', 'Archive successfully restored from cloud backup.'));
+                              loadArchiveData();
+                              VolvoStore.syncFromCloud().catch(() => {});
+                            } else {
+                              showNotice(data.error || tr('Herstellen mislukt.', 'Restore failed.'));
+                            }
+                          } catch {
+                            showNotice(tr('Netwerkfout bij herstellen.', 'Network error restoring backup.'));
+                          } finally {
+                            setRestoringBackupName(null);
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-sm border border-neutral-800 hover:border-amber-600 text-neutral-400 hover:text-amber-200 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {restoringBackupName === b.name
+                          ? tr('Bezig met herstel...', 'Restoring...')
+                          : tr('Herstellen', 'Restore')}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
