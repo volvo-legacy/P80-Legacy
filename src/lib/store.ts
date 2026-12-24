@@ -18,9 +18,14 @@ import type {
   ProjectMelding,
   ProjectFase,
   Melding,
+  MeldingVoorkeuren,
   GebruikerProfiel,
   UserRole,
   VerificationLevel,
+} from '../types/volvo.ts';
+import {
+  DEFAULT_MELDING_VOORKEUREN,
+  normalizeMeldingVoorkeuren,
 } from '../types/volvo.ts';
 import {
   INITIAL_CARS,
@@ -302,9 +307,17 @@ export const VolvoStore = {
             new Set([...cloudProfileData.gelezenMeldingIds, ...localReadIds])
           );
 
+          const localPrefs = localProfileBefore?.meldingVoorkeuren;
+          const cloudPrefs = cloudProfileData.profile.meldingVoorkeuren;
+          const localNewerPrefs =
+            Boolean(localPrefs?.updatedAt) &&
+            (!cloudPrefs?.updatedAt || localPrefs!.updatedAt! > cloudPrefs.updatedAt);
+          const resolvedPrefs = localNewerPrefs ? localPrefs : cloudPrefs || localPrefs;
+
           const nextProfile: GebruikerProfiel = {
             ...cloudProfileData.profile,
             gevolgdeKentekens: mergedFollows,
+            ...(resolvedPrefs ? { meldingVoorkeuren: resolvedPrefs } : {}),
           };
 
           if (safeSetSilent(STORAGE_KEYS.CLOUD_PROFILE, nextProfile)) anyChanged = true;
@@ -320,7 +333,8 @@ export const VolvoStore = {
 
           if (
             mergedFollows.length !== cloudProfileData.profile.gevolgdeKentekens.length ||
-            mergedReadIds.length !== cloudProfileData.gelezenMeldingIds.length
+            mergedReadIds.length !== cloudProfileData.gelezenMeldingIds.length ||
+            localNewerPrefs
           ) {
             syncProfileToSupabase(nextProfile, mergedReadIds).catch(() => {});
           }
@@ -873,11 +887,57 @@ export const VolvoStore = {
     return all.filter((s) => cleanKenteken(s.carKenteken) === clean);
   },
 
+  getNotificationPreferences(): MeldingVoorkeuren {
+    const current = this.getCurrentUser();
+    return normalizeMeldingVoorkeuren(current?.meldingVoorkeuren || DEFAULT_MELDING_VOORKEUREN);
+  },
+
+  updateNotificationPreferences(patch: Partial<MeldingVoorkeuren>): MeldingVoorkeuren {
+    const currentPrefs = this.getNotificationPreferences();
+    const nextPrefs = normalizeMeldingVoorkeuren({
+      ...currentPrefs,
+      ...patch,
+      updatedAt: Date.now(),
+    });
+    this.updateUserProfile({ meldingVoorkeuren: nextPrefs });
+    return nextPrefs;
+  },
+
   getNotifications(): Melding[] {
     const raw = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
     const readIds = new Set(safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []));
+    const currentUser = this.getCurrentUser();
+    const prefs = normalizeMeldingVoorkeuren(currentUser?.meldingVoorkeuren);
+
+    let allowedPlates: Set<string> | null = null;
+    if (currentUser && prefs.bereik === 'gevolgd') {
+      allowedPlates = new Set<string>();
+      for (const k of currentUser.gevolgdeKentekens) {
+        const ck = cleanKenteken(k);
+        if (ck) allowedPlates.add(ck);
+      }
+      const allOwners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS);
+      for (const o of allOwners) {
+        if (matchesUserIdentity(o.userId, o.userEmail, o.naam, currentUser)) {
+          const ck = cleanKenteken(o.carKenteken);
+          if (ck) allowedPlates.add(ck);
+        }
+      }
+    }
+
     return raw
-      .filter((n) => n.type !== 'foto')
+      .filter((n) => {
+        if (n.type === 'foto') return false;
+        if (allowedPlates && !allowedPlates.has(cleanKenteken(n.kenteken))) {
+          return false;
+        }
+        if ((n.type === 'claim' || n.type === 'eigenaar') && !prefs.claims) return false;
+        if (n.type === 'bijdrage' && !prefs.bijdragen) return false;
+        if (n.type === 'onderhoud' && !prefs.onderhoud) return false;
+        if (n.type === 'project' && !prefs.projecten) return false;
+        if (n.type === 'sloop' && !prefs.sloop) return false;
+        return true;
+      })
       .map((n) => (readIds.has(n.id) ? { ...n, gelezen: true } : n));
   },
 

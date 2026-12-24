@@ -20,9 +20,11 @@ import type {
   ProjectMelding,
   ProjectFase,
   Melding,
+  MeldingVoorkeuren,
   GebruikerProfiel,
   UserRole,
 } from '../types/volvo.ts';
+import { normalizeMeldingVoorkeuren } from '../types/volvo.ts';
 import { cleanKenteken } from '../utils/kenteken.ts';
 import { isStoredVolvoCarP80 } from '../utils/rdwRegister.ts';
 import { normalizeColorDisplayLabel } from '../data/p80Colors.ts';
@@ -134,13 +136,58 @@ export async function updateMemberRoleInSupabase(
   }
 }
 
+const NOTIF_PREFS_PREFIX = '__notif_prefs_v1:';
+
+export function extractNotifPrefsFromReadIds(rawIds: unknown): {
+  gelezenMeldingIds: string[];
+  meldingVoorkeuren?: MeldingVoorkeuren;
+} {
+  if (!Array.isArray(rawIds)) {
+    return { gelezenMeldingIds: [] };
+  }
+  const cleanReadIds: string[] = [];
+  let parsedPrefs: MeldingVoorkeuren | undefined;
+
+  for (const item of rawIds) {
+    if (typeof item !== 'string') continue;
+    if (item.startsWith(NOTIF_PREFS_PREFIX)) {
+      try {
+        const parsed = JSON.parse(item.slice(NOTIF_PREFS_PREFIX.length)) as Partial<MeldingVoorkeuren>;
+        parsedPrefs = normalizeMeldingVoorkeuren(parsed);
+      } catch {
+        // negeer ongeldige JSON
+      }
+    } else {
+      cleanReadIds.push(item);
+    }
+  }
+
+  return {
+    gelezenMeldingIds: cleanReadIds,
+    meldingVoorkeuren: parsedPrefs,
+  };
+}
+
+export function encodeNotifPrefsIntoReadIds(
+  readIds: string[],
+  prefs?: MeldingVoorkeuren
+): string[] {
+  const cleaned = readIds.filter((id) => typeof id === 'string' && !id.startsWith(NOTIF_PREFS_PREFIX));
+  if (!prefs) return cleaned;
+  return [...cleaned, `${NOTIF_PREFS_PREFIX}${JSON.stringify(normalizeMeldingVoorkeuren(prefs))}`];
+}
+
 function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePayload {
+  const { gelezenMeldingIds, meldingVoorkeuren } = extractNotifPrefsFromReadIds(
+    row.gelezen_melding_ids
+  );
   const profile: GebruikerProfiel = {
     id: String(row.id || ''),
     email: row.email ? String(row.email).toLowerCase().trim() : undefined,
     naam: String(row.naam || 'Volvo liefhebber'),
     rol: (row.rol as UserRole) || 'Lid',
     thema: row.thema === 'light' || row.thema === 'dark' ? row.thema : undefined,
+    meldingVoorkeuren,
     lidSinds: String(row.lid_sinds || new Date().getFullYear()),
     volvosGehad: Number(row.volvos_gehad) || 0,
     fotosToegevoegd: Number(row.fotos_toegevoegd) || 0,
@@ -150,9 +197,6 @@ function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePay
       ? (row.gevolgde_kentekens as string[])
       : [],
   };
-  const gelezenMeldingIds = Array.isArray(row.gelezen_melding_ids)
-    ? (row.gelezen_melding_ids as string[])
-    : [];
   return { profile, gelezenMeldingIds };
 }
 
@@ -271,7 +315,10 @@ export async function syncProfileToSupabase(
     if (profile.thema) rowPayload.thema = profile.thema;
     if (normEmail) rowPayload.email = normEmail;
     if (gelezenMeldingIds !== undefined) {
-      rowPayload.gelezen_melding_ids = gelezenMeldingIds;
+      rowPayload.gelezen_melding_ids = encodeNotifPrefsIntoReadIds(
+        gelezenMeldingIds,
+        profile.meldingVoorkeuren
+      );
     }
 
     if (resolvedId) {

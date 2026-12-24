@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCheck } from 'lucide-react';
+import { ArrowRight, CheckCheck, SlidersHorizontal } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { GebruikerProfiel, Melding } from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
@@ -126,16 +126,26 @@ export default function MeldingenPage() {
           </p>
         </div>
 
-        {unreadTotal > 0 && (
-          <button
-            type="button"
-            onClick={handleMarkAllRead}
-            className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2.5 rounded-sm text-xs self-start sm:self-auto transition-colors cursor-pointer"
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <Link
+            href="/profiel#meldingen"
+            className="inline-flex items-center gap-2 border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white px-3.5 py-2.5 rounded-sm text-xs transition-colors"
           >
-            <CheckCheck className="w-4 h-4" />
-            <span>{tr('Alles als gelezen markeren', 'Mark all as read')}</span>
-          </button>
-        )}
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{tr('Voorkeuren instellen', 'Notification settings')}</span>
+          </Link>
+
+          {unreadTotal > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="inline-flex items-center gap-2 bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2.5 rounded-sm text-xs transition-colors cursor-pointer"
+            >
+              <CheckCheck className="w-4 h-4" />
+              <span>{tr('Alles als gelezen markeren', 'Mark all as read')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2 text-xs">

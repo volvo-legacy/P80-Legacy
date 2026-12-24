@@ -376,12 +376,46 @@ export interface Melding {
   gelezen: boolean;
 }
 
+export interface MeldingVoorkeuren {
+  bereik: 'alle' | 'gevolgd';
+  claims: boolean;
+  bijdragen: boolean;
+  onderhoud: boolean;
+  projecten: boolean;
+  sloop: boolean;
+  updatedAt?: number;
+}
+
+export const DEFAULT_MELDING_VOORKEUREN: MeldingVoorkeuren = {
+  bereik: 'alle',
+  claims: true,
+  bijdragen: true,
+  onderhoud: true,
+  projecten: true,
+  sloop: true,
+};
+
+export function normalizeMeldingVoorkeuren(
+  raw?: Partial<MeldingVoorkeuren> | null
+): MeldingVoorkeuren {
+  return {
+    bereik: raw?.bereik === 'gevolgd' ? 'gevolgd' : 'alle',
+    claims: raw?.claims !== undefined ? Boolean(raw.claims) : true,
+    bijdragen: raw?.bijdragen !== undefined ? Boolean(raw.bijdragen) : true,
+    onderhoud: raw?.onderhoud !== undefined ? Boolean(raw.onderhoud) : true,
+    projecten: raw?.projecten !== undefined ? Boolean(raw.projecten) : true,
+    sloop: raw?.sloop !== undefined ? Boolean(raw.sloop) : true,
+    ...(typeof raw?.updatedAt === 'number' ? { updatedAt: raw.updatedAt } : {}),
+  };
+}
+
 export interface GebruikerProfiel {
   id: string;
   email?: string;
   naam: string;
   rol: UserRole;
   thema?: 'dark' | 'light';
+  meldingVoorkeuren?: MeldingVoorkeuren;
   lidSinds: string;
   volvosGehad: number;
   fotosToegevoegd: number;

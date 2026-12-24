@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { GebruikerProfiel, VolvoCar } from '@/types/volvo';
+import {
+  DEFAULT_MELDING_VOORKEUREN,
+  GebruikerProfiel,
+  MeldingVoorkeuren,
+  VolvoCar,
+  normalizeMeldingVoorkeuren,
+} from '@/types/volvo';
 import { KentekenBadge } from '@/components/KentekenBadge';
 import { cleanKenteken } from '@/utils/kenteken';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -25,6 +31,7 @@ export default function ProfielPage() {
   const [photosCount, setPhotosCount] = useState(0);
   const [storiesCount, setStoriesCount] = useState(0);
   const [maintenanceCount, setMaintenanceCount] = useState(0);
+  const [notifPrefs, setNotifPrefs] = useState<MeldingVoorkeuren>(DEFAULT_MELDING_VOORKEUREN);
 
   // Auth formulier state
   const [authMode, setAuthMode] = useState<AuthMode>('inloggen');
@@ -55,6 +62,7 @@ export default function ProfielPage() {
     setProfile(current);
     if (current) {
       setNewName(current.naam);
+      setNotifPrefs(normalizeMeldingVoorkeuren(current.meldingVoorkeuren));
       const allCars = VolvoStore.getCars();
       const followed = allCars.filter((c) =>
         current.gevolgdeKentekens.some((k) => cleanKenteken(k) === c.cleanKenteken)
@@ -158,6 +166,11 @@ export default function ProfielPage() {
   const handleUnfollow = (kenteken: string) => {
     VolvoStore.toggleFollow(kenteken);
     load();
+  };
+
+  const handleUpdateNotifPref = (patch: Partial<MeldingVoorkeuren>) => {
+    const updated = VolvoStore.updateNotificationPreferences(patch);
+    setNotifPrefs(updated);
   };
 
   if (!mounted) {
@@ -648,6 +661,147 @@ export default function ProfielPage() {
               <span>{tr('Zwart', 'Black')}</span>
             </button>
           </div>
+        </div>
+      </section>
+
+      {/* Persoonlijke Voorkeuren: Meldingsvoorkeuren */}
+      <section
+        id="meldingen"
+        className="border border-neutral-800 bg-neutral-900/30 p-5 sm:p-6 space-y-6 scroll-mt-24"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-neutral-800">
+          <div className="space-y-1">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+              {tr('Meldingsvoorkeuren', 'Notification preferences')}
+            </div>
+            <h3 className="text-base font-medium text-white">
+              {tr('Welke meldingen wil je ontvangen?', 'Which notifications would you like to receive?')}
+            </h3>
+            <p className="text-xs text-neutral-400">
+              {tr(
+                'Standaard staan alle meldingen aan. Kies hieronder van welke auto’s en onderwerpen je updates ziet onder Meldingen.',
+                'All notifications are enabled by default. Choose which cars and topics appear in your Notifications feed.'
+              )}
+            </p>
+          </div>
+
+          <div
+            className="inline-grid grid-cols-1 sm:grid-cols-2 border border-neutral-800 rounded-sm overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-neutral-800 shrink-0 self-start lg:self-auto"
+            role="group"
+            aria-label={tr('Meldingsbereik', 'Notification scope')}
+          >
+            <button
+              type="button"
+              onClick={() => handleUpdateNotifPref({ bereik: 'alle' })}
+              className={`px-3.5 py-2.5 text-xs transition-colors cursor-pointer ${
+                notifPrefs.bereik === 'alle'
+                  ? 'bg-white text-neutral-950 font-medium'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white'
+              }`}
+            >
+              {tr("Alle P80's (standaard)", 'All P80s (default)')}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleUpdateNotifPref({ bereik: 'gevolgd' })}
+              className={`px-3.5 py-2.5 text-xs transition-colors cursor-pointer ${
+                notifPrefs.bereik === 'gevolgd'
+                  ? 'bg-white text-neutral-950 font-medium'
+                  : 'bg-neutral-950 text-neutral-400 hover:text-white'
+              }`}
+            >
+              {tr("Alleen mijn & gevolgde Volvo's", 'Only my & followed Volvos')}
+            </button>
+          </div>
+        </div>
+
+        <div className="divide-y divide-neutral-800">
+          {(
+            [
+              {
+                key: 'claims' as const,
+                title: tr('Nieuwe eigenaren & claims', 'New owners & claims'),
+                desc: tr(
+                  'Melding zodra een (oud-)eigenaar een Volvo claimt of bevestigt.',
+                  'Notify when a current or former owner claims a Volvo.'
+                ),
+              },
+              {
+                key: 'bijdragen' as const,
+                title: tr('Verhalen & modificaties', 'Stories & modifications'),
+                desc: tr(
+                  'Melding bij nieuwe persoonlijke verhalen, modificaties of schademeldingen.',
+                  'Notify when personal stories, modifications or damage entries are shared.'
+                ),
+              },
+              {
+                key: 'onderhoud' as const,
+                title: tr('Onderhoudsregistraties', 'Maintenance entries'),
+                desc: tr(
+                  'Melding wanneer nieuw onderhoud aan een Volvo wordt vastgelegd.',
+                  'Notify when new maintenance history is logged.'
+                ),
+              },
+              {
+                key: 'projecten' as const,
+                title: tr("Projectauto's in herstel", 'Project cars in restoration'),
+                desc: tr(
+                  'Melding wanneer een geschorste Volvo als restauratieproject wordt aangemeld.',
+                  'Notify when an off-road Volvo is registered as an active restoration project.'
+                ),
+              },
+              {
+                key: 'sloop' as const,
+                title: tr('Sloopmeldingen', 'Scrapped reports'),
+                desc: tr(
+                  'Melding wanneer een P80 definitief als gesloopt of gedemonteerd wordt afgemeld.',
+                  'Notify when a P80 is permanently reported as scrapped or dismantled.'
+                ),
+              },
+            ]
+          ).map((item) => {
+            const isEnabled = notifPrefs[item.key];
+            return (
+              <div
+                key={item.key}
+                className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-0.5">
+                  <div className="text-sm text-white font-medium">{item.title}</div>
+                  <div className="text-xs text-neutral-400">{item.desc}</div>
+                </div>
+
+                <div
+                  className="inline-grid grid-cols-2 border border-neutral-800 rounded-sm overflow-hidden divide-x divide-neutral-800 shrink-0 self-start sm:self-auto min-w-[132px]"
+                  role="group"
+                  aria-label={item.title}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateNotifPref({ [item.key]: true })}
+                    className={`px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                      isEnabled
+                        ? 'bg-white text-neutral-950 font-medium'
+                        : 'bg-neutral-950 text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {tr('Aan', 'On')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateNotifPref({ [item.key]: false })}
+                    className={`px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                      !isEnabled
+                        ? 'bg-white text-neutral-950 font-medium'
+                        : 'bg-neutral-950 text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {tr('Uit', 'Off')}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 

@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSupabaseConfigured, isUuid, uploadVehicleMedia } from '../src/lib/supabase.ts';
+import {
+  encodeNotifPrefsIntoReadIds,
+  extractNotifPrefsFromReadIds,
+  isSupabaseConfigured,
+  isUuid,
+  uploadVehicleMedia,
+} from '../src/lib/supabase.ts';
 import { VolvoStore } from '../src/lib/store.ts';
 
 describe('Supabase Client & Media Fallback', () => {
@@ -283,6 +289,65 @@ describe('Supabase Client & Media Fallback', () => {
     const updatedOwner = VolvoStore.getOwners('SL-HL-86').find((o) => o.id === owner.id);
     assert.equal(updatedOwner?.periode, '2022 - heden');
     assert.equal(updatedOwner?.opmerking, 'Aangepast door admin');
+
+    await VolvoStore.logoutUser();
+  });
+
+  it('defaults all notification preferences to enabled and filters by category and followed cars when configured', async () => {
+    await VolvoStore.registerUser({
+      naam: 'Melding Kiezer',
+      email: 'melding.kiezer@example.com',
+      password: 'veilig-wachtwoord',
+    });
+
+    // 1. Standaard staat alles aan
+    const defaults = VolvoStore.getNotificationPreferences();
+    assert.equal(defaults.bereik, 'alle');
+    assert.equal(defaults.claims, true);
+    assert.equal(defaults.bijdragen, true);
+    assert.equal(defaults.onderhoud, true);
+    assert.equal(defaults.projecten, true);
+    assert.equal(defaults.sloop, true);
+
+    VolvoStore.addNotification({
+      kenteken: 'JZ-BH-20',
+      titel: 'Nieuwe eigendomsclaim ingediend',
+      bericht: 'Test claim op JZ-BH-20',
+      type: 'claim',
+    });
+    VolvoStore.addNotification({
+      kenteken: '80-DH-FG',
+      titel: 'Nieuw onderhoud geregistreerd',
+      bericht: 'Distributieriem op 80-DH-FG',
+      type: 'onderhoud',
+    });
+
+    assert.ok(VolvoStore.getNotifications().some((n) => n.kenteken === 'JZ-BH-20'));
+    assert.ok(VolvoStore.getNotifications().some((n) => n.kenteken === '80-DH-FG'));
+
+    // 2. Zet onderhoud-meldingen uit -> 80-DH-FG onderhoud verdwijnt uit overzicht
+    VolvoStore.updateNotificationPreferences({ onderhoud: false });
+    assert.equal(
+      VolvoStore.getNotifications().some((n) => n.kenteken === '80-DH-FG' && n.type === 'onderhoud'),
+      false
+    );
+    assert.equal(VolvoStore.getNotifications().some((n) => n.kenteken === 'JZ-BH-20'), true);
+
+    // 3. Schakel bereik naar 'gevolgd' -> alleen eigen/gevolgde Volvo's zichtbaar
+    VolvoStore.toggleFollow('80-DH-FG');
+    VolvoStore.updateNotificationPreferences({ onderhoud: true, bereik: 'gevolgd' });
+    assert.equal(VolvoStore.getNotifications().some((n) => n.kenteken === '80-DH-FG'), true);
+    assert.equal(VolvoStore.getNotifications().some((n) => n.kenteken === 'JZ-BH-20'), false);
+
+    // 4. Cloud-serialisatie behoudt zowel gelezen IDs als voorkeuren zuiver
+    const encoded = encodeNotifPrefsIntoReadIds(
+      ['notif-1', 'notif-2'],
+      VolvoStore.getNotificationPreferences()
+    );
+    const decoded = extractNotifPrefsFromReadIds(encoded);
+    assert.deepEqual(decoded.gelezenMeldingIds, ['notif-1', 'notif-2']);
+    assert.equal(decoded.meldingVoorkeuren?.bereik, 'gevolgd');
+    assert.equal(decoded.meldingVoorkeuren?.onderhoud, true);
 
     await VolvoStore.logoutUser();
   });
