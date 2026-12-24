@@ -27,7 +27,10 @@ import type {
 import { normalizeMeldingVoorkeuren } from '../types/volvo.ts';
 import { cleanKenteken } from '../utils/kenteken.ts';
 import { isStoredVolvoCarP80 } from '../utils/rdwRegister.ts';
-import { normalizeColorDisplayLabel } from '../data/p80Colors.ts';
+import {
+  formatVerifiedColorDisplay,
+  normalizeColorDisplayLabel,
+} from '../data/p80Colors.ts';
 import {
   formatPublicAuthorName,
   formatPublicTimelineDescription,
@@ -764,9 +767,10 @@ export function mapRowToCar(r: Record<string, unknown>): VolvoCar {
     generatie: String(r.generatie || 'P80'),
     uitvoering: String(r.uitvoering || ''),
     bouwjaar: Number(r.bouwjaar) || 1996,
-    kleur: normalizeColorDisplayLabel(
+    kleur: formatVerifiedColorDisplay(
       String(r.kleur || 'Onbekend'),
-      r.p80_kleur_code ? String(r.p80_kleur_code) : undefined
+      r.p80_kleur_code ? String(r.p80_kleur_code) : undefined,
+      Boolean(r.specs_geverifieerd_door_eigenaar)
     ),
     kleurcode: r.kleurcode ? String(r.kleurcode) : undefined,
     rdwKleur: r.rdw_kleur ? String(r.rdw_kleur) : undefined,

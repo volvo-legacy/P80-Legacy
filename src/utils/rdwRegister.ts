@@ -12,7 +12,7 @@ import type {
   VolvoModel,
 } from '../types/volvo.ts';
 import { cleanKenteken, formatKenteken, isClassicVolvoModel } from './kenteken.ts';
-import { RDW_KLEUREN, resolveVehicleColor } from '../data/p80Colors.ts';
+import { RDW_KLEUREN, formatVerifiedColorDisplay, resolveVehicleColor } from '../data/p80Colors.ts';
 
 const VALID_RDW_COLORS = new Set<string>([
   'BLAUW',
@@ -1730,6 +1730,15 @@ export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle 
     handelsbenaming = handelsbenaming.replace(/\s+\b(AUT\.?|AUTOMAAT)\b/gi, '').trim();
   }
 
+  const formattedKleurLabel = formatVerifiedColorDisplay(
+    car.kleur || resolved.displayName,
+    car.p80KleurCode,
+    car.specsGeverifieerdDoorEigenaar
+  );
+  const isCustomOwnerColor =
+    Boolean(car.specsGeverifieerdDoorEigenaar && !car.p80KleurCode) &&
+    formattedKleurLabel.toLowerCase().includes('custom');
+
   return {
     kenteken: car.kenteken,
     cleanKenteken: car.cleanKenteken,
@@ -1749,8 +1758,8 @@ export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle 
         : car.p80KleurCode
         ? resolved.rdwKleur
         : String(car.rdwKleur || resolved.rdwKleur).toUpperCase(),
-    p80KleurCode: car.p80KleurCode || resolved.p80Kleur?.code,
-    kleurLabel: car.kleur || resolved.displayName,
+    p80KleurCode: isCustomOwnerColor ? undefined : car.p80KleurCode || resolved.p80Kleur?.code,
+    kleurLabel: formattedKleurLabel,
     kleurHex: car.kleurcode || resolved.hex,
     cilinderinhoud: cc,
     aantalCilinders: car.rdwGegevens.aantalCilinders || 5,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   P80_COLORS,
   RDW_KLEUREN,
+  formatVerifiedColorDisplay,
   getP80ColorsForRdw,
   getP80ColorsForVehicle,
   getP80ColorByCode,
@@ -51,6 +52,14 @@ describe('P80 Colors & RDW Color Mapping', () => {
     assert.equal(
       normalizeColorDisplayLabel('Saffron Pearl (Saffraan) (435)', '435'),
       'Saffron Pearl · 435'
+    );
+    assert.equal(
+      formatVerifiedColorDisplay('Ember black', undefined, true),
+      'Ember Black · custom'
+    );
+    assert.equal(
+      formatVerifiedColorDisplay('Nautic Blue / Polarctic Blue · 417 / 444', undefined, true),
+      'Nautic Blue / Polarctic Blue · 417 / 444'
     );
 
     // 435 Saffron Pearl -> SAFFRAAN (S70, V70, C70 only - never 850)

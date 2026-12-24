@@ -43,6 +43,7 @@ import { getCompleteSurvivalRegister } from '../data/rdwSurvivalRegister.ts';
 import {
   RDW_KLEUREN,
   formatP80ColorDisplay,
+  formatVerifiedColorDisplay,
   getP80ColorByCode,
   normalizeColorDisplayLabel,
 } from '../data/p80Colors.ts';
@@ -768,7 +769,11 @@ export const VolvoStore = {
       .filter((c) => isStoredVolvoCarP80(c))
       .map((c) => ({
         ...c,
-        kleur: normalizeColorDisplayLabel(c.kleur, c.p80KleurCode),
+        kleur: formatVerifiedColorDisplay(
+          c.kleur,
+          c.p80KleurCode,
+          c.specsGeverifieerdDoorEigenaar
+        ),
       }));
   },
 
@@ -1802,7 +1807,11 @@ export const VolvoStore = {
         specs.customRdwKleur && specs.customRdwKleur in RDW_KLEUREN
           ? specs.customRdwKleur
           : (existingCar.rdwKleur as RdwColor) || 'DIVERSEN';
-      nextKleur = normalizeColorDisplayLabel(specs.customKleurNaam?.trim() || existingCar.kleur);
+      nextKleur = formatVerifiedColorDisplay(
+        specs.customKleurNaam?.trim() || existingCar.kleur,
+        undefined,
+        true
+      );
       nextRdwKleur = rk;
       nextKleurcode = RDW_KLEUREN[rk]?.representativeHex || existingCar.kleurcode;
       nextP80Code = undefined;

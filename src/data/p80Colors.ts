@@ -696,6 +696,52 @@ export function normalizeColorDisplayLabel(
     .trim();
 }
 
+const GENERIC_RDW_COLOR_LABELS = new Set(
+  Object.values(RDW_KLEUREN).map((d) => d.label.toLowerCase())
+);
+
+/**
+ * Herkent en formatteert een door de eigenaar handmatig ingevulde overspuit-/wrap-/custom-kleur
+ * (zoals "Ember black" -> "Ember Black · custom"), terwijl echte P80 OEM-opties
+ * ("Nautic Blue / Cosmos Blue · 417 / 450") en RDW-basiskleuren ongemoeid blijven.
+ */
+export function formatVerifiedColorDisplay(
+  rawLabel?: string | null,
+  p80Code?: string | null,
+  isVerifiedByOwner?: boolean
+): string {
+  const base = normalizeColorDisplayLabel(rawLabel, p80Code);
+  if (!base || p80Code || !isVerifiedByOwner) {
+    return base;
+  }
+
+  // Bevat al een bekende P80 OEM-lakcode (bv. "417 / 450" of "019")? Dan is het een OEM-label
+  const hasKnownP80Code = P80_COLORS.some((c) => new RegExp(`\\b${c.code}\\b`).test(base));
+  if (hasKnownP80Code) {
+    return base;
+  }
+
+  const lower = base.toLowerCase();
+  if (
+    lower === 'onbekend' ||
+    lower === 'rdw' ||
+    lower.includes('tweekleurig') ||
+    lower.includes('bedrijfskleur') ||
+    GENERIC_RDW_COLOR_LABELS.has(lower)
+  ) {
+    return base;
+  }
+
+  // Strip eventueel eerder toegevoegd " · custom" om nette hoofdletters toe te passen zonder verdubbeling
+  const stripped = base.replace(/\s*·\s*custom$/i, '').trim();
+  const capitalized = stripped.replace(/\b([a-z])/g, (m) => m.toUpperCase());
+
+  if (/\b(custom|overgespoten|wrap)\b/i.test(capitalized)) {
+    return capitalized;
+  }
+  return `${capitalized} · custom`;
+}
+
 /**
  * Bepaalt de RDW-kleur en gekoppelde P80 fabriekskleur(en) op basis van RDW-kleur,
  * voertuigcontext (handelsbenaming/uitvoering/variant), model en bouwjaar.

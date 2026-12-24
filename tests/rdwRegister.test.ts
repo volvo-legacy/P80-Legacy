@@ -489,7 +489,7 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(ownerVerified.handelsbenaming, 'S70 2.3 R Handgeschakeld (M59)');
     assert.equal(ownerVerified.transmissie, 'HANDGESCHAKELD');
     assert.equal(ownerVerified.eersteKleur, 'BLAUW');
-    assert.equal(ownerVerified.kleurLabel, 'Laser Blue Metallic (441)');
+    assert.equal(ownerVerified.kleurLabel, 'Laser Blue Metallic · 441');
     assert.equal(
       matchesRegisterFilters(ownerVerified, {
         model: 'S70',
@@ -500,6 +500,19 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     );
     assert.equal(matchesRegisterFilters(ownerVerified, { kleur: 'SAFFRAAN' }), false);
     assert.equal(matchesRegisterFilters(ownerVerified, { kleur: 'CODE:435' }), false);
+
+    // Custom / overgespoten lak (bv. SP-HF-73 in "Ember black") krijgt automatisch " · custom" zonder OEM-lakcode
+    const customResprayed = mapLocalCarToRegisterVehicle({
+      ...r6.car,
+      model: 'C70',
+      kleur: 'Ember black',
+      p80KleurCode: undefined,
+      rdwKleur: 'ZWART',
+      specsGeverifieerdDoorEigenaar: true,
+      isRdwRegisterOnly: false,
+    });
+    assert.equal(customResprayed.kleurLabel, 'Ember Black · custom');
+    assert.equal(customResprayed.p80KleurCode, undefined);
 
     // 8. Specifieke Volvo-lakken filter (CODE:435, CODE:607, etc.) scheidt echte fabriekslakken van bedrijfskleuren
     assert.equal(matchesRegisterFilters(reg77, { kleur: 'CODE:435' }), true);

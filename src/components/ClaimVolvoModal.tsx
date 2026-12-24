@@ -162,7 +162,8 @@ export function ClaimVolvoModal({
       setCurrentColorHex(car.kleurcode || '#94a3b8');
       const rdwStr = car.rdwKleur ? String(car.rdwKleur).toUpperCase() : '';
       setCurrentRdwKleur(rdwStr);
-      setCustomKleurNaam(car.kleur || '');
+      const cleanedCustomDraft = (car.kleur || '').replace(/\s*·\s*custom$/i, '').trim();
+      setCustomKleurNaam(cleanedCustomDraft);
       setCustomRdwKleur(
         rdwStr && rdwStr in RDW_KLEUREN ? (rdwStr as RdwColor) : 'GRIJS'
       );
@@ -170,6 +171,9 @@ export function ClaimVolvoModal({
       if (car.p80KleurCode) {
         setColorMode('oem');
         setSelectedColorCode(car.p80KleurCode);
+      } else if (car.specsGeverifieerdDoorEigenaar && (car.kleur || '').toLowerCase().includes('custom')) {
+        setColorMode('custom');
+        setSelectedColorCode('');
       } else {
         setColorMode('keep');
         setSelectedColorCode('');
