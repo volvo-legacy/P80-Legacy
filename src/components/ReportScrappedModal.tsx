@@ -41,7 +41,7 @@ export function ReportScrappedModal({
   initialVehicle,
 }: ReportScrappedModalProps) {
   const { lang, tr, tVal } = useLanguage();
-  const currentYear = new Date().getFullYear();
+  const [currentYear, setCurrentYear] = useState<number>(2026);
 
   const [kentekenInput, setKentekenInput] = useState('');
   const [model, setModel] = useState<VolvoModel>('850');
@@ -50,7 +50,7 @@ export function ReportScrappedModal({
   const [wasApkGeldig, setWasApkGeldig] = useState<boolean>(false);
 
   const [reden, setReden] = useState<SloopReden>('Gedemonteerd / donorauto');
-  const [jaar, setJaar] = useState<number>(currentYear);
+  const [jaar, setJaar] = useState<number>(2026);
   const [gemeldDoor, setGemeldDoor] = useState<string>('');
   const [toelichting, setToelichting] = useState<string>('');
   const [bewijsFotoUrl, setBewijsFotoUrl] = useState<string>('');
@@ -67,10 +67,13 @@ export function ReportScrappedModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    const realYear = new Date().getFullYear();
+    setCurrentYear(realYear);
+
     const current = VolvoStore.getCurrentUser();
     setGemeldDoor(current?.naam || '');
     setReden('Gedemonteerd / donorauto');
-    setJaar(currentYear);
+    setJaar(realYear);
     setToelichting('');
     setBewijsFotoUrl('');
     setUploadedFileName(null);
@@ -114,7 +117,7 @@ export function ReportScrappedModal({
       setBouwjaar(undefined);
       setWasApkGeldig(false);
     }
-  }, [isOpen, initialVehicle, currentYear, tr]);
+  }, [isOpen, initialVehicle, tr]);
 
   if (!isOpen) return null;
 

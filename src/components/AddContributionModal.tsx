@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import { OnderhoudRecord, ModificatieRecord, SchadeRecord, VolvoCar } from '@/types/volvo';
@@ -30,8 +30,14 @@ export function AddContributionModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [jaar, setJaar] = useState<number>(new Date().getFullYear());
+  const [jaar, setJaar] = useState<number>(2026);
   const [datum, setDatum] = useState<string>('Vandaag');
+
+  useEffect(() => {
+    if (isOpen) {
+      setJaar(new Date().getFullYear());
+    }
+  }, [isOpen]);
 
   // Foto (ondersteunt zowel enkele als meerdere foto's tegelijk)
   const [fotoTitel, setFotoTitel] = useState('');

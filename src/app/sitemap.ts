@@ -1,10 +1,13 @@
 import { MetadataRoute } from 'next';
+import { cacheLife } from 'next/cache';
 import { getCompleteSurvivalRegister } from '@/data/rdwSurvivalRegister';
 import { cleanKenteken } from '@/utils/kenteken';
 import { validateP80Platform } from '@/utils/rdwRegister';
 import { VolvoModel } from '@/types/volvo';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  'use cache';
+  cacheLife('hours');
   const baseUrl = 'https://p80legacy.nl';
   const now = new Date();
 
@@ -62,7 +65,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             apikey: sbKey,
             Authorization: `Bearer ${sbKey}`,
           },
-          next: { revalidate: 3600 },
         }
       );
       if (res.ok) {

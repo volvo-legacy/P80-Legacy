@@ -41,7 +41,7 @@ export function ReportProjectModal({
   initialVehicle,
 }: ReportProjectModalProps) {
   const { lang, tr, tVal } = useLanguage();
-  const currentYear = new Date().getFullYear();
+  const [currentYear, setCurrentYear] = useState<number>(2026);
 
   const [kentekenInput, setKentekenInput] = useState('');
   const [model, setModel] = useState<VolvoModel>('850');
@@ -68,6 +68,7 @@ export function ReportProjectModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    setCurrentYear(new Date().getFullYear());
     const current = VolvoStore.getCurrentUser();
     setGemeldDoor(current?.naam || '');
     setFase('Technisch herstel (motor / bak / onderstel)');
