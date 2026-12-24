@@ -118,6 +118,7 @@ function AutoDetailContent({
   const [selectedPhoto, setSelectedPhoto] = useState<FotoItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [notFoundError, setNotFoundError] = useState<string | null>(null);
+  const [isUnsupportedPlatform, setIsUnsupportedPlatform] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const ensureSignedIn = (onSignedIn?: () => void): boolean => {
@@ -174,6 +175,7 @@ function AutoDetailContent({
   const loadData = async () => {
     setIsLoading(true);
     setNotFoundError(null);
+    setIsUnsupportedPlatform(false);
 
     await VolvoStore.syncFromCloud().catch(() => {});
 
@@ -187,6 +189,9 @@ function AutoDetailContent({
           VolvoStore.saveCar(data.car);
           existingCar = data.car;
         } else {
+          if (res.status === 422) {
+            setIsUnsupportedPlatform(true);
+          }
           setNotFoundError(
             data.error ||
               tr(
@@ -350,23 +355,32 @@ function AutoDetailContent({
       <div className="flex-1 max-w-xl mx-auto px-4 py-16 sm:py-20 text-center space-y-8">
         <div className="space-y-2">
           <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
-            {tr('Niet actief in RDW', 'Not active in RDW')}
+            {isUnsupportedPlatform
+              ? tr('Geen P80-onderstel', 'Non-P80 Platform')
+              : tr('Niet actief in RDW', 'Not active in RDW')}
           </div>
           <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-white">
-            {tr(
-              `${formatKenteken(clean)} staat niet meer actief in het RDW-register`,
-              `${formatKenteken(clean)} is no longer active in RDW records`
-            )}
+            {isUnsupportedPlatform
+              ? tr(
+                  `${formatKenteken(clean)} hoort niet bij de P80-generatie`,
+                  `${formatKenteken(clean)} is not a P80 generation Volvo`
+                )
+              : tr(
+                  `${formatKenteken(clean)} staat niet meer actief in het RDW-register`,
+                  `${formatKenteken(clean)} is no longer active in RDW records`
+                )}
           </h1>
           <p className="text-sm text-neutral-400 leading-relaxed max-w-md mx-auto">
-            {tr(
-              'Dit kenteken is niet meer vindbaar in de openbare RDW-database. Dit gebeurt zodra een auto definitief is afgemeld als gesloopt, gedemonteerd of geëxporteerd.',
-              'This license plate is no longer found in public RDW Open Data. This happens once a vehicle has been permanently deregistered as scrapped, dismantled or exported.'
-            )}
+            {isUnsupportedPlatform && notFoundError
+              ? notFoundError
+              : tr(
+                  'Dit kenteken is niet meer vindbaar in de openbare RDW-database. Dit gebeurt zodra een auto definitief is afgemeld als gesloopt, gedemonteerd of geëxporteerd.',
+                  'This license plate is no longer found in public RDW Open Data. This happens once a vehicle has been permanently deregistered as scrapped, dismantled or exported.'
+                )}
           </p>
         </div>
 
-        {isValidPlateFormat && (
+        {isValidPlateFormat && !isUnsupportedPlatform && (
           <div className="border border-neutral-800 bg-neutral-900/40 p-6 rounded-sm space-y-4 text-left">
             <div className="space-y-1">
               <div className="text-xs uppercase tracking-[0.14em] text-neutral-300 font-medium">

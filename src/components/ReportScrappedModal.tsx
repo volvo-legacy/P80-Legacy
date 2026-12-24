@@ -195,6 +195,8 @@ export function ReportScrappedModal({
         setLookupMessage(
           `RDW: Volvo ${data.car.model} ${data.car.uitvoering} (${data.car.bouwjaar})`
         );
+      } else if (res.status === 422 && data?.error) {
+        setProjectLockError(data.error);
       } else {
         setLookupMessage(
           tr(
@@ -244,17 +246,20 @@ export function ReportScrappedModal({
 
     setIsSubmitting(true);
 
-    // Controleer live RDW APK-status wanneer niet-eigenaar een kenteken opgeeft dat nog niet lokaal bekend is
+    // Controleer live RDW-platform én APK-status wanneer een kenteken wordt opgegeven dat nog niet lokaal bekend is
     let resolvedApkValid = wasApkGeldig;
-    if (!isPlateLocked && !isCurrentOwner && !VolvoStore.getCar(cleanPlate)) {
+    if (!isPlateLocked && !VolvoStore.getCar(cleanPlate)) {
       try {
         const res = await fetch(`/api/rdw/${cleanPlate}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.car) {
-            resolvedApkValid = Boolean(data.car.apkIsGeldig);
-            setWasApkGeldig(resolvedApkValid);
-          }
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 422 && data?.error) {
+          setProjectLockError(data.error);
+          setIsSubmitting(false);
+          return;
+        }
+        if (res.ok && data?.car) {
+          resolvedApkValid = Boolean(data.car.apkIsGeldig);
+          setWasApkGeldig(resolvedApkValid);
         }
       } catch {
         // ignore network fallback

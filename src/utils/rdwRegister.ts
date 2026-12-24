@@ -60,14 +60,14 @@ export function buildRdwRegisterWhereClause(
   const todayInt = parseInt(todayYyyyMmDd, 10) || 20260101;
   const clauses: string[] = ["merk='VOLVO'", "voertuigsoort='Personenauto'"];
 
-  // 1. P80 Model filter
+  // 1. P80 Model filter (met strikte onderstel-/variantgrenzen tegen P2 V70N en P1 C70 II)
   const model = (filters.model || 'ALL').toUpperCase();
-  const c850 = "handelsbenaming like '%850%'";
+  const c850 = "handelsbenaming like '%850%' and datum_eerste_toelating <= 19991231";
   const cS70 = "handelsbenaming like '%S70%' and datum_eerste_toelating <= 20011231";
   const cV70 =
-    "handelsbenaming like '%V70%' and datum_eerste_toelating <= 20010601 and wielbasis between 264 and 268";
+    "handelsbenaming like '%V70%' and datum_eerste_toelating <= 20010601 and wielbasis between 264 and 268 and (variant is null or (variant not like 'SW%' and variant not like 'SZ%' and variant not like 'BW%'))";
   const cC70 =
-    "handelsbenaming like '%C70%' and handelsbenaming not like '%XC70%' and datum_eerste_toelating <= 20051231";
+    "handelsbenaming like '%C70%' and handelsbenaming not like '%XC70%' and (datum_eerste_toelating <= 20051231 or (datum_eerste_toelating <= 20060601 and variant like 'NC%')) and (variant is null or variant not like 'MC%')";
 
   if (model === '850') {
     clauses.push(`(${c850})`);
@@ -2041,6 +2041,8 @@ export interface RawRdwFullVehicleRow {
   massa_rijklaar?: string;
   toegestane_maximum_massa_voertuig?: string;
   wielbasis?: string;
+  lengte?: string;
+  typegoedkeuringsnummer?: string;
   bruto_bpm?: string;
   aantal_deuren?: string;
   datum_eerste_toelating?: string;
@@ -2049,6 +2051,183 @@ export interface RawRdwFullVehicleRow {
   vervaldatum_apk?: string;
   tellerstandoordeel?: string;
   vermogen_netto_max?: string;
+}
+
+/**
+ * Strikte P80-onderstelvalidatie op basis van RDW-chassisvariant, typegoedkeuring,
+ * wielbasis, voertuiglengte en datum eerste toelating.
+ * Weert nieuwere generaties zoals:
+ * - Volvo C70 2e generatie (2006–2013, P1-onderstel met stalen klapdak: variant MC.., lengte 458 cm, wielbasis 264 cm, *0076*)
+ * - Volvo V70 2e generatie / V70N (2000–2007, P2-onderstel: variant SW../SZ.., wielbasis 276 cm, *0040*)
+ * - Volvo V70 3e generatie (2007–2016, P3-onderstel: variant BW../BZ.., wielbasis 282 cm)
+ */
+export function validateP80Platform(input: {
+  cleanKenteken: string;
+  model: VolvoModel;
+  datumEersteToelating?: string;
+  bouwjaar?: number;
+  wielbasis?: number | string;
+  lengte?: number | string;
+  variant?: string;
+  uitvoering?: string;
+  typegoedkeuringsnummer?: string;
+}): { valid: true } | { valid: false; reason: string } {
+  const formattedPlate = formatKenteken(input.cleanKenteken || '');
+  const rawDate = String(input.datumEersteToelating || '').replace(/\D/g, '');
+  // Let op: als datum al geformatteerd is als DD-MM-YYYY (bijv. in VolvoCar.rdwGegevens), zet om naar YYYYMMDD
+  let toelatingInt = 0;
+  let parsedYear = input.bouwjaar || 0;
+
+  if (rawDate.length === 8) {
+    const firstFour = parseInt(rawDate.slice(0, 4), 10);
+    const lastFour = parseInt(rawDate.slice(4, 8), 10);
+    if (firstFour >= 1980 && firstFour <= 2035) {
+      toelatingInt = parseInt(rawDate, 10);
+      if (!parsedYear) parsedYear = firstFour;
+    } else if (lastFour >= 1980 && lastFour <= 2035) {
+      const dd = rawDate.slice(0, 2);
+      const mm = rawDate.slice(2, 4);
+      const yyyy = rawDate.slice(4, 8);
+      toelatingInt = parseInt(`${yyyy}${mm}${dd}`, 10);
+      if (!parsedYear) parsedYear = lastFour;
+    }
+  }
+
+  const wb =
+    typeof input.wielbasis === 'number'
+      ? input.wielbasis
+      : parseInt(String(input.wielbasis || '0'), 10) || 0;
+  const lengte =
+    typeof input.lengte === 'number'
+      ? input.lengte
+      : parseInt(String(input.lengte || '0'), 10) || 0;
+  const varCode = (input.variant || input.uitvoering || '').trim().toUpperCase();
+  const typeGoedkeuring = (input.typegoedkeuringsnummer || '').trim().toLowerCase();
+
+  if (input.model === 'C70') {
+    const isExplicitP80C70 = varCode.startsWith('NK') || varCode.startsWith('NC');
+    const isP1SecondGenC70 =
+      varCode.startsWith('MC') ||
+      typeGoedkeuring.includes('*0076*') ||
+      (lengte > 0 && lengte <= 464) ||
+      (wb === 264 && parsedYear >= 2006) ||
+      toelatingInt > 20060601 ||
+      parsedYear >= 2007 ||
+      (parsedYear === 2006 && !isExplicitP80C70 && !(lengte >= 470 && lengte <= 475));
+
+    if (isP1SecondGenC70) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} is een Volvo C70 van de 2e generatie (${
+          parsedYear || '2006+'
+        }, P1-onderstel met stalen klapdak). P80 Legacy is specifiek bedoeld voor de 1e generatie C70 Coupé & Softtop Cabriolet (1997–2005) op het P80-onderstel.`,
+      };
+    }
+
+    if (parsedYear > 0 && parsedYear < 1996) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} valt met bouwjaar ${parsedYear} buiten de productieperiode van de Volvo C70 op het P80-onderstel (1997–2005).`,
+      };
+    }
+
+    return { valid: true };
+  }
+
+  if (input.model === 'V70') {
+    const isP3V70 =
+      varCode.startsWith('BW') ||
+      varCode.startsWith('BZ') ||
+      wb >= 280 ||
+      parsedYear >= 2008;
+
+    if (isP3V70) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} is een Volvo V70 van de 3e generatie (${
+          parsedYear || '2007+'
+        }, P3-onderstel). P80 Legacy is specifiek bedoeld voor de 1e generatie V70 (1997–2000) op het P80-onderstel.`,
+      };
+    }
+
+    const isP2V70N =
+      varCode.startsWith('SW') ||
+      varCode.startsWith('SZ') ||
+      varCode.startsWith('SJ') ||
+      typeGoedkeuring.includes('*0040*') ||
+      (wb > 0 && (wb < 263 || wb > 269)) ||
+      toelatingInt > 20010601 ||
+      parsedYear >= 2002;
+
+    if (isP2V70N) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} is een Volvo V70 van de 2e generatie / V70N (${
+          parsedYear || '2000–2007'
+        }, P2-onderstel met wielbasis 276 cm). P80 Legacy is specifiek bedoeld voor de 1e generatie V70 Classic (1997–2000) op het P80-onderstel.`,
+      };
+    }
+
+    if (parsedYear > 0 && parsedYear < 1995) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} valt met bouwjaar ${parsedYear} buiten de productieperiode van de Volvo V70 op het P80-onderstel (1997–2000).`,
+      };
+    }
+
+    return { valid: true };
+  }
+
+  if (input.model === 'S70') {
+    if (
+      varCode.startsWith('RS') ||
+      varCode.startsWith('TS') ||
+      varCode.startsWith('SW') ||
+      varCode.startsWith('MC') ||
+      (wb > 0 && wb >= 271) ||
+      parsedYear > 2001 ||
+      (parsedYear > 0 && parsedYear < 1995)
+    ) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} valt met bouwjaar ${parsedYear} buiten het P80-onderstel van de Volvo S70 (1997–2000).`,
+      };
+    }
+    return { valid: true };
+  }
+
+  if (input.model === '850') {
+    if (
+      varCode.startsWith('SW') ||
+      varCode.startsWith('SZ') ||
+      varCode.startsWith('BW') ||
+      varCode.startsWith('MC') ||
+      parsedYear > 1999 ||
+      (parsedYear > 0 && parsedYear < 1990)
+    ) {
+      return {
+        valid: false,
+        reason: `Kenteken ${formattedPlate} valt met bouwjaar ${parsedYear} buiten de Volvo 850 generatie op het P80-onderstel (1991–1997).`,
+      };
+    }
+    return { valid: true };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Controleert of een opgeslagen VolvoCar daadwerkelijk op het P80-onderstel staat.
+ */
+export function isStoredVolvoCarP80(car: Pick<VolvoCar, 'cleanKenteken' | 'kenteken' | 'model' | 'bouwjaar' | 'rdwGegevens'>): boolean {
+  const check = validateP80Platform({
+    cleanKenteken: car.cleanKenteken || cleanKenteken(car.kenteken || ''),
+    model: car.model,
+    bouwjaar: car.bouwjaar,
+    datumEersteToelating: car.rdwGegevens?.datumEersteToelating,
+    wielbasis: car.rdwGegevens?.wielbasis,
+  });
+  return check.valid;
 }
 
 export interface RawRdwFuelRow {
@@ -2093,10 +2272,30 @@ export function mapFullRdwVehicleToVolvoCar(
   const rawHb = (rdw.handelsbenaming || '').trim();
   const hName = rawHb.toUpperCase();
 
-  // 1. Datums
+  // 1. Datums & strikte P80-onderstelvalidatie
   const datumToelating = rdw.datum_eerste_toelating || '';
   const bouwjaar =
     datumToelating.length >= 4 ? parseInt(datumToelating.slice(0, 4), 10) || 1996 : 1996;
+
+  const platformCheck = validateP80Platform({
+    cleanKenteken: clean,
+    model: detectedModel,
+    datumEersteToelating: datumToelating,
+    bouwjaar,
+    wielbasis: rdw.wielbasis,
+    lengte: rdw.lengte,
+    variant: rdw.variant,
+    uitvoering: rdw.uitvoering,
+    typegoedkeuringsnummer: rdw.typegoedkeuringsnummer,
+  });
+
+  if (!platformCheck.valid) {
+    return {
+      ok: false,
+      status: 422,
+      error: platformCheck.reason,
+    };
+  }
 
   const formatOptDate = (raw?: string) =>
     raw && raw.length === 8 ? `${raw.slice(6, 8)}-${raw.slice(4, 6)}-${raw.slice(0, 4)}` : undefined;

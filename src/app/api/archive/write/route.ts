@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyArchiveCaller } from '@/lib/serverArchiveAuth';
+import { validateP80Platform } from '@/utils/rdwRegister';
+import { VolvoModel } from '@/types/volvo';
 
 const USER_OWNED_TABLES = new Set([
   'owners',
@@ -62,6 +64,23 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'upsert' && body.payload) {
+      // Blokkeer niet-P80 voertuigen op serverniveau voordat iets in `cars` opgeslagen wordt
+      if (table === 'cars') {
+        const rdw = (body.payload.rdw_gegevens || {}) as Record<string, unknown>;
+        const p80Check = validateP80Platform({
+          cleanKenteken: String(body.payload.clean_kenteken || body.payload.kenteken || ''),
+          model: (String(body.payload.model || '850') as VolvoModel) || '850',
+          bouwjaar: Number(body.payload.bouwjaar) || 0,
+          datumEersteToelating: rdw.datumEersteToelating
+            ? String(rdw.datumEersteToelating)
+            : undefined,
+          wielbasis: rdw.wielbasis as number | string | undefined,
+        });
+        if (!p80Check.valid) {
+          return NextResponse.json({ error: p80Check.reason }, { status: 422 });
+        }
+      }
+
       const conflictCol = body.onConflict || 'id';
       const conflictVal = body.payload[conflictCol];
 

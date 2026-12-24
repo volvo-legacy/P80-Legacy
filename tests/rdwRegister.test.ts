@@ -1079,4 +1079,108 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(fullXn844k.car.motor, '2.0 B5202S 5-cilinder (126 pk)');
     assert.equal(fullXn844k.car.transmissie, 'Handgeschakeld (5-bak)');
   });
+
+  it('strictly blocks non-P80 platforms (P1 C70 II, P2 V70N, P3 V70) while allowing genuine late P80s', () => {
+    // 1. 46-TF-VH: 2006 Volvo C70 2e generatie (P1-onderstel met stalen klapdak, MC66, wb 264, lengte 458) -> GEWEIGERD (422)
+    const p1C70 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '46TFVH',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        variant: 'MC66',
+        uitvoering: 'MC6652??',
+        inrichting: 'cabriolet',
+        wielbasis: '264',
+        lengte: '458',
+        typegoedkeuringsnummer: 'e4*2001/116*0076*10',
+        datum_eerste_toelating: '20060810',
+        datum_eerste_tenaamstelling_in_nederland: '20060810',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '103.00' }],
+      '20261224'
+    );
+    assert.equal(p1C70.ok, false);
+    if (!p1C70.ok) {
+      assert.equal(p1C70.status, 422);
+      assert.ok(p1C70.error.includes('P1-onderstel'));
+    }
+
+    // 2. 28-GR-TS: 2001 Volvo V70N 2e generatie (P2-onderstel, SW58, wielbasis 276 cm) -> GEWEIGERD (422)
+    const p2V70 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '28GRTS',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        variant: 'SW58',
+        uitvoering: 'SW58K9',
+        inrichting: 'stationwagen',
+        wielbasis: '276',
+        typegoedkeuringsnummer: 'e4*98/14*0040*02',
+        datum_eerste_toelating: '20010316',
+        datum_eerste_tenaamstelling_in_nederland: '20010316',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '147.00' }],
+      '20261224'
+    );
+    assert.equal(p2V70.ok, false);
+    if (!p2V70.ok) {
+      assert.equal(p2V70.status, 422);
+      assert.ok(p2V70.error.includes('P2-onderstel'));
+    }
+
+    // 3. SV-687-X: 2003 geïmporteerde V70N zonder variantcode maar met wielbasis 276 cm -> GEWEIGERD (422)
+    const p2ImportV70 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: 'SV687X',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        inrichting: 'stationwagen',
+        wielbasis: '276',
+        datum_eerste_toelating: '20030303',
+        datum_eerste_tenaamstelling_in_nederland: '20180501',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '103.00' }],
+      '20261224'
+    );
+    assert.equal(p2ImportV70.ok, false);
+
+    // 4. 38-FD-HH: 2000 Volvo V70 Classic op echt P80-onderstel (LW65, wielbasis 266 cm) -> TOEGESTAAN!
+    const lateP80V70 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '38FDHH',
+        merk: 'VOLVO',
+        handelsbenaming: 'V70',
+        variant: 'LW65',
+        uitvoering: 'LW65F2',
+        inrichting: 'stationwagen',
+        wielbasis: '266',
+        typegoedkeuringsnummer: 'e9*93/81*0002*13',
+        datum_eerste_toelating: '20000214',
+        datum_eerste_tenaamstelling_in_nederland: '20000214',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '103.00' }],
+      '20261224'
+    );
+    assert.equal(lateP80V70.ok, true);
+
+    // 5. 94-XF-VZ: Laat geregistreerde P80 C70 Softtop uit april 2006 (NC48, wielbasis 266 cm, lengte 472 cm) -> TOEGESTAAN!
+    const lateP80C70 = mapFullRdwVehicleToVolvoCar(
+      {
+        kenteken: '94XFVZ',
+        merk: 'VOLVO',
+        handelsbenaming: 'C70',
+        variant: 'NC48',
+        uitvoering: 'NC48K9??',
+        inrichting: 'cabriolet',
+        wielbasis: '266',
+        lengte: '472',
+        typegoedkeuringsnummer: 'e4*2001/116*0015*14',
+        datum_eerste_toelating: '20060428',
+        datum_eerste_tenaamstelling_in_nederland: '20060428',
+      },
+      [{ brandstof_omschrijving: 'Benzine', nettomaximumvermogen: '120.00' }],
+      '20261224'
+    );
+    assert.equal(lateP80C70.ok, true);
+  });
 });

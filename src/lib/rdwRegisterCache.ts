@@ -1,8 +1,9 @@
-import { getTodayYyyyMmDd } from '@/utils/kenteken';
+import { getTodayYyyyMmDd, isClassicVolvoModel } from '@/utils/kenteken';
 import {
   buildRdwRegisterWhereClause,
   mapRdwRowToRegisterVehicle,
   RawSocrataVehicleRow,
+  validateP80Platform,
 } from '@/utils/rdwRegister';
 import { RdwRegisterVehicle } from '@/types/volvo';
 
@@ -21,6 +22,8 @@ const SELECT_FIELDS = [
   'cilinderinhoud',
   'aantal_cilinders',
   'wielbasis',
+  'lengte',
+  'typegoedkeuringsnummer',
   'bruto_bpm',
   'toegestane_maximum_massa_voertuig',
   'datum_eerste_toelating',
@@ -39,11 +42,11 @@ interface RdwP80CacheState {
 }
 
 const globalForRdw = globalThis as unknown as {
-  __p80RdwRegisterCacheV14?: RdwP80CacheState;
+  __p80RdwRegisterCacheV15?: RdwP80CacheState;
 };
 
-if (!globalForRdw.__p80RdwRegisterCacheV14) {
-  globalForRdw.__p80RdwRegisterCacheV14 = {
+if (!globalForRdw.__p80RdwRegisterCacheV15) {
+  globalForRdw.__p80RdwRegisterCacheV15 = {
     vehicles: null,
     fetchedAt: 0,
     todayStr: '',
@@ -140,9 +143,26 @@ async function fetchFullRdwP80Dataset(todayStr: string): Promise<RdwRegisterVehi
     throw new Error(`RDW Socrata foutstatus ${res.status}`);
   }
 
-  const rawRows = (await res.json()) as RawSocrataVehicleRow[];
-  await enrichAmbiguousNoVariantRowsWithPower(rawRows, headers);
-  return rawRows.map((row) => mapRdwRowToRegisterVehicle(row, todayStr));
+  const rawRows = (await res.json()) as (RawSocrataVehicleRow & {
+    lengte?: string;
+    typegoedkeuringsnummer?: string;
+  })[];
+  const p80Rows = rawRows.filter((row) => {
+    const chk = isClassicVolvoModel(row.handelsbenaming, row.merk || 'VOLVO');
+    if (!chk.isSupportedModel || !chk.detectedModel) return false;
+    return validateP80Platform({
+      cleanKenteken: row.kenteken || '',
+      model: chk.detectedModel,
+      datumEersteToelating: row.datum_eerste_toelating,
+      wielbasis: row.wielbasis,
+      lengte: row.lengte,
+      variant: row.variant,
+      uitvoering: row.uitvoering,
+      typegoedkeuringsnummer: row.typegoedkeuringsnummer,
+    }).valid;
+  });
+  await enrichAmbiguousNoVariantRowsWithPower(p80Rows, headers);
+  return p80Rows.map((row) => mapRdwRowToRegisterVehicle(row, todayStr));
 }
 
 function triggerRefresh(state: RdwP80CacheState, todayStr: string): Promise<RdwRegisterVehicle[]> {
@@ -166,7 +186,7 @@ function triggerRefresh(state: RdwP80CacheState, todayStr: string): Promise<RdwR
 }
 
 export async function getCachedRdwP80Vehicles(): Promise<RdwRegisterVehicle[]> {
-  const state = globalForRdw.__p80RdwRegisterCacheV14!;
+  const state = globalForRdw.__p80RdwRegisterCacheV15!;
   const todayStr = getTodayYyyyMmDd();
   const now = Date.now();
 

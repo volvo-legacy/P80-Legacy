@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/utils/adminAuth';
+import {
+  purgeCarCompletelyOnServer,
+  sweepAndPurgeNonP80CarsOnServer,
+} from '@/lib/serverPurgeCar';
 
 const ALLOWED_TABLES = new Set([
   'profiles',
@@ -46,6 +50,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const purgedNonP80Plates = await sweepAndPurgeNonP80CarsOnServer(supabase);
+
     const [
       profilesRes,
       ownersRes,
@@ -124,6 +130,7 @@ export async function GET(request: NextRequest) {
       serviceRoleConfigured: true,
       members,
       identityByRecordId,
+      purgedNonP80Plates,
     });
   } catch (err) {
     console.error('Admin data GET error:', err);
@@ -146,8 +153,9 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = (await request.json()) as {
-      action: 'upsert' | 'update' | 'delete';
-      table: string;
+      action: 'upsert' | 'update' | 'delete' | 'purge_car';
+      table?: string;
+      cleanKenteken?: string;
       payload?: Record<string, unknown>;
       onConflict?: string;
       matchColumn?: string;
@@ -156,7 +164,16 @@ export async function POST(request: NextRequest) {
       matchValue2?: string;
     };
 
-    if (!ALLOWED_TABLES.has(body.table)) {
+    if (body.action === 'purge_car' && body.cleanKenteken) {
+      const res = await purgeCarCompletelyOnServer(supabase, body.cleanKenteken);
+      return NextResponse.json({
+        ok: res.ok,
+        cleanPlate: res.cleanPlate,
+        serviceRoleConfigured: true,
+      });
+    }
+
+    if (!body.table || !ALLOWED_TABLES.has(body.table)) {
       return NextResponse.json({ error: 'Ongeldige tabel.' }, { status: 400 });
     }
 

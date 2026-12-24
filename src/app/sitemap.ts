@@ -1,6 +1,8 @@
 import { MetadataRoute } from 'next';
 import { getCompleteSurvivalRegister } from '@/data/rdwSurvivalRegister';
 import { cleanKenteken } from '@/utils/kenteken';
+import { validateP80Platform } from '@/utils/rdwRegister';
+import { VolvoModel } from '@/types/volvo';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://p80legacy.nl';
@@ -54,7 +56,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (sbUrl && sbKey) {
     try {
       const res = await fetch(
-        `${sbUrl}/rest/v1/cars?select=clean_kenteken,updated_at&limit=2000`,
+        `${sbUrl}/rest/v1/cars?select=clean_kenteken,model,bouwjaar,rdw_gegevens,updated_at&limit=2000`,
         {
           headers: {
             apikey: sbKey,
@@ -64,10 +66,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         }
       );
       if (res.ok) {
-        const rows = (await res.json()) as { clean_kenteken?: string; updated_at?: string }[];
+        const rows = (await res.json()) as {
+          clean_kenteken?: string;
+          model?: string;
+          bouwjaar?: number;
+          rdw_gegevens?: { datumEersteToelating?: string; wielbasis?: number };
+          updated_at?: string;
+        }[];
         for (const r of rows) {
           const ck = cleanKenteken(r.clean_kenteken || '');
-          if (ck) {
+          if (!ck) continue;
+          const isP80 = validateP80Platform({
+            cleanKenteken: ck,
+            model: ((r.model || '850') as VolvoModel) || '850',
+            bouwjaar: r.bouwjaar,
+            datumEersteToelating: r.rdw_gegevens?.datumEersteToelating,
+            wielbasis: r.rdw_gegevens?.wielbasis,
+          }).valid;
+          if (isP80) {
             plateLastMod.set(ck, r.updated_at ? new Date(r.updated_at) : now);
           }
         }

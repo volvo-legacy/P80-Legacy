@@ -42,6 +42,7 @@ import {
   normalizeColorDisplayLabel,
 } from '../data/p80Colors.ts';
 import { cleanKenteken, formatKenteken } from '../utils/kenteken.ts';
+import { isStoredVolvoCarP80 } from '../utils/rdwRegister.ts';
 import { calculateHistorieScore } from '../utils/score.ts';
 import {
   formatPublicAuthorName,
@@ -82,6 +83,7 @@ import {
   syncProjectToSupabase,
   syncNotificationToSupabase,
   deleteRecordFromSupabase,
+  purgeCarFromSupabaseByAdmin,
 } from './supabase.ts';
 import type { AdminMemberRecord } from './supabase.ts';
 
@@ -748,10 +750,12 @@ export const VolvoStore = {
   },
 
   getCars(): VolvoCar[] {
-    return safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS).map((c) => ({
-      ...c,
-      kleur: normalizeColorDisplayLabel(c.kleur, c.p80KleurCode),
-    }));
+    return safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS)
+      .filter((c) => isStoredVolvoCarP80(c))
+      .map((c) => ({
+        ...c,
+        kleur: normalizeColorDisplayLabel(c.kleur, c.p80KleurCode),
+      }));
   },
 
   getCar(kenteken: string): VolvoCar | null {
@@ -761,6 +765,9 @@ export const VolvoStore = {
   },
 
   saveCar(car: VolvoCar): void {
+    if (!isStoredVolvoCarP80(car)) {
+      return;
+    }
     const cars = this.getCars();
     const existingIdx = cars.findIndex((c) => c.cleanKenteken === car.cleanKenteken);
     let carToPersist = car;
@@ -2825,6 +2832,81 @@ export const VolvoStore = {
       deleteRecordFromSupabase('cars', 'clean_kenteken', clean).catch(() => {});
     }
     safeSet(STORAGE_KEYS.CARS, updatedCars);
+  },
+
+  /**
+   * Verwijdert een auto én alle gekoppelde claims, foto's, verhalen, onderhoud,
+   * modificaties, schades, tijdlijn-events en meldingen volledig uit de cloud en lokale opslag.
+   */
+  purgeCarCompletely(kenteken: string): void {
+    const clean = cleanKenteken(kenteken);
+    if (!clean) return;
+    const matchPlate = (p?: string) => cleanKenteken(p || '') !== clean;
+
+    safeSetSilent(
+      STORAGE_KEYS.PHOTOS,
+      safeGet<FotoItem[]>(STORAGE_KEYS.PHOTOS, INITIAL_PHOTOS).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.OWNERS,
+      safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, INITIAL_OWNERS).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.TIMELINE,
+      safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.MAINTENANCE,
+      safeGet<OnderhoudRecord[]>(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.MODS,
+      safeGet<ModificatieRecord[]>(STORAGE_KEYS.MODS, INITIAL_MODS).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.DAMAGES,
+      safeGet<SchadeRecord[]>(STORAGE_KEYS.DAMAGES, INITIAL_DAMAGES).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.STORIES,
+      safeGet<VerhaalRecord[]>(STORAGE_KEYS.STORIES, INITIAL_STORIES).filter((x) =>
+        matchPlate(x.carKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.SCRAPPED,
+      safeGet<SloopMelding[]>(STORAGE_KEYS.SCRAPPED, []).filter((x) => matchPlate(x.cleanKenteken))
+    );
+    safeSetSilent(
+      STORAGE_KEYS.PROJECTS,
+      safeGet<ProjectMelding[]>(STORAGE_KEYS.PROJECTS, []).filter((x) =>
+        matchPlate(x.cleanKenteken)
+      )
+    );
+    safeSetSilent(
+      STORAGE_KEYS.NOTIFICATIONS,
+      safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS).filter((x) =>
+        matchPlate(x.kenteken)
+      )
+    );
+    safeSet(
+      STORAGE_KEYS.CARS,
+      safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, INITIAL_CARS).filter((x) => x.cleanKenteken !== clean)
+    );
+
+    purgeCarFromSupabaseByAdmin(clean).catch(() => {});
   },
 
   exportFullArchive(): ArchiveBackupPayload {

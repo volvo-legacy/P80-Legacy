@@ -3247,21 +3247,47 @@ export default function AdminPage() {
                           {tr('Activeren', 'Activate')}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            VolvoStore.archiveOrDeleteCar(car.cleanKenteken);
-                            showNotice(
-                              tr(
-                                `${car.kenteken} verwijderd uit actieve archiefpagina's.`,
-                                `${car.kenteken} removed from active archive pages.`
-                              )
-                            );
-                          }}
-                          className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors"
-                        >
-                          {tr('Deactiveren', 'Deactivate')}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              VolvoStore.archiveOrDeleteCar(car.cleanKenteken);
+                              showNotice(
+                                tr(
+                                  `${car.kenteken} verwijderd uit actieve archiefpagina's.`,
+                                  `${car.kenteken} removed from active archive pages.`
+                                )
+                              );
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors"
+                          >
+                            {tr('Deactiveren', 'Deactivate')}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const confirmed = window.confirm(
+                                tr(
+                                  `Weet je zeker dat je ${car.kenteken} inclusief álle gekoppelde claims, foto's, verhalen en tijdlijn-items volledig wilt wissen uit de cloud?`,
+                                  `Are you sure you want to permanently delete ${car.kenteken} including ALL linked claims, photos, stories and timeline events?`
+                                )
+                              );
+                              if (!confirmed) return;
+                              VolvoStore.purgeCarCompletely(car.cleanKenteken);
+                              loadArchiveData();
+                              showNotice(
+                                tr(
+                                  `${car.kenteken} inclusief alle gekoppelde bijdragen volledig gewist.`,
+                                  `${car.kenteken} and all linked contributions permanently deleted.`
+                                )
+                              );
+                            }}
+                            className="px-3 py-1.5 rounded-sm border border-rose-900/70 bg-rose-950/30 text-rose-300 hover:bg-rose-900/60 hover:text-white transition-colors cursor-pointer"
+                          >
+                            {tr('Volledig wissen', 'Delete all')}
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>

@@ -24,6 +24,7 @@ import type {
   UserRole,
 } from '../types/volvo.ts';
 import { cleanKenteken } from '../utils/kenteken.ts';
+import { isStoredVolvoCarP80 } from '../utils/rdwRegister.ts';
 import { normalizeColorDisplayLabel } from '../data/p80Colors.ts';
 import {
   formatPublicAuthorName,
@@ -1054,33 +1055,74 @@ export async function fetchFullArchiveFromSupabase(): Promise<CloudArchiveSnapsh
       });
     }
 
+    const allMappedCars =
+      !carsRes.error && carsRes.data ? carsRes.data.map((r) => mapRowToCar(r)) : null;
+
+    // Filter niet-P80 auto's (zoals C70 II P1 of V70N P2) direct uit alle gekoppelde weergaves
+    const blockedNonP80Plates = new Set<string>();
+    const validP80Cars = allMappedCars
+      ? allMappedCars.filter((c) => {
+          const ok = isStoredVolvoCarP80(c);
+          if (!ok) blockedNonP80Plates.add(c.cleanKenteken);
+          return ok;
+        })
+      : null;
+
+    const keepByPlate = (plate?: string) =>
+      !plate || blockedNonP80Plates.size === 0 || !blockedNonP80Plates.has(cleanKenteken(plate));
+
     return {
       schemaReady,
-      cars: !carsRes.error && carsRes.data ? carsRes.data.map((r) => mapRowToCar(r)) : null,
-      owners: !ownersRes.error && ownersRes.data ? ownersRes.data.map((r) => mapRowToOwner(r)) : null,
+      cars: validP80Cars,
+      owners:
+        !ownersRes.error && ownersRes.data
+          ? ownersRes.data.map((r) => mapRowToOwner(r)).filter((o) => keepByPlate(o.carKenteken))
+          : null,
       timeline:
         !timelineRes.error && timelineRes.data
-          ? timelineRes.data.map((r) => mapRowToTimeline(r))
+          ? timelineRes.data
+              .map((r) => mapRowToTimeline(r))
+              .filter((t) => keepByPlate(t.carKenteken))
           : null,
-      photos: !photosRes.error && photosRes.data ? photosRes.data.map((r) => mapRowToPhoto(r)) : null,
+      photos:
+        !photosRes.error && photosRes.data
+          ? photosRes.data.map((r) => mapRowToPhoto(r)).filter((p) => keepByPlate(p.carKenteken))
+          : null,
       maintenance:
-        !maintRes.error && maintRes.data ? maintRes.data.map((r) => mapRowToMaintenance(r)) : null,
-      mods: !modsRes.error && modsRes.data ? modsRes.data.map((r) => mapRowToMod(r)) : null,
+        !maintRes.error && maintRes.data
+          ? maintRes.data
+              .map((r) => mapRowToMaintenance(r))
+              .filter((m) => keepByPlate(m.carKenteken))
+          : null,
+      mods:
+        !modsRes.error && modsRes.data
+          ? modsRes.data.map((r) => mapRowToMod(r)).filter((m) => keepByPlate(m.carKenteken))
+          : null,
       damages:
-        !damagesRes.error && damagesRes.data ? damagesRes.data.map((r) => mapRowToDamage(r)) : null,
+        !damagesRes.error && damagesRes.data
+          ? damagesRes.data.map((r) => mapRowToDamage(r)).filter((d) => keepByPlate(d.carKenteken))
+          : null,
       stories:
-        !storiesRes.error && storiesRes.data ? storiesRes.data.map((r) => mapRowToStory(r)) : null,
+        !storiesRes.error && storiesRes.data
+          ? storiesRes.data.map((r) => mapRowToStory(r)).filter((s) => keepByPlate(s.carKenteken))
+          : null,
       scrapped:
         !scrappedRes.error && scrappedRes.data
-          ? scrappedRes.data.map((r) => mapRowToScrapped(r))
+          ? scrappedRes.data
+              .map((r) => mapRowToScrapped(r))
+              .filter((s) => keepByPlate(s.cleanKenteken))
           : null,
       projects:
         !projectsRes.error && projectsRes.data
-          ? projectsRes.data.map((r) => mapRowToProject(r))
+          ? projectsRes.data
+              .map((r) => mapRowToProject(r))
+              .filter((p) => keepByPlate(p.cleanKenteken))
           : null,
       notifications:
         !notifsRes.error && notifsRes.data
-          ? notifsRes.data.map((r) => mapRowToNotification(r))
+          ? notifsRes.data
+              .map((r) => mapRowToNotification(r))
+              .filter((n) => keepByPlate(n.kenteken))
           : null,
     };
   } catch (err) {
@@ -1177,9 +1219,26 @@ async function upsertRow(
   }
 }
 
+export async function purgeCarFromSupabaseByAdmin(cleanPlate: string): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const res = await fetch('/api/admin/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'purge_car',
+        cleanKenteken: cleanPlate,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function syncCarToSupabase(car: VolvoCar): Promise<void> {
-  // Sla pure, ongeclaimde RDW-registerweergaves van gasten niet onnodig op in de community-tabel
-  if (car.isRdwRegisterOnly && !car.specsGeverifieerdDoorEigenaar) {
+  // Sla pure, ongeclaimde RDW-registerweergaves van gasten én niet-P80 modellen niet op
+  if ((car.isRdwRegisterOnly && !car.specsGeverifieerdDoorEigenaar) || !isStoredVolvoCarP80(car)) {
     return;
   }
 

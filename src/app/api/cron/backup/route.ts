@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/utils/adminAuth';
+import { sweepAndPurgeNonP80CarsOnServer } from '@/lib/serverPurgeCar';
 
 const BACKUP_BUCKET = 'p80-backups';
 
@@ -171,9 +172,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const supabase = getServerSupabase();
+    const purgedNonP80 = supabase ? await sweepAndPurgeNonP80CarsOnServer(supabase) : [];
+
     // Bij een automatische cron-run: maak maximaal 1 back-up per 12 uur
     if (!isAdmin) {
-      const supabase = getServerSupabase();
       if (supabase) {
         await ensurePrivateBackupBucket(supabase);
         const { data: recentFiles } = await supabase.storage.from(BACKUP_BUCKET).list('', {
@@ -184,7 +187,11 @@ export async function GET(request: NextRequest) {
         if (newest?.created_at) {
           const ageMs = Date.now() - new Date(newest.created_at).getTime();
           if (ageMs >= 0 && ageMs < 12 * 60 * 60 * 1000) {
-            return NextResponse.json({ ok: true, skippedRecent: true });
+            return NextResponse.json({
+              ok: true,
+              skippedRecent: true,
+              purgedCount: purgedNonP80.length,
+            });
           }
         }
       }

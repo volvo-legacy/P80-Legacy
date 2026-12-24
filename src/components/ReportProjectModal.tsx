@@ -172,6 +172,9 @@ export function ReportProjectModal({
             `RDW (${tr('zonder APK', 'no MOT')}): Volvo ${data.car.model} ${data.car.uitvoering} (${data.car.bouwjaar})`
           );
         }
+      } else if (res.status === 422 && data?.error) {
+        setApkValidBlocked(true);
+        setFormError(data.error);
       } else {
         setLookupMessage(
           tr(
@@ -210,7 +213,7 @@ export function ReportProjectModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cleanPlate.length < 4 || cleanPlate.length > 8) {
       setFormError(
@@ -229,6 +232,30 @@ export function ReportProjectModal({
         )
       );
       return;
+    }
+
+    if (!isPlateLocked && !VolvoStore.getCar(cleanPlate)) {
+      try {
+        const res = await fetch(`/api/rdw/${cleanPlate}`);
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 422 && data?.error) {
+          setApkValidBlocked(true);
+          setFormError(data.error);
+          return;
+        }
+        if (res.ok && data?.car?.apkIsGeldig) {
+          setApkValidBlocked(true);
+          setFormError(
+            tr(
+              `Deze Volvo (${data.car.kenteken}) heeft momenteel een geldige APK en staat al als rijdend in het register.`,
+              `This Volvo (${data.car.kenteken}) currently has a valid MOT and is already listed as roadworthy.`
+            )
+          );
+          return;
+        }
+      } catch {
+        // ignore network fallback
+      }
     }
 
     setFormError(null);
