@@ -11,8 +11,10 @@ export function translateDynamicValue(raw: string | undefined | null, lang: Lang
   const exactMap: Record<string, string> = {
     // Transmissie & carrosserie
     'Handgeschakeld (5-bak)': 'Manual (5-speed)',
+    'Handgeschakeld (6-bak)': 'Manual (6-speed)',
     'Automaat (4-traps)': 'Automatic (4-speed)',
     'Automaat (5-traps)': 'Automatic (5-speed)',
+    'Automaat (6-traps)': 'Automatic (6-speed)',
     Handgeschakeld: 'Manual',
     Automaat: 'Automatic',
     Stationwagen: 'Estate',

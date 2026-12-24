@@ -3350,11 +3350,17 @@ export default function AdminPage() {
                             <option value="Handgeschakeld (5-bak)">
                               {tr('Handgeschakeld (5-bak)', 'Manual (5-speed)')}
                             </option>
+                            <option value="Handgeschakeld (6-bak)">
+                              {tr('Handgeschakeld (6-bak)', 'Manual (6-speed)')}
+                            </option>
                             <option value="Automaat (4-traps)">
                               {tr('Automaat (4-traps)', 'Automatic (4-speed)')}
                             </option>
                             <option value="Automaat (5-traps)">
                               {tr('Automaat (5-traps)', 'Automatic (5-speed)')}
+                            </option>
+                            <option value="Automaat (6-traps)">
+                              {tr('Automaat (6-traps)', 'Automatic (6-speed)')}
                             </option>
                           </select>
                         </div>

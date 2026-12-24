@@ -85,6 +85,7 @@ export function ClaimVolvoModal({
   const [specMotorType, setSpecMotorType] = useState<MotorType>('Atmosferisch');
   const [specVermogenPk, setSpecVermogenPk] = useState<string>('');
   const [specCilinderinhoud, setSpecCilinderinhoud] = useState<string>('');
+  const [specAantalCilinders, setSpecAantalCilinders] = useState<number>(5);
   const [specBrandstof, setSpecBrandstof] = useState<string>('Benzine');
   const [specTransmissie, setSpecTransmissie] =
     useState<TransmissieType>('Handgeschakeld (5-bak)');
@@ -152,6 +153,7 @@ export function ClaimVolvoModal({
       );
       const ccMatch = car.rdwGegevens.cilinderinhoud.match(/\d+/);
       setSpecCilinderinhoud(ccMatch ? ccMatch[0] : '');
+      setSpecAantalCilinders(car.rdwGegevens.aantalCilinders || 5);
       setSpecBrandstof(car.brandstof || 'Benzine');
       setSpecTransmissie(car.transmissie);
       setSpecAandrijving(car.aandrijving);
@@ -213,6 +215,7 @@ export function ClaimVolvoModal({
       motorType: specMotorType,
       vermogenPk: !Number.isNaN(parsedPk) && parsedPk > 0 ? parsedPk : undefined,
       cilinderinhoudCc: !Number.isNaN(parsedCc) && parsedCc > 0 ? parsedCc : undefined,
+      aantalCilinders: specAantalCilinders > 0 ? specAantalCilinders : 5,
       brandstof: specBrandstof.trim() || 'Benzine',
       transmissie: specTransmissie,
       aandrijving: specAandrijving,
@@ -558,7 +561,7 @@ export function ClaimVolvoModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <div className="space-y-1">
                     <label className="block text-xs text-neutral-400">
                       {tr('Motortype', 'Engine type')}
@@ -579,12 +582,28 @@ export function ClaimVolvoModal({
 
                   <div className="space-y-1">
                     <label className="block text-xs text-neutral-400">
+                      {tr('Cilinders', 'Cylinders')}
+                    </label>
+                    <select
+                      value={specAantalCilinders}
+                      onChange={(e) => setSpecAantalCilinders(Number(e.target.value) || 5)}
+                      className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2 text-xs text-white focus:outline-none"
+                    >
+                      <option value={4}>4 {tr('cilinders', 'cylinders')}</option>
+                      <option value={5}>5 {tr('cilinders', 'cylinders')}</option>
+                      <option value={6}>6 {tr('cilinders', 'cylinders')}</option>
+                      <option value={8}>8 {tr('cilinders (V8)', 'cylinders (V8)')}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs text-neutral-400">
                       {tr('Vermogen (pk)', 'Power (hp)')}
                     </label>
                     <input
                       type="number"
                       min={90}
-                      max={600}
+                      max={1500}
                       value={specVermogenPk}
                       onChange={(e) => setSpecVermogenPk(e.target.value)}
                       placeholder="240"
@@ -598,8 +617,8 @@ export function ClaimVolvoModal({
                     </label>
                     <input
                       type="number"
-                      min={1500}
-                      max={3500}
+                      min={1000}
+                      max={8500}
                       value={specCilinderinhoud}
                       onChange={(e) => setSpecCilinderinhoud(e.target.value)}
                       placeholder="2319"
@@ -607,7 +626,7 @@ export function ClaimVolvoModal({
                     />
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 col-span-2 sm:col-span-1">
                     <label className="block text-xs text-neutral-400">
                       {tr('Brandstof', 'Fuel')}
                     </label>
@@ -634,11 +653,17 @@ export function ClaimVolvoModal({
                       <option value="Handgeschakeld (5-bak)">
                         {tr('Handgeschakeld (5-bak)', 'Manual (5-speed)')}
                       </option>
+                      <option value="Handgeschakeld (6-bak)">
+                        {tr('Handgeschakeld (6-bak)', 'Manual (6-speed)')}
+                      </option>
                       <option value="Automaat (4-traps)">
                         {tr('Automaat (4-traps)', 'Automatic (4-speed)')}
                       </option>
                       <option value="Automaat (5-traps)">
                         {tr('Automaat (5-traps)', 'Automatic (5-speed)')}
+                      </option>
+                      <option value="Automaat (6-traps)">
+                        {tr('Automaat (6-traps)', 'Automatic (6-speed)')}
                       </option>
                       <option value="Niet geregistreerd">
                         {tr('Niet geregistreerd', 'Not registered')}

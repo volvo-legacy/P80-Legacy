@@ -1843,6 +1843,19 @@ export const VolvoStore = {
       specs.cilinderinhoudCc && specs.cilinderinhoudCc > 0
         ? `${specs.cilinderinhoudCc} cc`
         : existingCar.rdwGegevens.cilinderinhoud;
+    const nextCilinders =
+      specs.aantalCilinders && specs.aantalCilinders > 0
+        ? specs.aantalCilinders
+        : existingCar.rdwGegevens.aantalCilinders;
+    if (nextCc !== existingCar.rdwGegevens.cilinderinhoud) {
+      changes.push(`Cilinderinhoud: ${nextCc}`);
+    }
+    if (nextCilinders !== existingCar.rdwGegevens.aantalCilinders) {
+      changes.push(`Cilinders: ${nextCilinders}`);
+    }
+    if (nextPk !== existingCar.rdwGegevens.vermogenPk && nextPk > 0) {
+      changes.push(`Vermogen: ${nextPk} pk`);
+    }
     const nextDoors =
       specs.carrosserie === 'Coupé' || specs.carrosserie === 'Cabriolet'
         ? 2
@@ -1872,6 +1885,7 @@ export const VolvoStore = {
       rdwGegevens: {
         ...existingCar.rdwGegevens,
         inrichting: specs.carrosserie,
+        aantalCilinders: nextCilinders,
         cilinderinhoud: nextCc,
         vermogenPk: nextPk,
         vermogenKw: nextKw,

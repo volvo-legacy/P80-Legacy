@@ -12,8 +12,10 @@ export type SpecialeEditie = 'T-5R' | 'R' | 'T5' | 'AWD / Cross Country' | 'Clas
 
 export type TransmissieType =
   | 'Handgeschakeld (5-bak)'
+  | 'Handgeschakeld (6-bak)'
   | 'Automaat (4-traps)'
   | 'Automaat (5-traps)'
+  | 'Automaat (6-traps)'
   | 'Niet geregistreerd';
 
 export type RdwColor =
@@ -164,6 +166,7 @@ export interface VehicleSpecsDraft {
   motorType: MotorType;
   vermogenPk?: number;
   cilinderinhoudCc?: number;
+  aantalCilinders?: number;
   brandstof: string;
   transmissie: TransmissieType;
   aandrijving: Aandrijving;
