@@ -1,10 +1,13 @@
 import { getTodayYyyyMmDd, isClassicVolvoModel } from '@/utils/kenteken';
 import {
   buildRdwRegisterWhereClause,
+  isStoredVolvoCarP80,
+  mapLocalCarToRegisterVehicle,
   mapRdwRowToRegisterVehicle,
   RawSocrataVehicleRow,
   validateP80Platform,
 } from '@/utils/rdwRegister';
+import { mapRowToCar } from '@/lib/supabase';
 import { RdwRegisterVehicle } from '@/types/volvo';
 
 const RDW_ENDPOINT = 'https://opendata.rdw.nl/resource/m9d7-ebf2.json';
@@ -190,13 +193,87 @@ export async function getCachedRdwP80Vehicles(): Promise<RdwRegisterVehicle[]> {
   const todayStr = getTodayYyyyMmDd();
   const now = Date.now();
 
+  let baseVehicles: RdwRegisterVehicle[];
   if (state.vehicles && state.vehicles.length > 0) {
     const isExpired = now - state.fetchedAt >= CACHE_TTL_MS || state.todayStr !== todayStr;
     if (isExpired && !state.inFlight) {
       triggerRefresh(state, todayStr).catch(() => {});
     }
-    return state.vehicles;
+    baseVehicles = state.vehicles;
+  } else {
+    baseVehicles = await triggerRefresh(state, todayStr);
   }
 
-  return triggerRefresh(state, todayStr);
+  return mergeVerifiedSupabaseOverrides(baseVehicles);
+}
+
+let cachedOverrides: { map: Map<string, RdwRegisterVehicle>; fetchedAt: number } | null = null;
+const OVERRIDES_TTL_MS = 15 * 1000;
+
+async function fetchSupabaseVerifiedOverrides(): Promise<Map<string, RdwRegisterVehicle>> {
+  const now = Date.now();
+  if (cachedOverrides && now - cachedOverrides.fetchedAt < OVERRIDES_TTL_MS) {
+    return cachedOverrides.map;
+  }
+
+  const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const sbKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+
+  if (!sbUrl || !sbKey) {
+    return new Map();
+  }
+
+  try {
+    const res = await fetch(
+      `${sbUrl}/rest/v1/cars?specs_geverifieerd_door_eigenaar=eq.true&select=*`,
+      {
+        headers: {
+          apikey: sbKey,
+          Authorization: `Bearer ${sbKey}`,
+        },
+        cache: 'no-store',
+      }
+    );
+    if (!res.ok) {
+      return cachedOverrides?.map || new Map();
+    }
+    const rows = (await res.json()) as Record<string, unknown>[];
+    const map = new Map<string, RdwRegisterVehicle>();
+    for (const row of rows) {
+      const car = mapRowToCar(row);
+      if (!car.specsGeverifieerdDoorEigenaar || !isStoredVolvoCarP80(car)) continue;
+      const mapped = mapLocalCarToRegisterVehicle(car);
+      map.set(mapped.cleanKenteken, mapped);
+    }
+    cachedOverrides = { map, fetchedAt: now };
+    return map;
+  } catch {
+    return cachedOverrides?.map || new Map();
+  }
+}
+
+async function mergeVerifiedSupabaseOverrides(
+  baseVehicles: RdwRegisterVehicle[]
+): Promise<RdwRegisterVehicle[]> {
+  const overrides = await fetchSupabaseVerifiedOverrides();
+  if (overrides.size === 0) return baseVehicles;
+
+  return baseVehicles.map((rawV) => {
+    const ov = overrides.get(rawV.cleanKenteken);
+    if (!ov) return rawV;
+    return {
+      ...ov,
+      // Behoud altijd de exacte RDW-toelatingsdatum, live APK-status en NL/Import-herkomst voor zuivere sortering
+      datumEersteToelating:
+        rawV.datumEersteToelating && rawV.datumEersteToelating !== 'Onbekend'
+          ? rawV.datumEersteToelating
+          : ov.datumEersteToelating,
+      apkGeldigTot: rawV.apkGeldigTot,
+      apkVervaldatumRaw: rawV.apkVervaldatumRaw,
+      apkIsGeldig: rawV.apkIsGeldig,
+      isOrigineelNL: rawV.isOrigineelNL,
+    };
+  });
 }

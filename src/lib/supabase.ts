@@ -753,7 +753,7 @@ export async function uploadVehicleMedia(
 // MAPPERS (Postgres Row -> TypeScript Domeinmodel)
 // ============================================================================
 
-function mapRowToCar(r: Record<string, unknown>): VolvoCar {
+export function mapRowToCar(r: Record<string, unknown>): VolvoCar {
   const rdwRaw = (r.rdw_gegevens || r.rdw_data || {}) as Record<string, unknown>;
   const statsRaw = (r.statistieken || {}) as Record<string, unknown>;
 

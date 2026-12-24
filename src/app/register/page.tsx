@@ -26,6 +26,7 @@ import {
 import {
   mapLocalCarToRegisterVehicle,
   matchesRegisterFilters,
+  sortRegisterVehicles,
 } from '@/utils/rdwRegister';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useAuthModal } from '@/components/AuthModalContext';
@@ -322,7 +323,7 @@ function RegisterContent() {
       for (const v of matchingPhotoCars) map.set(v.cleanKenteken, v);
       for (const v of rdwWithPhotos) map.set(v.cleanKenteken, v);
       return {
-        displayedVehicles: Array.from(map.values()),
+        displayedVehicles: sortRegisterVehicles(Array.from(map.values()), activeFilters.sort),
         countDelta: 0,
         apkDelta: 0,
         noApkDelta: 0,
@@ -333,16 +334,27 @@ function RegisterContent() {
     let aDelta = 0;
     let nDelta = 0;
 
-    // Vervang ruwe RDW-regels uitsluitend door de door de eigenaar bevestigde/gecorrigeerde voertuiggegevens
+    // Pas enkel directe lokale eigenaar-wijzigingen toe op auto's die daadwerkelijk op déze pagina staan,
+    // en behoud altijd de originele RDW-toelatingsdatum & gekozen sorteervolgorde!
     const rdwList: RdwRegisterVehicle[] = [];
     for (const rawV of data?.vehicles || []) {
       if (scrappedSet.has(rawV.cleanKenteken)) continue;
       const override = localOverrideMap.get(rawV.cleanKenteken);
       if (override) {
-        if (matchesRegisterFilters(override, activeFilters)) {
-          rdwList.push(override);
+        const mergedItem: RdwRegisterVehicle = {
+          ...override,
+          datumEersteToelating:
+            rawV.datumEersteToelating && rawV.datumEersteToelating !== 'Onbekend'
+              ? rawV.datumEersteToelating
+              : override.datumEersteToelating,
+          apkGeldigTot: rawV.apkGeldigTot,
+          apkVervaldatumRaw: rawV.apkVervaldatumRaw,
+          apkIsGeldig: rawV.apkIsGeldig,
+          isOrigineelNL: rawV.isOrigineelNL,
+        };
+        if (matchesRegisterFilters(mergedItem, activeFilters)) {
+          rdwList.push(mergedItem);
         } else {
-          // Auto viel onder dit filter volgens ruwe RDW, maar niet meer na eigenaar-correctie
           cDelta -= 1;
           if (rawV.apkIsGeldig) aDelta -= 1;
           else nDelta -= 1;
@@ -352,24 +364,8 @@ function RegisterContent() {
       }
     }
 
-    const rdwPlates = new Set((data?.vehicles || []).map((v) => v.cleanKenteken));
-    const newlyMatchingOverrides = localVerifiedCars.filter(
-      (lv) =>
-        !scrappedSet.has(lv.cleanKenteken) &&
-        !rdwPlates.has(lv.cleanKenteken) &&
-        matchesRegisterFilters(lv, activeFilters)
-    );
-
-    for (const added of newlyMatchingOverrides) {
-      cDelta += 1;
-      if (added.apkIsGeldig) aDelta += 1;
-      else nDelta += 1;
-    }
-
-    const combined = page === 1 ? [...newlyMatchingOverrides, ...rdwList] : rdwList;
-
     return {
-      displayedVehicles: combined,
+      displayedVehicles: sortRegisterVehicles(rdwList, activeFilters.sort),
       countDelta: cDelta,
       apkDelta: aDelta,
       noApkDelta: nDelta,
