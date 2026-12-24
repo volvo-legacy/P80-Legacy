@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/utils/adminAuth';
 import {
   purgeCarCompletelyOnServer,
-  sweepAndPurgeNonP80CarsOnServer,
+  reconcileAndHealArchiveOnServer,
 } from '@/lib/serverPurgeCar';
 
 const ALLOWED_TABLES = new Set([
@@ -50,7 +50,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const purgedNonP80Plates = await sweepAndPurgeNonP80CarsOnServer(supabase);
+    const healSummary = await reconcileAndHealArchiveOnServer(supabase);
+    const purgedNonP80Plates = healSummary.purgedNonP80Plates;
 
     const [
       profilesRes,

@@ -1618,6 +1618,7 @@ function AutoDetailContent({
         onClose={() => setIsClaimModalOpen(false)}
         onSuccess={loadData}
         initialPreset={claimPreset}
+        initialCar={car}
         mode={claimModalMode}
       />
 
@@ -1626,6 +1627,7 @@ function AutoDetailContent({
         isOpen={isContributionModalOpen}
         onClose={() => setIsContributionModalOpen(false)}
         onSuccess={loadData}
+        initialCar={car}
       />
 
       <ReportScrappedModal

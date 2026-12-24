@@ -11,6 +11,7 @@ import {
   SpecialeEditie,
   TransmissieType,
   VehicleSpecsDraft,
+  VolvoCar,
   VolvoModel,
 } from '@/types/volvo';
 import { ClaimSlotPreset } from '@/utils/ownerSlots';
@@ -29,6 +30,7 @@ interface ClaimVolvoModalProps {
   onClose: () => void;
   onSuccess: () => void;
   initialPreset?: ClaimSlotPreset | null;
+  initialCar?: VolvoCar | null;
   mode?: 'claim' | 'verify_only';
 }
 
@@ -61,6 +63,7 @@ export function ClaimVolvoModal({
   onClose,
   onSuccess,
   initialPreset,
+  initialCar,
   mode = 'claim',
 }: ClaimVolvoModalProps) {
   const { lang, tr, tVal } = useLanguage();
@@ -132,7 +135,11 @@ export function ClaimVolvoModal({
     const current = VolvoStore.getCurrentUser();
     setNaam(current?.naam || '');
 
-    const car = VolvoStore.getCar(kenteken);
+    let car = VolvoStore.getCar(kenteken);
+    if (!car && initialCar) {
+      VolvoStore.saveCar(initialCar);
+      car = initialCar;
+    }
     if (car) {
       setSpecModel(car.model);
       setSpecCarrosserie(
@@ -239,6 +246,10 @@ export function ClaimVolvoModal({
     e.preventDefault();
     if (!specsConfirmed) return;
     setIsSubmitting(true);
+
+    if (!VolvoStore.getCar(kenteken) && initialCar) {
+      VolvoStore.saveCar({ ...initialCar, isRdwRegisterOnly: false });
+    }
 
     const draft = buildSpecsDraft();
 

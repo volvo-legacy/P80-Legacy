@@ -709,7 +709,19 @@ export const VolvoStore = {
             return updatedCar;
           });
 
-          if (safeSetSilent(STORAGE_KEYS.CARS, reconciledCars)) anyChanged = true;
+          // Behoud eventuele net opgezochte lokale RDW-auto's (bijv. wanneer een bezoeker op /auto/[kenteken]
+          // inlogt via de AuthModal popup!) zodat hun voertuiggegevens klaarstaan bij het claimen.
+          const currentLocalCars = safeGet<VolvoCar[]>(STORAGE_KEYS.CARS, []);
+          const reconciledPlateSet = new Set(reconciledCars.map((c) => c.cleanKenteken));
+          const preservedLocalRdwCars = currentLocalCars.filter(
+            (c) => !reconciledPlateSet.has(c.cleanKenteken) && isStoredVolvoCarP80(c)
+          );
+
+          if (
+            safeSetSilent(STORAGE_KEYS.CARS, [...reconciledCars, ...preservedLocalRdwCars])
+          ) {
+            anyChanged = true;
+          }
         }
         if (snap.owners !== null && safeSetSilent(STORAGE_KEYS.OWNERS, snap.owners)) {
           anyChanged = true;
@@ -1959,20 +1971,37 @@ export const VolvoStore = {
     assertAuthenticatedInBrowser(currentUser);
     const resolvedOwnerName = data.naam.trim() || currentUser?.naam || 'Eigenaar';
 
+    // Voorkom dubbele identieke claims wanneer hetzelfde lid dezelfde bezitsperiode nogmaals indient
+    const normPeriode = data.periode.trim().toLowerCase();
+    const existingDuplicate = owners.find((o) => {
+      if (cleanKenteken(o.carKenteken) !== clean) return false;
+      if (o.periode.trim().toLowerCase() !== normPeriode) return false;
+      if (currentUser && matchesUserIdentity(o.userId, o.userEmail, o.naam, currentUser)) {
+        return true;
+      }
+      return (
+        formatPublicAuthorName(o.naam).toLowerCase() ===
+        formatPublicAuthorName(resolvedOwnerName).toLowerCase()
+      );
+    });
+
     const newOwner: EigenaarRecord = {
-      id: `owner-${Date.now()}`,
+      id: existingDuplicate ? existingDuplicate.id : `owner-${Date.now()}`,
       carKenteken: data.kenteken,
-      userId: currentUser?.id,
-      userEmail: currentUser?.email ? normalizeEmail(currentUser.email) : undefined,
+      userId: currentUser?.id || existingDuplicate?.userId,
+      userEmail: currentUser?.email
+        ? normalizeEmail(currentUser.email)
+        : existingDuplicate?.userEmail,
       naam: resolvedOwnerName,
       periode: data.periode,
       isHuidig: data.isHuidig,
       slotType: resolvedSlotType,
       verificatieNiveau: resolvedLevel,
       verificatieLabel: labels[resolvedLevel],
-      bijdragenAantal: 1,
+      bijdragenAantal: existingDuplicate?.bijdragenAantal || 1,
       opmerking:
         data.bewijsOmschrijving ||
+        existingDuplicate?.opmerking ||
         (resolvedSlotType === 'eerste_nl'
           ? '1e Nederlandse eigenaar geregistreerd'
           : data.isHuidig
@@ -1980,23 +2009,25 @@ export const VolvoStore = {
           : 'Voormalige eigenaar geregistreerd'),
     };
 
-    // Als er een nieuwe huidige eigenaar geclaimd wordt, zet eerdere isHuidig voor deze auto op false
+    // Als er een nieuwe huidige eigenaar geclaimd wordt, zet eerdere isHuidig van andere eigenaren op false
     const demotedOwners: EigenaarRecord[] = [];
-    const updatedExisting = owners.map((o) => {
-      if (cleanKenteken(o.carKenteken) !== clean) return o;
-      if (data.isHuidig && o.isHuidig) {
-        const demoted: EigenaarRecord = {
-          ...o,
-          isHuidig: false,
-          slotType: o.slotType === 'huidig' ? 'tussenliggend' : o.slotType,
-        };
-        demotedOwners.push(demoted);
-        return demoted;
-      }
-      return o;
-    });
+    const remainingExisting = owners
+      .filter((o) => o.id !== newOwner.id)
+      .map((o) => {
+        if (cleanKenteken(o.carKenteken) !== clean) return o;
+        if (data.isHuidig && o.isHuidig) {
+          const demoted: EigenaarRecord = {
+            ...o,
+            isHuidig: false,
+            slotType: o.slotType === 'huidig' ? 'tussenliggend' : o.slotType,
+          };
+          demotedOwners.push(demoted);
+          return demoted;
+        }
+        return o;
+      });
 
-    safeSet(STORAGE_KEYS.OWNERS, [newOwner, ...updatedExisting]);
+    safeSet(STORAGE_KEYS.OWNERS, [newOwner, ...remainingExisting]);
     syncOwnerToSupabase(newOwner).catch(() => {});
     for (const d of demotedOwners) {
       syncOwnerToSupabase(d).catch(() => {});
@@ -2023,41 +2054,43 @@ export const VolvoStore = {
       }
     }
 
-    // Timeline event toevoegen
-    const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
-    const yearMatch = data.periode.match(/\b(19\d{2}|20\d{2})\b/);
-    const eventYear = yearMatch ? parseInt(yearMatch[1], 10) : new Date().getFullYear();
-    const roleLabel =
-      resolvedSlotType === 'eerste_nl'
-        ? '1e Eigenaar NL'
-        : data.isHuidig
-        ? 'Huidige eigenaar'
-        : 'Voormalige eigenaar';
+    if (!existingDuplicate) {
+      // Timeline event toevoegen
+      const timeline = safeGet<TimelineEvent[]>(STORAGE_KEYS.TIMELINE, INITIAL_TIMELINE_EVENTS);
+      const yearMatch = data.periode.match(/\b(19\d{2}|20\d{2})\b/);
+      const eventYear = yearMatch ? parseInt(yearMatch[1], 10) : new Date().getFullYear();
+      const roleLabel =
+        resolvedSlotType === 'eerste_nl'
+          ? '1e Eigenaar NL'
+          : data.isHuidig
+          ? 'Huidige eigenaar'
+          : 'Voormalige eigenaar';
 
-    const cleanOwnerNote = data.bewijsOmschrijving?.trim();
-    const newEvent: TimelineEvent = {
-      id: `tl-${Date.now()}`,
-      carKenteken: data.kenteken,
-      jaar: eventYear,
-      datum: `${data.periode}`,
-      type: 'eigenaar',
-      titel: `Eigenaar: ${formatPublicAuthorName(data.naam)} · ${roleLabel}`,
-      omschrijving: cleanOwnerNote
-        ? `Bezitsperiode: ${data.periode} · ${cleanOwnerNote}`
-        : `Bezitsperiode: ${data.periode}`,
-      auteur: formatPublicAuthorName(data.naam),
-      badge: 'Eigendom',
-    };
-    safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
-    syncTimelineEventToSupabase(newEvent).catch(() => {});
+      const cleanOwnerNote = data.bewijsOmschrijving?.trim();
+      const newEvent: TimelineEvent = {
+        id: `tl-${Date.now()}`,
+        carKenteken: data.kenteken,
+        jaar: eventYear,
+        datum: `${data.periode}`,
+        type: 'eigenaar',
+        titel: `Eigenaar: ${formatPublicAuthorName(data.naam)} · ${roleLabel}`,
+        omschrijving: cleanOwnerNote
+          ? `Bezitsperiode: ${data.periode} · ${cleanOwnerNote}`
+          : `Bezitsperiode: ${data.periode}`,
+        auteur: formatPublicAuthorName(data.naam),
+        badge: 'Eigendom',
+      };
+      safeSet(STORAGE_KEYS.TIMELINE, [newEvent, ...timeline]);
+      syncTimelineEventToSupabase(newEvent).catch(() => {});
 
-    this.recalculateCarStats(data.kenteken, { eigenaar: 1 });
-    this.addNotification({
-      kenteken: data.kenteken,
-      titel: 'Nieuwe eigendomsclaim ingediend',
-      bericht: `${data.naam} heeft eigenaarschap geclaimd voor de periode ${data.periode}.`,
-      type: 'claim',
-    });
+      this.recalculateCarStats(data.kenteken, { eigenaar: 1 });
+      this.addNotification({
+        kenteken: data.kenteken,
+        titel: 'Nieuwe eigendomsclaim ingediend',
+        bericht: `${data.naam} heeft eigenaarschap geclaimd voor de periode ${data.periode}.`,
+        type: 'claim',
+      });
+    }
   },
 
   recalculateCarStats(

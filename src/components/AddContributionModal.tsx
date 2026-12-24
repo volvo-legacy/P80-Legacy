@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
-import { OnderhoudRecord, ModificatieRecord, SchadeRecord } from '@/types/volvo';
+import { OnderhoudRecord, ModificatieRecord, SchadeRecord, VolvoCar } from '@/types/volvo';
 import { getSupabaseAccessToken, uploadVehicleMedia } from '@/lib/supabase';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { AuthRequiredModalPrompt } from './AuthRequiredModalPrompt';
@@ -13,6 +13,7 @@ interface AddContributionModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  initialCar?: VolvoCar | null;
 }
 
 type TabType = 'foto' | 'onderhoud' | 'modificatie' | 'schade' | 'verhaal';
@@ -22,6 +23,7 @@ export function AddContributionModal({
   isOpen,
   onClose,
   onSuccess,
+  initialCar,
 }: AddContributionModalProps) {
   const { tr } = useLanguage();
   const [activeTab, setActiveTab] = useState<TabType>('foto');
@@ -176,6 +178,10 @@ export function AddContributionModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+
+    if (!VolvoStore.getCar(kenteken) && initialCar) {
+      VolvoStore.saveCar({ ...initialCar, isRdwRegisterOnly: false });
+    }
 
     const userProfile = VolvoStore.getUserProfile();
     const auteur = userProfile.naam || tr('Deelnemer', 'Contributor');
