@@ -47,7 +47,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/register?model=V70" className="hover:text-white transition-colors">
-                  Volvo V70 (P80)
+                  {tr('Volvo V70 (1e gen)', 'Volvo V70 (1st gen)')}
                 </Link>
               </li>
               <li>
