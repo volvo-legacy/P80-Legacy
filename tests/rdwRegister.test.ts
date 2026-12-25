@@ -10,6 +10,10 @@ import {
   queryRegisterVehiclesInMemory,
 } from '../src/utils/rdwRegister.ts';
 import { getCompleteSurvivalRegister } from '../src/data/rdwSurvivalRegister.ts';
+import {
+  expandCompactInspections,
+  mergeCompactInspections,
+} from '../src/lib/apkArchive.ts';
 import { VolvoStore } from '../src/lib/store.ts';
 import type { RdwP80Stats, SloopMelding } from '../src/types/volvo.ts';
 
@@ -1195,5 +1199,36 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
       '20261224'
     );
     assert.equal(lateP80C70.ok, true);
+  });
+
+  it('permanently preserves historical APK inspections older than RDW 3-year window and appends new ones', () => {
+    const archivedOld = [
+      { k: '20220410-1015', d: '20220410', v: '20230410', a: [['391', 1]] as [string, number][] },
+      { k: '20230408-1400', d: '20230408', v: '20240410' },
+    ];
+    // RDW heeft 2022 inmiddels gewist en levert alleen 2023, 2024 en 2025 terug:
+    const liveRdw = [
+      { k: '20230408-1400', d: '20230408', v: '20240410' },
+      { k: '20240405-0930', d: '20240405', v: '20250410', a: [['178', 2]] as [string, number][] },
+      { k: '20250409-1600', d: '20250409', v: '20260410' },
+    ];
+
+    const { merged, changed } = mergeCompactInspections(archivedOld, liveRdw);
+    assert.equal(changed, true);
+    assert.equal(merged.length, 4, 'All 4 years (2022, 2023, 2024, 2025) must be retained');
+    assert.deepEqual(
+      merged.map((m) => m.d),
+      ['20250409', '20240405', '20230408', '20220410']
+    );
+
+    const expanded = expandCompactInspections(
+      merged,
+      { '178': 'Stofhoes aandrijfas beschadigd en dicht niet af', '391': 'Olielekkage motor' },
+      new Set(liveRdw.map((l) => l.k))
+    );
+    assert.equal(expanded[0].fromArchiveOnly, false);
+    assert.equal(expanded[3].datumFormatted, '10-04-2022');
+    assert.equal(expanded[3].fromArchiveOnly, true, '2022 inspection purged from RDW is flagged as preserved');
+    assert.equal(expanded[3].aandachtspunten[0].omschrijving, 'Olielekkage motor');
   });
 });

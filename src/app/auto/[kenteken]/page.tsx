@@ -1440,12 +1440,15 @@ function AutoDetailContent({
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
                         {tr(
-                          'Officiële RDW APK-keuringshistorie',
-                          'Official RDW MOT Inspection History'
+                          'Vastgelegde APK-keuringshistorie',
+                          'Preserved MOT Inspection History'
                         )}
                       </div>
                       <span className="text-[11px] text-neutral-500">
-                        {tr('Bron: RDW Open Data', 'Source: Dutch RDW Open Data')}
+                        {tr(
+                          'Bron: RDW Open Data + P80 Legacy Archief (blijvend bewaard)',
+                          'Source: Dutch RDW Open Data + P80 Legacy Archive (permanently preserved)'
+                        )}
                       </span>
                     </div>
 
@@ -1471,6 +1474,11 @@ function AutoDetailContent({
                               <span className="text-neutral-200 font-medium capitalize">
                                 {insp.soortMelding}
                               </span>
+                              {insp.fromArchiveOnly && (
+                                <span className="text-[11px] px-2 py-0.5 rounded-sm bg-neutral-900 border border-neutral-700 text-neutral-300">
+                                  {tr('Bewaard in P80 Archief', 'Preserved in P80 Archive')}
+                                </span>
+                              )}
                               {insp.aandachtspunten.length === 0 ? (
                                 <span className="text-[11px] px-2 py-0.5 rounded-sm bg-emerald-950/40 border border-emerald-800/60 text-emerald-300">
                                   {tr(

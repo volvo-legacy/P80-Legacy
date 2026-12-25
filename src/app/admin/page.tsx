@@ -117,6 +117,14 @@ interface AnalyticsSummary {
   topReferrers: { source: string; views: number }[];
 }
 
+interface ApkArchiveAdminMeta {
+  totalVehiclesWithHistory: number;
+  totalInspections: number;
+  syncedShards: string[];
+  baselineCompletedAt?: string;
+  lastSyncedAt: string;
+}
+
 type ContributionFilter = 'alle' | 'foto' | 'verhaal' | 'onderhoud' | 'modificatie' | 'schade';
 
 export default function AdminPage() {
@@ -148,6 +156,8 @@ export default function AdminPage() {
   const [restoringBackupName, setRestoringBackupName] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
+  const [apkMeta, setApkMeta] = useState<ApkArchiveAdminMeta | null>(null);
+  const [isSyncingApkArchive, setIsSyncingApkArchive] = useState(false);
 
   // Filters
   const [claimFilter, setClaimFilter] = useState<'alle' | 'huidig' | 'voormalig' | 'conflict'>('alle');
@@ -355,12 +365,24 @@ export default function AdminPage() {
       });
   };
 
+  const loadApkArchiveMeta = () => {
+    fetch('/api/admin/apk-archive')
+      .then((res) => (res.ok ? res.json() : { meta: null }))
+      .then((data: { meta?: ApkArchiveAdminMeta | null }) => {
+        if (data && data.meta) {
+          setApkMeta(data.meta);
+        }
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
     loadArchiveData();
     loadContactMessages();
     loadCloudBackups();
     loadAnalytics();
+    loadApkArchiveMeta();
     VolvoStore.syncFromCloud().catch(() => {});
     VolvoStore.refreshMembers().catch(() => {});
     window.addEventListener('p80legacy_storage_updated', loadArchiveData);
@@ -3797,6 +3819,100 @@ export default function AdminPage() {
                 ? tr('AVG Strikte Modus', 'GDPR Strict Mode')
                 : tr('Standaard Modus', 'Standard Mode')}
             </span>
+          </div>
+
+          {/* Permanente P80 APK-Erfgoedkluis */}
+          <div className="border border-neutral-800 p-6 rounded-sm space-y-4 bg-neutral-950">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                  {tr('APK-Erfgoedkluis (p80-apk-archive)', 'MOT Heritage Vault')}
+                </div>
+                <h3 className="text-lg font-light text-white">
+                  {tr(
+                    'Blijvend meerjarig APK-archief voor alle Nederlandse P80’s',
+                    'Permanent multi-year MOT archive for all Dutch P80s'
+                  )}
+                </h3>
+                <p className="text-xs text-neutral-400 leading-relaxed">
+                  {tr(
+                    'De RDW wist APK-keuringen en aandachtspunten na ~3 jaar. P80 Legacy bewaart alle bestaande keuringen blijvend en vult wekelijks én bij paginabezoek automatisch nieuwe keuringen aan.',
+                    'RDW purges MOT inspections after ~3 years. P80 Legacy preserves all existing inspections permanently and appends new inspections automatically.'
+                  )}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSyncingApkArchive}
+                onClick={async () => {
+                  setIsSyncingApkArchive(true);
+                  try {
+                    const sinceDate = apkMeta?.baselineCompletedAt
+                      ? new Date(Date.now() - 45 * 86400_000)
+                          .toISOString()
+                          .slice(0, 10)
+                          .replace(/-/g, '')
+                      : undefined;
+                    const res = await fetch('/api/admin/apk-archive', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(sinceDate ? { sinceDate } : {}),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.meta) {
+                      setApkMeta(data.meta);
+                      showNotice(
+                        tr(
+                          `APK-kluis bijgewerkt (${data.newlyAddedInspections || 0} nieuwe keuringen toegevoegd).`,
+                          `MOT vault updated (${data.newlyAddedInspections || 0} new inspections added).`
+                        )
+                      );
+                    } else {
+                      showNotice(data.error || tr('Synchroniseren mislukt.', 'Sync failed.'));
+                    }
+                  } catch {
+                    showNotice(tr('Netwerkfout bij synchroniseren.', 'Network error during sync.'));
+                  } finally {
+                    setIsSyncingApkArchive(false);
+                  }
+                }}
+                className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors disabled:opacity-50 shrink-0 self-start sm:self-auto cursor-pointer"
+              >
+                {isSyncingApkArchive
+                  ? tr('Bezig met bijwerken...', 'Syncing...')
+                  : tr('Nieuwe APK-keuringen ophalen', 'Sync new MOT inspections')}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-neutral-800 text-xs">
+              <div className="space-y-0.5">
+                <div className="text-neutral-500">
+                  {tr("P80's met vastgelegde APK", 'P80s with archived MOT')}
+                </div>
+                <div className="text-xl font-light text-white tabular-nums">
+                  {apkMeta ? apkMeta.totalVehiclesWithHistory.toLocaleString('nl-NL') : '—'}
+                </div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-neutral-500">
+                  {tr('Totaal bewaarde keuringen', 'Total preserved inspections')}
+                </div>
+                <div className="text-xl font-light text-white tabular-nums">
+                  {apkMeta ? apkMeta.totalInspections.toLocaleString('nl-NL') : '—'}
+                </div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-neutral-500">
+                  {tr('Laatste synchronisatie', 'Last synchronized')}
+                </div>
+                <div className="text-sm text-neutral-200">
+                  {apkMeta?.lastSyncedAt
+                    ? new Date(apkMeta.lastSyncedAt).toLocaleString('nl-NL')
+                    : tr('Nog niet uitgevoerd', 'Not synced yet')}
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Automatische Wekelijkse Cloud-Back-ups */}

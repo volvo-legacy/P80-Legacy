@@ -1,14 +1,14 @@
-import { getTodayYyyyMmDd, isClassicVolvoModel } from '@/utils/kenteken';
+import { getTodayYyyyMmDd, isClassicVolvoModel } from '../utils/kenteken.ts';
 import {
   buildRdwRegisterWhereClause,
   isStoredVolvoCarP80,
   mapLocalCarToRegisterVehicle,
   mapRdwRowToRegisterVehicle,
-  RawSocrataVehicleRow,
+  type RawSocrataVehicleRow,
   validateP80Platform,
-} from '@/utils/rdwRegister';
-import { mapRowToCar } from '@/lib/supabase';
-import { RdwRegisterVehicle } from '@/types/volvo';
+} from '../utils/rdwRegister.ts';
+import { mapRowToCar } from './supabase.ts';
+import type { RdwRegisterVehicle } from '../types/volvo.ts';
 
 const RDW_ENDPOINT = 'https://opendata.rdw.nl/resource/m9d7-ebf2.json';
 const RDW_FUEL_ENDPOINT = 'https://opendata.rdw.nl/resource/8ys7-d773.json';

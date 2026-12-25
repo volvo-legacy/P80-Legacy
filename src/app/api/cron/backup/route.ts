@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/utils/adminAuth';
 import { reconcileAndHealArchiveOnServer } from '@/lib/serverPurgeCar';
+import { getTodayYyyyMmDd } from '@/utils/kenteken';
+import { syncApkArchiveBatch } from '@/lib/apkArchive';
+
+export const maxDuration = 60;
 
 const BACKUP_BUCKET = 'p80-backups';
 
@@ -200,6 +204,12 @@ export async function GET(request: NextRequest) {
         }
       }
     }
+
+    // Vul het permanente P80 APK-archief aan met alle nieuwe RDW-keuringen van de afgelopen 30 dagen
+    const thirtyDaysAgo = getTodayYyyyMmDd(new Date(Date.now() - 30 * 86400_000));
+    await syncApkArchiveBatch({ sinceDateYyyyMmDd: thirtyDaysAgo }).catch((err) => {
+      console.error('Weekly APK incremental archive sync error:', err);
+    });
 
     const result = await createFullCloudBackup(isAdmin ? 'admin' : 'cron');
     if (isAdmin) {
