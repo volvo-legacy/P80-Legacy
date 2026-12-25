@@ -75,6 +75,12 @@ export function ClaimVolvoModal({
   const [isHuidig, setIsHuidig] = useState(true);
   const [slotType, setSlotType] = useState<OwnerSlotType>('huidig');
   const [bewijsOmschrijving, setBewijsOmschrijving] = useState('');
+  const [step1Error, setStep1Error] = useState<string | null>(null);
+  const [rdwAnchorDates, setRdwAnchorDates] = useState<{
+    eersteTenaamNL: string;
+    huidigeTenaam: string;
+    bouwjaar: number;
+  }>({ eersteTenaamNL: '', huidigeTenaam: '', bouwjaar: 1996 });
 
   // Stap 2: Losse Voertuig-Check
   const [specModel, setSpecModel] = useState<VolvoModel>('850');
@@ -131,6 +137,7 @@ export function ClaimVolvoModal({
     setSpecsConfirmed(false);
     setStep(mode === 'verify_only' ? 2 : 1);
     setBewijsOmschrijving('');
+    setStep1Error(null);
 
     const current = VolvoStore.getCurrentUser();
     setNaam(current?.naam || '');
@@ -142,6 +149,21 @@ export function ClaimVolvoModal({
     }
     if (car) {
       setSpecModel(car.model);
+      setRdwAnchorDates({
+        eersteTenaamNL:
+          car.rdwGegevens.datumEersteTenaamstellingInNL &&
+          car.rdwGegevens.datumEersteTenaamstellingInNL !== 'Onbekend'
+            ? car.rdwGegevens.datumEersteTenaamstellingInNL
+            : car.rdwGegevens.datumEersteToelating !== 'Onbekend'
+            ? car.rdwGegevens.datumEersteToelating
+            : String(car.bouwjaar),
+        huidigeTenaam:
+          car.rdwGegevens.datumTenaamstelling &&
+          car.rdwGegevens.datumTenaamstelling !== 'Onbekend'
+            ? car.rdwGegevens.datumTenaamstelling
+            : '',
+        bouwjaar: car.bouwjaar,
+      });
       setSpecCarrosserie(
         car.model === 'S70'
           ? 'Sedan'
@@ -192,7 +214,11 @@ export function ClaimVolvoModal({
       setIsHuidig(initialPreset.isHuidig);
       setSlotType(initialPreset.slotType);
     } else {
-      setPeriode(lang === 'en' ? '2018 - present' : '2018 - heden');
+      const curStart =
+        car?.rdwGegevens.datumTenaamstelling && car.rdwGegevens.datumTenaamstelling !== 'Onbekend'
+          ? car.rdwGegevens.datumTenaamstelling
+          : String(car?.bouwjaar || 2018);
+      setPeriode(`${curStart} - ${lang === 'en' ? 'present' : 'heden'}`);
       setIsHuidig(true);
       setSlotType('huidig');
     }
@@ -237,8 +263,44 @@ export function ClaimVolvoModal({
     };
   };
 
+  const suggestPeriodForSlot = (targetSlot: OwnerSlotType): string => {
+    const presentWord = lang === 'en' ? 'present' : 'heden';
+    if (targetSlot === 'huidig') {
+      const start = rdwAnchorDates.huidigeTenaam || rdwAnchorDates.eersteTenaamNL || String(rdwAnchorDates.bouwjaar);
+      return `${start} - ${presentWord}`;
+    }
+    if (targetSlot === 'eerste_nl') {
+      const start = rdwAnchorDates.eersteTenaamNL || String(rdwAnchorDates.bouwjaar);
+      const end = rdwAnchorDates.bouwjaar + 4;
+      return `${start} - ${end}`;
+    }
+    return `${rdwAnchorDates.bouwjaar + 4} - ${rdwAnchorDates.bouwjaar + 8}`;
+  };
+
+  const handleSelectSlotType = (val: OwnerSlotType) => {
+    setSlotType(val);
+    setIsHuidig(val === 'huidig');
+    setPeriode(suggestPeriodForSlot(val));
+    setStep1Error(null);
+  };
+
   const handleNextToSpecsCheck = (e: React.FormEvent) => {
     e.preventDefault();
+    const hasPresentWord = /\b(heden|present|nu)\b/i.test(periode);
+    const isSingleOwnerCar =
+      Boolean(rdwAnchorDates.huidigeTenaam) &&
+      rdwAnchorDates.huidigeTenaam === rdwAnchorDates.eersteTenaamNL;
+
+    if (slotType !== 'huidig' && !isSingleOwnerCar && hasPresentWord) {
+      setStep1Error(
+        tr(
+          "Je hebt 'heden' ingevuld bij een voormalige periode. Rijd je deze Volvo nu nog? Kies hierboven dan 'Huidige eigenaar', of vul het eindjaar in waarop je de auto hebt verkocht.",
+          "You entered 'present' for a former period. Do you currently own this Volvo? Select 'Current owner' above, or enter the end year when you sold it."
+        )
+      );
+      return;
+    }
+    setStep1Error(null);
     setStep(2);
   };
 
@@ -339,52 +401,64 @@ export function ClaimVolvoModal({
             </div>
           ) : step === 1 ? (
             <form onSubmit={handleNextToSpecsCheck} className="space-y-5">
-              {initialPreset && (
-                <div className="border border-neutral-800 px-3.5 py-2.5 text-xs text-neutral-300 flex items-center justify-between gap-2">
-                  <span>{initialPreset.slotLabel}</span>
-                  <span className="font-mono text-neutral-400">{initialPreset.periode}</span>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <label className="block text-xs text-neutral-400">
-                  {tr('Naam eigenaar', 'Owner name')}
+                  {tr('Jouw rol bij deze Volvo', 'Your ownership role')}
                 </label>
-                <input
-                  type="text"
-                  value={naam}
-                  onChange={(e) => setNaam(e.target.value)}
-                  placeholder={tr('Bijv. Robin de Wit', 'E.g. Robin de Wit')}
-                  className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2.5 text-sm text-white focus:outline-none transition-colors"
-                  autoFocus
-                  required
-                />
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-3 border border-neutral-800 rounded-sm overflow-hidden divide-y sm:divide-y-0 sm:divide-x divide-neutral-800"
+                  role="group"
+                  aria-label={tr('Tijdslot', 'Time slot')}
+                >
+                  {(
+                    [
+                      {
+                        id: 'huidig' as const,
+                        label: tr('Huidige eigenaar', 'Current owner'),
+                      },
+                      {
+                        id: 'tussenliggend' as const,
+                        label: tr('Voormalige eigenaar', 'Former owner'),
+                      },
+                      {
+                        id: 'eerste_nl' as const,
+                        label: tr('1e Eigenaar (NL)', '1st Owner (NL)'),
+                      },
+                    ]
+                  ).map((opt) => {
+                    const active = slotType === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectSlotType(opt.id)}
+                        className={`px-3.5 py-2.5 text-xs transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-white text-neutral-950 font-medium'
+                            : 'bg-neutral-950 text-neutral-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-xs text-neutral-400">
-                    {tr('Tijdslot', 'Time slot')}
+                    {tr('Naam eigenaar', 'Owner name')}
                   </label>
-                  <select
-                    value={slotType}
-                    onChange={(e) => {
-                      const val = e.target.value as OwnerSlotType;
-                      setSlotType(val);
-                      setIsHuidig(val === 'huidig');
-                    }}
+                  <input
+                    type="text"
+                    value={naam}
+                    onChange={(e) => setNaam(e.target.value)}
+                    placeholder={tr('Bijv. Robin de Wit', 'E.g. Robin de Wit')}
                     className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2.5 text-sm text-white focus:outline-none transition-colors"
-                  >
-                    <option value="eerste_nl">
-                      {tr('1e Eigenaar (NL)', '1st Owner (NL)')}
-                    </option>
-                    <option value="tussenliggend">
-                      {tr('Voormalige eigenaar', 'Former owner')}
-                    </option>
-                    <option value="huidig">
-                      {tr('Huidige eigenaar', 'Current owner')}
-                    </option>
-                  </select>
+                    autoFocus
+                    required
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs text-neutral-400">
@@ -393,13 +467,33 @@ export function ClaimVolvoModal({
                   <input
                     type="text"
                     value={periode}
-                    onChange={(e) => setPeriode(e.target.value)}
-                    placeholder={tr('Bijv. 23-09-1998 - 2003', 'E.g. 23-09-1998 - 2003')}
+                    onChange={(e) => {
+                      setPeriode(e.target.value);
+                      if (step1Error) setStep1Error(null);
+                    }}
+                    placeholder={
+                      slotType === 'huidig'
+                        ? tr('Bijv. 14-04-2021 - heden', 'E.g. 14-04-2021 - present')
+                        : tr('Bijv. 2008 - 2016', 'E.g. 2008 - 2016')
+                    }
                     className="w-full bg-neutral-900 border border-neutral-800 focus:border-white rounded-sm px-3 py-2.5 text-sm text-white focus:outline-none transition-colors"
                     required
                   />
                 </div>
               </div>
+
+              {step1Error && (
+                <div className="border border-amber-800 bg-amber-950/40 p-3.5 rounded-sm space-y-2.5 text-xs text-amber-200">
+                  <p className="leading-relaxed">{step1Error}</p>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSlotType('huidig')}
+                    className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-3.5 py-1.5 rounded-sm transition-colors cursor-pointer"
+                  >
+                    {tr('Zet op Huidige eigenaar', 'Switch to Current owner')}
+                  </button>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="block text-xs text-neutral-400">

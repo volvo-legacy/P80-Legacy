@@ -1042,30 +1042,52 @@ function AutoDetailContent({
                     </h2>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openClaimModal({
-                        slotType: 'tussenliggend',
-                        slotLabel: tr(
-                          'Voormalige bezitsperiode',
-                          'Former ownership period'
-                        ),
-                        periode: `${car.bouwjaar + 4} - ${car.bouwjaar + 8}`,
-                        isHuidig: false,
-                      })
-                    }
-                    className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-4 py-2 rounded-sm text-xs self-start sm:self-auto transition-colors"
-                  >
-                    {tr('Voormalige periode toevoegen', 'Add former ownership')}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    {ownerSlots.currentOwnerSlot && !ownerSlots.currentOwnerSlot.claimedOwner && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openClaimModal({
+                            slotType: 'huidig',
+                            slotLabel: tr('Huidige eigenaar', 'Current owner'),
+                            periode: ownerSlots.currentOwnerSlot!.suggestedPeriode,
+                            isHuidig: true,
+                          })
+                        }
+                        className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
+                      >
+                        {tr('Meld als huidige eigenaar', 'Register as current owner')}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openClaimModal({
+                          slotType: 'tussenliggend',
+                          slotLabel: tr(
+                            'Voormalige bezitsperiode',
+                            'Former ownership period'
+                          ),
+                          periode: `${car.bouwjaar + 4} - ${car.bouwjaar + 8}`,
+                          isHuidig: false,
+                        })
+                      }
+                      className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-4 py-2 rounded-sm text-xs transition-colors"
+                    >
+                      {tr('Voormalige periode toevoegen', 'Add former ownership')}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Officiële RDW-ankers balk */}
                 <div className="border-y border-neutral-800 py-3.5 flex flex-wrap items-center gap-x-8 gap-y-2 text-xs text-neutral-400">
                   <span>
-                    {tr('1e toelating', '1st registration')}:{' '}
-                    <span className="text-white font-mono">{ownerSlots.eersteToelating}</span>
+                    {tr('Huidige tenaamstelling sinds', 'Current registration since')}:{' '}
+                    <span className="text-white font-mono">
+                      {ownerSlots.huidigeTenaamstelling ||
+                        tr('Niet geregistreerd', 'Not registered')}
+                    </span>
                   </span>
                   {ownerSlots.isImport && (
                     <span>
@@ -1076,64 +1098,60 @@ function AutoDetailContent({
                     </span>
                   )}
                   <span>
-                    {tr('Huidige tenaamstelling sinds', 'Current registration since')}:{' '}
-                    <span className="text-white font-mono">
-                      {ownerSlots.huidigeTenaamstelling ||
-                        tr('Niet geregistreerd', 'Not registered')}
-                    </span>
+                    {tr('1e toelating', '1st registration')}:{' '}
+                    <span className="text-white font-mono">{ownerSlots.eersteToelating}</span>
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Slot 1: 1e Eigenaar in NL */}
-                  {ownerSlots.firstOwnerSlot.claimedOwner ? (
-                    renderClaimedCard(
-                      ownerSlots.firstOwnerSlot.claimedOwner,
-                      ownerSlots.isSingleOwnerSinceNewNl
-                        ? tr('1e & Huidige eigenaar', '1st & Current owner')
-                        : tr('1e Eigenaar (NL)', '1st Owner (NL)'),
-                      ownerSlots.firstOwnerSlot.sublabel
-                    )
-                  ) : (
-                    <div className="border border-dashed border-neutral-800 hover:border-neutral-600 p-6 flex flex-col justify-between gap-6 transition-colors">
-                      <div className="space-y-2">
-                        <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-                          {tr('RDW Tijdslot 1 · Open', 'RDW Slot 1 · Open')}
+                  {/* Positie 1 (bovenaan!): Huidige eigenaar */}
+                  {ownerSlots.currentOwnerSlot &&
+                    (ownerSlots.currentOwnerSlot.claimedOwner ? (
+                      renderClaimedCard(
+                        ownerSlots.currentOwnerSlot.claimedOwner,
+                        tr('Huidige eigenaar', 'Current owner'),
+                        ownerSlots.currentOwnerSlot.sublabel
+                      )
+                    ) : (
+                      <div className="border border-dashed border-neutral-700 hover:border-white bg-neutral-900/25 p-6 flex flex-col justify-between gap-6 transition-colors">
+                        <div className="space-y-2">
+                          <div className="text-xs uppercase tracking-[0.14em] text-neutral-400 font-medium">
+                            {tr('Huidig RDW Tijdslot · Open', 'Current RDW Slot · Open')}
+                          </div>
+                          <h3 className="text-lg font-light text-white">
+                            {ownerSlots.currentOwnerSlot.label}
+                          </h3>
+                          <div className="text-xs text-neutral-400 font-mono">
+                            {ownerSlots.currentOwnerSlot.sublabel}
+                          </div>
                         </div>
-                        <h3 className="text-lg font-light text-white">
-                          {ownerSlots.firstOwnerSlot.label}
-                        </h3>
-                        <div className="text-xs text-neutral-400 font-mono">
-                          {ownerSlots.firstOwnerSlot.sublabel}
+
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openClaimModal({
+                                slotType: 'huidig',
+                                slotLabel: tr('Huidige eigenaar', 'Current owner'),
+                                periode: ownerSlots.currentOwnerSlot!.suggestedPeriode,
+                                isHuidig: true,
+                              })
+                            }
+                            className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
+                          >
+                            {tr('Meld als huidige eigenaar', 'Register as current owner')}
+                          </button>
                         </div>
                       </div>
+                    ))}
 
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openClaimModal({
-                              slotType: ownerSlots.isSingleOwnerSinceNewNl
-                                ? 'huidig'
-                                : 'eerste_nl',
-                              slotLabel: ownerSlots.firstOwnerSlot.label,
-                              periode: ownerSlots.firstOwnerSlot.suggestedPeriode,
-                              isHuidig: ownerSlots.firstOwnerSlot.isHuidig,
-                            })
-                          }
-                          className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
-                        >
-                          {tr('Meld als 1e eigenaar', 'Register as 1st owner')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tussenliggende eigenaren */}
-                  {ownerSlots.intermediateOwners.map((owner, idx) =>
+                  {/* Positie 2: Tussenliggende / voormalige eigenaren (van recent naar ouder) */}
+                  {[...ownerSlots.intermediateOwners].reverse().map((owner, idx) =>
                     renderClaimedCard(
                       owner,
-                      `${tr('Voormalige eigenaar', 'Former owner')} #${idx + 2}`
+                      `${tr('Voormalige eigenaar', 'Former owner')} #${
+                        ownerSlots.intermediateOwners.length - idx + 1
+                      }`
                     )
                   )}
 
@@ -1142,7 +1160,7 @@ function AutoDetailContent({
                     <div className="border border-dashed border-neutral-800/80 hover:border-neutral-600 p-6 flex flex-col justify-between gap-6 transition-colors">
                       <div className="space-y-2">
                         <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-                          {tr('Tussenliggend tijdslot', 'Intermediate slot')}
+                          {tr('Voormalig tijdslot', 'Former owner slot')}
                         </div>
                         <h3 className="text-lg font-light text-neutral-200">
                           {tr(
@@ -1173,52 +1191,63 @@ function AutoDetailContent({
                           }
                           className="border border-neutral-800 hover:border-white text-neutral-200 hover:text-white px-4 py-2 rounded-sm text-xs transition-colors"
                         >
-                          {tr('Voeg jouw periode toe', 'Add your period')}
+                          {tr('Voeg jouw voormalige periode toe', 'Add your former period')}
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {/* Laatste slot: Huidige eigenaar */}
-                  {ownerSlots.currentOwnerSlot &&
-                    (ownerSlots.currentOwnerSlot.claimedOwner ? (
-                      renderClaimedCard(
-                        ownerSlots.currentOwnerSlot.claimedOwner,
-                        tr('Huidige eigenaar', 'Current owner'),
-                        ownerSlots.currentOwnerSlot.sublabel
-                      )
-                    ) : (
-                      <div className="border border-dashed border-neutral-800 hover:border-neutral-600 p-6 flex flex-col justify-between gap-6 transition-colors">
-                        <div className="space-y-2">
-                          <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-                            {tr('RDW Huidig Tijdslot · Open', 'RDW Current Slot · Open')}
-                          </div>
-                          <h3 className="text-lg font-light text-white">
-                            {ownerSlots.currentOwnerSlot.label}
-                          </h3>
-                          <div className="text-xs text-neutral-400 font-mono">
-                            {ownerSlots.currentOwnerSlot.sublabel}
-                          </div>
+                  {/* Positie 3: 1e Eigenaar in NL (of gecombineerd 1e & Huidige indien sinds nieuw 1 eigenaar) */}
+                  {ownerSlots.firstOwnerSlot.claimedOwner ? (
+                    renderClaimedCard(
+                      ownerSlots.firstOwnerSlot.claimedOwner,
+                      ownerSlots.isSingleOwnerSinceNewNl
+                        ? tr('1e & Huidige eigenaar', '1st & Current owner')
+                        : tr('1e Eigenaar (NL)', '1st Owner (NL)'),
+                      ownerSlots.firstOwnerSlot.sublabel
+                    )
+                  ) : (
+                    <div className="border border-dashed border-neutral-800 hover:border-neutral-600 p-6 flex flex-col justify-between gap-6 transition-colors">
+                      <div className="space-y-2">
+                        <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+                          {ownerSlots.isSingleOwnerSinceNewNl
+                            ? tr('RDW Huidig & 1e Tijdslot · Open', 'RDW 1st & Current Slot · Open')
+                            : tr('RDW 1e Tijdslot · Open', 'RDW 1st Slot · Open')}
                         </div>
-
-                        <div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openClaimModal({
-                                slotType: 'huidig',
-                                slotLabel: tr('Huidige eigenaar', 'Current owner'),
-                                periode: ownerSlots.currentOwnerSlot!.suggestedPeriode,
-                                isHuidig: true,
-                              })
-                            }
-                            className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
-                          >
-                            {tr('Meld als huidige eigenaar', 'Register as current owner')}
-                          </button>
+                        <h3 className="text-lg font-light text-white">
+                          {ownerSlots.firstOwnerSlot.label}
+                        </h3>
+                        <div className="text-xs text-neutral-400 font-mono">
+                          {ownerSlots.firstOwnerSlot.sublabel}
                         </div>
                       </div>
-                    ))}
+
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openClaimModal({
+                              slotType: ownerSlots.isSingleOwnerSinceNewNl
+                                ? 'huidig'
+                                : 'eerste_nl',
+                              slotLabel: ownerSlots.firstOwnerSlot.label,
+                              periode: ownerSlots.firstOwnerSlot.suggestedPeriode,
+                              isHuidig: ownerSlots.firstOwnerSlot.isHuidig,
+                            })
+                          }
+                          className={
+                            ownerSlots.isSingleOwnerSinceNewNl
+                              ? 'bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors'
+                              : 'border border-neutral-800 hover:border-white text-neutral-200 hover:text-white px-4 py-2 rounded-sm text-xs transition-colors'
+                          }
+                        >
+                          {ownerSlots.isSingleOwnerSinceNewNl
+                            ? tr('Meld als 1e & huidige eigenaar', 'Register as 1st & current owner')
+                            : tr('Meld als 1e eigenaar', 'Register as 1st owner')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </section>
             );

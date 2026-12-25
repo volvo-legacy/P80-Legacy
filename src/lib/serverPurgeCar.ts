@@ -246,6 +246,35 @@ export async function reconcileAndHealArchiveOnServer(
       summary.deduplicatedOwnersCount += duplicateOwnerIds.length;
     }
 
+    // Herstel claims waarbij de eigenaar per ongeluk op '1e eigenaar'/'voormalig' klikte
+    // terwijl hij expliciet '... - heden' invulde op een auto zonder andere huidige eigenaar
+    const platesWithCurrentOwner = new Set<string>();
+    for (const o of ownersRows) {
+      if (Boolean(o.is_huidig)) {
+        platesWithCurrentOwner.add(cleanKenteken(String(o.clean_kenteken || o.car_kenteken || '')));
+      }
+    }
+    for (const o of ownersRows) {
+      const ck = cleanKenteken(String(o.clean_kenteken || o.car_kenteken || ''));
+      if (!ck || purgedSet.has(ck) || platesWithCurrentOwner.has(ck)) continue;
+      const per = String(o.periode || '').trim();
+      const startYearMatch = per.match(/\b(19\d{2}|20\d{2})\b/);
+      const startYear = startYearMatch ? parseInt(startYearMatch[1], 10) : 0;
+      if (/\b(heden|present)\s*$/i.test(per) && startYear >= 2006) {
+        await supabase
+          .from('owners')
+          .update({
+            is_huidig: true,
+            slot_type: 'huidig',
+            opmerking: 'Huidige eigenaar geregistreerd',
+          })
+          .eq('id', String(o.id));
+        o.is_huidig = true;
+        o.slot_type = 'huidig';
+        platesWithCurrentOwner.add(ck);
+      }
+    }
+
     // Ontdubbel bijbehorende dubbele eigenaar-events en claim-meldingen + verwijder oude 'foto'-events
     const seenTimelineOwnerKeys = new Set<string>();
     const timelineIdsToDelete: string[] = [];

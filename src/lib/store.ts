@@ -1971,18 +1971,25 @@ export const VolvoStore = {
     assertAuthenticatedInBrowser(currentUser);
     const resolvedOwnerName = data.naam.trim() || currentUser?.naam || 'Eigenaar';
 
-    // Voorkom dubbele identieke claims wanneer hetzelfde lid dezelfde bezitsperiode nogmaals indient
+    // Voorkom dubbele claims wanneer hetzelfde lid dezelfde bezitsperiode of dezelfde startdatum
+    // corrigeert van 'voormalige eigenaar' naar 'huidige eigenaar'
     const normPeriode = data.periode.trim().toLowerCase();
+    const extractStartToken = (p: string) => {
+      const m = p.trim().match(/^(\d{2}-\d{2}-\d{4}|\d{4})/);
+      return m ? m[1] : '';
+    };
+    const newStartToken = extractStartToken(data.periode);
+
     const existingDuplicate = owners.find((o) => {
       if (cleanKenteken(o.carKenteken) !== clean) return false;
-      if (o.periode.trim().toLowerCase() !== normPeriode) return false;
-      if (currentUser && matchesUserIdentity(o.userId, o.userEmail, o.naam, currentUser)) {
-        return true;
-      }
-      return (
+      const isSameOwner =
+        (currentUser && matchesUserIdentity(o.userId, o.userEmail, o.naam, currentUser)) ||
         formatPublicAuthorName(o.naam).toLowerCase() ===
-        formatPublicAuthorName(resolvedOwnerName).toLowerCase()
-      );
+          formatPublicAuthorName(resolvedOwnerName).toLowerCase();
+      if (!isSameOwner) return false;
+      if (o.periode.trim().toLowerCase() === normPeriode) return true;
+      const oldStartToken = extractStartToken(o.periode);
+      return Boolean(newStartToken && oldStartToken && newStartToken === oldStartToken);
     });
 
     const newOwner: EigenaarRecord = {
