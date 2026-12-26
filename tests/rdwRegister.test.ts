@@ -401,6 +401,31 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(reg77.eersteKleur, 'SAFFRAAN');
     assert.equal(reg77.kleurLabel, 'Saffron Pearl · 435');
 
+    // N-890-RN: Geïmporteerde MY1998 Saffron S70 R met handbak-code LS5302 en eerste_kleur BRUIN -> S70 2.3 R (rode R badge!)
+    const regN890rn = mapRdwRowToRegisterVehicle(
+      {
+        kenteken: 'N890RN',
+        merk: 'VOLVO',
+        handelsbenaming: 'S70',
+        variant: 'LS53',
+        uitvoering: 'LS5302',
+        inrichting: 'sedan',
+        eerste_kleur: 'BRUIN',
+        tweede_kleur: 'Niet geregistreerd',
+        cilinderinhoud: '2319',
+        bruto_bpm: '15478',
+        datum_eerste_toelating: '19971014',
+        datum_eerste_tenaamstelling_in_nederland: '20211209',
+        vervaldatum_apk: '20261229',
+      },
+      '20261226'
+    );
+    assert.equal(regN890rn.kenteken, 'N-890-RN');
+    assert.equal(regN890rn.handelsbenaming, 'S70 2.3 R');
+    assert.equal(regN890rn.specialeEditie, 'R');
+    assert.equal(regN890rn.transmissie, 'HANDGESCHAKELD');
+    assert.equal(regN890rn.kleurLabel, 'Saffron Pearl · 435');
+
     // 66-DJ-SR: Origineel Nederlandse 1999 S70 2.4 140pk Aut. met RDW eerste_kleur ORANJE
     // mag NOOIT onder SAFFRAAN verschijnen, maar staat onder afwijkend ORANJE!
     const reg66 = mapRdwRowToRegisterVehicle(

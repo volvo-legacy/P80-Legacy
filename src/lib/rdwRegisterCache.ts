@@ -45,11 +45,11 @@ interface RdwP80CacheState {
 }
 
 const globalForRdw = globalThis as unknown as {
-  __p80RdwRegisterCacheV15?: RdwP80CacheState;
+  __p80RdwRegisterCacheV16?: RdwP80CacheState;
 };
 
-if (!globalForRdw.__p80RdwRegisterCacheV15) {
-  globalForRdw.__p80RdwRegisterCacheV15 = {
+if (!globalForRdw.__p80RdwRegisterCacheV16) {
+  globalForRdw.__p80RdwRegisterCacheV16 = {
     vehicles: null,
     fetchedAt: 0,
     todayStr: '',
@@ -189,7 +189,7 @@ function triggerRefresh(state: RdwP80CacheState, todayStr: string): Promise<RdwR
 }
 
 export async function getCachedRdwP80Vehicles(): Promise<RdwRegisterVehicle[]> {
-  const state = globalForRdw.__p80RdwRegisterCacheV15!;
+  const state = globalForRdw.__p80RdwRegisterCacheV16!;
   const todayStr = getTodayYyyyMmDd();
   const now = Date.now();
 

@@ -285,7 +285,8 @@ function decodeP80VariantAndUitvoering(
   eersteKleurRaw?: string,
   bouwjaarHint?: number,
   modelHint?: VolvoModel,
-  brutoBpmHint = 0
+  brutoBpmHint = 0,
+  tweedeKleurRaw?: string
 ): {
   engineSpec?: P80VariantEngineSpec;
   gearbox?: TransmissieType;
@@ -297,6 +298,10 @@ function decodeP80VariantAndUitvoering(
   const v = (variantRaw || '').toUpperCase().trim();
   const u = (uitvoeringRaw || '').toUpperCase().trim();
   const kl = (eersteKleurRaw || '').toUpperCase().trim();
+  const kl2 = (tweedeKleurRaw || '').toUpperCase().trim();
+  const hasSecondUtilityColor = Boolean(
+    kl2 && kl2 !== 'NIET GEREGISTREERD' && kl2 !== 'N.V.T.' && kl2 !== kl
+  );
 
   const match = v.match(/^(LS|LW|LZ|NK|NC|LJ)(\d{2})$/);
   const bodyPrefix = match ? match[1] : undefined;
@@ -407,20 +412,21 @@ function decodeP80VariantAndUitvoering(
     (bodyPrefix === 'LS' || bodyPrefix === 'LW') &&
     engineCode === '53' &&
     isMotronic9798 &&
-    (u.length < 6 || u[5] === '6') &&
+    !hasSecondUtilityColor &&
     (kl === 'GEEL' || kl === 'ORANJE' || kl === 'BRUIN')
   ) {
-    // Op MY1998 S70 en V70 was 435 Saffron Pearl uitsluitend leverbaar op de R,
-    // waarbij de R Automaat (240 pk) motorcode 53 + bakcode 06 deelde met de T5.
+    // Op MY1998 S70 en V70 was 435 Saffron Pearl uitsluitend leverbaar op de R
+    // (zowel bij R Automaat LS5306/LW5306 als bij import/handbak-registratie LS5302 zoals N-890-RN).
     engineSpec = {
-      motorcode: 'B5234T3',
+      motorcode: isAwdTrans ? 'B5234T6' : 'B5234T3',
       cc: 2319,
       kw: 176,
       pk: 240,
       disp: '2.3',
-      trim: '2.3 R',
+      trim: isAwdTrans ? '2.3 R AWD' : '2.3 R',
       motorType: 'Turbo (HPT)',
       edition: 'R',
+      awd: isAwdTrans,
     };
   } else if (isXcFromCode && engineSpec) {
     // LZ56 = V70 XC 2.5T/2.4T AWD (193 pk), LZ43 = Italiaanse V70 XC 2.0T AWD (226 pk)
@@ -1491,7 +1497,8 @@ export function mapRdwRowToRegisterVehicle(
     row.eerste_kleur,
     bouwjaar,
     model,
-    bpmNum
+    bpmNum,
+    row.tweede_kleur
   );
   const rawHb = (row.handelsbenaming || `VOLVO ${model}`).trim();
   const hName = rawHb.toUpperCase();
@@ -2334,7 +2341,8 @@ export function mapFullRdwVehicleToVolvoCar(
     rdw.eerste_kleur,
     bouwjaar,
     detectedModel,
-    bpmVal
+    bpmVal,
+    rdw.tweede_kleur
   );
 
   const uniqueFuels = Array.from(
