@@ -138,6 +138,8 @@ const STORAGE_KEYS = {
 
 let epochChecked = false;
 let inFlightCloudSync: Promise<void> | null = null;
+const recentLocalOwnerWrites = new Map<string, number>();
+const RECENT_OWNER_TTL_MS = 60 * 1000;
 
 // Alleen in-memory bewaard tijdens een actieve /admin sessie (nooit in localStorage!)
 let inMemoryAdminMembers: AdminMemberRecord[] | null = null;
@@ -723,8 +725,22 @@ export const VolvoStore = {
             anyChanged = true;
           }
         }
-        if (snap.owners !== null && safeSetSilent(STORAGE_KEYS.OWNERS, snap.owners)) {
-          anyChanged = true;
+        if (snap.owners !== null) {
+          const nowTs = Date.now();
+          const currentLocalOwners = safeGet<EigenaarRecord[]>(STORAGE_KEYS.OWNERS, []);
+          const cloudOwnerIds = new Set(snap.owners.map((o) => o.id));
+          const preservedRecentOwners = currentLocalOwners.filter((o) => {
+            if (cloudOwnerIds.has(o.id)) return false;
+            const writtenAt = recentLocalOwnerWrites.get(o.id);
+            return Boolean(writtenAt && nowTs - writtenAt < RECENT_OWNER_TTL_MS);
+          });
+          const mergedOwners =
+            preservedRecentOwners.length > 0
+              ? [...preservedRecentOwners, ...snap.owners]
+              : snap.owners;
+          if (safeSetSilent(STORAGE_KEYS.OWNERS, mergedOwners)) {
+            anyChanged = true;
+          }
         }
         if (snap.timeline !== null && safeSetSilent(STORAGE_KEYS.TIMELINE, snap.timeline)) {
           anyChanged = true;
@@ -1987,13 +2003,33 @@ export const VolvoStore = {
         formatPublicAuthorName(o.naam).toLowerCase() ===
           formatPublicAuthorName(resolvedOwnerName).toLowerCase();
       if (!isSameOwner) return false;
+      if (o.isHuidig && data.isHuidig) return true;
+      if (o.slotType && o.slotType === resolvedSlotType && resolvedSlotType !== 'tussenliggend') {
+        return true;
+      }
       if (o.periode.trim().toLowerCase() === normPeriode) return true;
       const oldStartToken = extractStartToken(o.periode);
       return Boolean(newStartToken && oldStartToken && newStartToken === oldStartToken);
     });
 
+    // Deterministisch ID op basis van kenteken + eigenaar + rol zodat gelijktijdige acties
+    // (zoals snel achter elkaar Claimen + Projectauto melden) in Supabase altijd naar dezelfde rij upserten!
+    const actorSlug = (
+      currentUser?.id ||
+      (currentUser?.email ? normalizeEmail(currentUser.email) : '') ||
+      formatPublicAuthorName(resolvedOwnerName)
+    )
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 24) || 'lid';
+
+    const deterministicId =
+      resolvedSlotType === 'tussenliggend'
+        ? `owner-${clean}-${actorSlug}-tussen-${(newStartToken || 'p').replace(/[^a-z0-9]/gi, '')}`
+        : `owner-${clean}-${actorSlug}-${resolvedSlotType}`;
+
     const newOwner: EigenaarRecord = {
-      id: existingDuplicate ? existingDuplicate.id : `owner-${Date.now()}`,
+      id: existingDuplicate ? existingDuplicate.id : deterministicId,
       carKenteken: data.kenteken,
       userId: currentUser?.id || existingDuplicate?.userId,
       userEmail: currentUser?.email
@@ -2034,6 +2070,7 @@ export const VolvoStore = {
         return o;
       });
 
+    recentLocalOwnerWrites.set(newOwner.id, Date.now());
     safeSet(STORAGE_KEYS.OWNERS, [newOwner, ...remainingExisting]);
     syncOwnerToSupabase(newOwner).catch(() => {});
     for (const d of demotedOwners) {

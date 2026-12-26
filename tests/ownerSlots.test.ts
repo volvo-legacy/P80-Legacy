@@ -102,4 +102,39 @@ describe('RDW Owner Time Slots (Optie A)', () => {
     assert.equal(slots.firstOwnerSlot.isHuidig, true);
     assert.equal(slots.firstOwnerSlot.suggestedPeriode, '18-01-1995 - heden');
   });
+
+  it('never leaks duplicate current-owner rows (such as 47-TX-FX claim + project race) into intermediate former owners', () => {
+    const dupOwners: EigenaarRecord[] = [
+      {
+        id: 'owner-2',
+        carKenteken: '47-TX-FX',
+        userId: 'uid-kylian',
+        naam: 'Kylian M.',
+        periode: '28-10-2015 - heden',
+        isHuidig: true,
+        slotType: 'huidig',
+        verificatieNiveau: 3,
+        verificatieLabel: 'Geverifieerd',
+        bijdragenAantal: 1,
+        opmerking: 'Aangemeld als projectauto in herstel',
+      },
+      {
+        id: 'owner-1',
+        carKenteken: '47-TX-FX',
+        userId: 'uid-kylian',
+        naam: 'Kylian M.',
+        periode: '28-10-2015 - heden',
+        isHuidig: true,
+        slotType: 'huidig',
+        verificatieNiveau: 3,
+        verificatieLabel: 'Geverifieerd',
+        bijdragenAantal: 1,
+        opmerking: 'Huidige eigenaar geregistreerd',
+      },
+    ];
+
+    const slots = resolveOwnerSlots(BASE_RDW, dupOwners);
+    assert.equal(slots.currentOwnerSlot?.claimedOwner?.naam, 'Kylian M.');
+    assert.equal(slots.intermediateOwners.length, 0);
+  });
 });

@@ -218,7 +218,11 @@ export async function reconcileAndHealArchiveOnServer(
     // -------------------------------------------------------------------------
     // STAP 2: Ontdubbel per ongeluk 2× ingediende eigendomsclaims (+ tijdlijn/meldingen)
     // -------------------------------------------------------------------------
+    // Sorteer zodat `is_huidig = true` altijd voorrang heeft bij ontdubbeling
+    ownersRows.sort((a, b) => Number(Boolean(b.is_huidig)) - Number(Boolean(a.is_huidig)));
+
     const seenOwnerKeys = new Set<string>();
+    const seenCurrentPlateSet = new Set<string>();
     const duplicateOwnerIds: string[] = [];
     const deduplicatedOwners: Record<string, unknown>[] = [];
 
@@ -231,11 +235,19 @@ export async function reconcileAndHealArchiveOnServer(
           formatPublicAuthorName(String(o.naam || '')).toLowerCase()
       );
       const per = String(o.periode || '').trim().toLowerCase();
-      const key = `${ck}::${ident}::${per}`;
-      if (ident && per && seenOwnerKeys.has(key)) {
+      const startTok = (per.match(/^(\d{2}-\d{2}-\d{4}|\d{4})/) || [])[1] || per;
+      const key = `${ck}::${ident}::${startTok}`;
+      const isCur = Boolean(o.is_huidig) || String(o.slot_type || '') === 'huidig';
+      const curPlateUserKey = `${ck}::${ident}::huidig`;
+
+      if (
+        (ident && startTok && seenOwnerKeys.has(key)) ||
+        (isCur && ident && seenCurrentPlateSet.has(curPlateUserKey))
+      ) {
         duplicateOwnerIds.push(String(o.id));
       } else {
         seenOwnerKeys.add(key);
+        if (isCur && ident) seenCurrentPlateSet.add(curPlateUserKey);
         deduplicatedOwners.push(o);
       }
     }

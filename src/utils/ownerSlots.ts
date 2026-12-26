@@ -35,6 +35,28 @@ function extractStartYear(periode: string): number {
   return match ? parseInt(match[1], 10) : 9999;
 }
 
+function isDuplicateOfPrimarySlot(
+  candidate: EigenaarRecord,
+  primary: EigenaarRecord | null
+): boolean {
+  if (!primary) return false;
+  if (candidate.id === primary.id) return true;
+  if (candidate.isHuidig && primary.isHuidig) return true;
+  if (candidate.slotType === 'huidig' && primary.slotType === 'huidig') return true;
+
+  const sameUser =
+    (Boolean(candidate.userId) && candidate.userId === primary.userId) ||
+    candidate.naam.trim().toLowerCase() === primary.naam.trim().toLowerCase();
+  if (!sameUser) return false;
+
+  if (candidate.periode.trim().toLowerCase() === primary.periode.trim().toLowerCase()) {
+    return true;
+  }
+  const yCand = extractStartYear(candidate.periode);
+  const yPrim = extractStartYear(primary.periode);
+  return yCand < 9999 && yCand === yPrim;
+}
+
 /**
  * Bepaalt op basis van de officiële RDW-ankers (datumEersteTenaamstellingInNL & datumTenaamstelling)
  * en reeds ingediende eigendomsclaims welke tijdslots geclaimd zijn en welke nog openstaan.
@@ -84,7 +106,7 @@ export function resolveOwnerSlots(
       null;
 
     const remaining = owners
-      .filter((o) => o.id !== singleClaimed?.id)
+      .filter((o) => !isDuplicateOfPrimarySlot(o, singleClaimed))
       .sort((a, b) => extractStartYear(a.periode) - extractStartYear(b.periode));
 
     return {
@@ -126,9 +148,22 @@ export function resolveOwnerSlots(
     ) ||
     null;
 
-  // 4. Alle overige geclaimde tussenliggende eigenaren chronologisch
+  // 4. Alle overige geclaimde tussenliggende eigenaren chronologisch (zonder dubbele kopieën van huidige/1e eigenaar)
+  const seenInterKeys = new Set<string>();
   const intermediateOwners = owners
-    .filter((o) => o.id !== firstClaimed?.id && o.id !== currentClaimed?.id)
+    .filter(
+      (o) =>
+        !isDuplicateOfPrimarySlot(o, firstClaimed) &&
+        !isDuplicateOfPrimarySlot(o, currentClaimed) &&
+        o.slotType !== 'huidig' &&
+        !o.isHuidig
+    )
+    .filter((o) => {
+      const key = `${(o.userId || o.naam).trim().toLowerCase()}::${o.periode.trim().toLowerCase()}`;
+      if (seenInterKeys.has(key)) return false;
+      seenInterKeys.add(key);
+      return true;
+    })
     .sort((a, b) => extractStartYear(a.periode) - extractStartYear(b.periode));
 
   const firstEndHint = huidigeTenaamstelling || (isEn ? 'transfer' : 'overschrijving');
