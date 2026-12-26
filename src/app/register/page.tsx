@@ -120,6 +120,9 @@ function RegisterContent() {
   const [onlyWithPhotos, setOnlyWithPhotos] = useState<boolean>(
     searchParams.get('fotos') === 'true'
   );
+  const [onlyVerified, setOnlyVerified] = useState<boolean>(
+    searchParams.get('geverifieerd') === 'true'
+  );
   const [page, setPage] = useState<number>(1);
 
   const [data, setData] = useState<RdwRegisterResponse | null>(null);
@@ -129,6 +132,7 @@ function RegisterContent() {
     {}
   );
   const [localVerifiedCars, setLocalVerifiedCars] = useState<RdwRegisterVehicle[]>([]);
+  const [localDocumentedCars, setLocalDocumentedCars] = useState<RdwRegisterVehicle[]>([]);
   const [localPhotoCars, setLocalPhotoCars] = useState<RdwRegisterVehicle[]>([]);
   const [scrappedList, setScrappedList] = useState<SloopMelding[]>([]);
   const [projectsMap, setProjectsMap] = useState<Record<string, ProjectMelding>>({});
@@ -183,6 +187,11 @@ function RegisterContent() {
         .filter((c) => Boolean(c.specsGeverifieerdDoorEigenaar) && !scrappedPlates.has(c.cleanKenteken))
         .map(mapLocalCarToRegisterVehicle);
       setLocalVerifiedCars(verified);
+
+      const documented = allLocal
+        .filter((c) => !c.isRdwRegisterOnly && !scrappedPlates.has(c.cleanKenteken))
+        .map(mapLocalCarToRegisterVehicle);
+      setLocalDocumentedCars(documented);
 
       const withPhotos = allLocal
         .filter((c) => Boolean(pMap[c.cleanKenteken]?.count) && !scrappedPlates.has(c.cleanKenteken))
@@ -295,6 +304,16 @@ function RegisterContent() {
     };
   }, [activeFilters, page]);
 
+  const matchingVerifiedVehicles = useMemo(() => {
+    const scrappedSet = new Set(excludedPlates);
+    return localDocumentedCars.filter(
+      (v) =>
+        !scrappedSet.has(v.cleanKenteken) &&
+        matchesRegisterFilters(v, activeFilters) &&
+        (!onlyWithPhotos || Boolean(photosMap[v.cleanKenteken]?.count))
+    );
+  }, [localDocumentedCars, excludedPlates, activeFilters, onlyWithPhotos, photosMap]);
+
   const { displayedVehicles, countDelta, apkDelta, noApkDelta } = useMemo(() => {
     const scrappedSet = new Set(excludedPlates);
     const localOverrideMap = new Map<string, RdwRegisterVehicle>();
@@ -302,6 +321,15 @@ function RegisterContent() {
       if (!scrappedSet.has(lv.cleanKenteken)) {
         localOverrideMap.set(lv.cleanKenteken, lv);
       }
+    }
+
+    if (onlyVerified) {
+      return {
+        displayedVehicles: sortRegisterVehicles(matchingVerifiedVehicles, activeFilters.sort),
+        countDelta: 0,
+        apkDelta: 0,
+        noApkDelta: 0,
+      };
     }
 
     if (onlyWithPhotos) {
@@ -374,7 +402,9 @@ function RegisterContent() {
     data,
     localVerifiedCars,
     localPhotoCars,
+    matchingVerifiedVehicles,
     activeFilters,
+    onlyVerified,
     onlyWithPhotos,
     photosMap,
     page,
@@ -393,7 +423,8 @@ function RegisterContent() {
     Boolean(bouwjaarVan) ||
     Boolean(bouwjaarTot) ||
     herkomst !== 'ALL' ||
-    onlyWithPhotos;
+    onlyWithPhotos ||
+    onlyVerified;
 
   const resetAllFilters = () => {
     setSearchInput('');
@@ -409,6 +440,7 @@ function RegisterContent() {
     setBouwjaarTot('');
     setHerkomst('ALL');
     setOnlyWithPhotos(false);
+    setOnlyVerified(false);
     setPage(1);
   };
 
@@ -417,7 +449,7 @@ function RegisterContent() {
     setIsExportingCsv(true);
     try {
       let rowsToExport: RdwRegisterVehicle[] = [];
-      if (onlyWithPhotos) {
+      if (onlyWithPhotos || onlyVerified) {
         rowsToExport = displayedVehicles;
       } else {
         const params = new URLSearchParams();
@@ -529,16 +561,32 @@ function RegisterContent() {
   };
 
   const isInitialLoad = isLoading && !data;
-  const totalCount = onlyWithPhotos
-    ? displayedVehicles.length
-    : Math.max(0, (data?.totaal ?? 0) + countDelta);
-  const apkCount = onlyWithPhotos
+  const rdwDenominator = Math.max(0, (data?.totaal ?? 0) + countDelta);
+  const isClientFilteredView = onlyWithPhotos || onlyVerified;
+  const totalCount = isClientFilteredView ? displayedVehicles.length : rdwDenominator;
+  const apkCount = isClientFilteredView
     ? displayedVehicles.filter((v) => v.apkIsGeldig).length
     : Math.max(0, (data?.metApk ?? 0) + apkDelta);
-  const noApkCount = onlyWithPhotos
+  const noApkCount = isClientFilteredView
     ? displayedVehicles.filter((v) => !v.apkIsGeldig).length
     : Math.max(0, (data?.zonderApk ?? 0) + noApkDelta);
-  const totalPages = onlyWithPhotos ? 1 : data?.totalPages ?? 1;
+  const totalPages = isClientFilteredView ? 1 : data?.totalPages ?? 1;
+
+  const verifiedCount = matchingVerifiedVehicles.length;
+  const verifiedPctNum =
+    rdwDenominator > 0 ? Math.min(100, (verifiedCount / rdwDenominator) * 100) : 0;
+  const verifiedPctDisplay =
+    verifiedCount === 0
+      ? '0%'
+      : verifiedPctNum < 10
+      ? `${verifiedPctNum.toLocaleString(numLocale, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}%`
+      : `${verifiedPctNum.toLocaleString(numLocale, {
+          minimumFractionDigits: verifiedPctNum % 1 === 0 ? 0 : 1,
+          maximumFractionDigits: 1,
+        })}%`;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-10 flex-1 w-full">
@@ -572,25 +620,67 @@ function RegisterContent() {
         </div>
 
         {/* Tellers */}
-        <div className="grid grid-cols-3 border border-neutral-800 divide-x divide-neutral-800 text-xs shrink-0">
-          <div className="px-5 py-3 space-y-0.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 border border-neutral-800 text-xs shrink-0">
+          <div className="px-4 sm:px-5 py-3 space-y-0.5 border-b sm:border-b-0 border-r border-neutral-800">
             <span className="text-neutral-500 block">{tr('Gevonden', 'Found')}</span>
             <span className="text-lg font-light text-white tabular-nums block">
               {isInitialLoad ? '—' : totalCount.toLocaleString(numLocale)}
             </span>
           </div>
-          <div className="px-5 py-3 space-y-0.5">
+          <div className="px-4 sm:px-5 py-3 space-y-0.5 border-b sm:border-b-0 sm:border-r border-neutral-800">
             <span className="text-neutral-500 block">{tr('Met APK', 'Valid MOT')}</span>
             <span className="text-lg font-light text-white tabular-nums block">
               {isInitialLoad ? '—' : apkCount.toLocaleString(numLocale)}
             </span>
           </div>
-          <div className="px-5 py-3 space-y-0.5">
+          <div className="px-4 sm:px-5 py-3 space-y-0.5 border-r border-neutral-800">
             <span className="text-neutral-500 block">{tr('Zonder APK', 'No MOT')}</span>
             <span className="text-lg font-light text-neutral-300 tabular-nums block">
               {isInitialLoad ? '—' : noApkCount.toLocaleString(numLocale)}
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyVerified((prev) => !prev);
+              setPage(1);
+            }}
+            title={tr(
+              "Klik om alleen op P80 Legacy geverifieerde auto's te tonen",
+              'Click to filter by verified cars on P80 Legacy'
+            )}
+            className={`px-4 sm:px-5 py-3 space-y-0.5 text-left transition-colors cursor-pointer ${
+              onlyVerified
+                ? 'bg-white text-neutral-950'
+                : 'hover:bg-neutral-900/60'
+            }`}
+          >
+            <span
+              className={`block ${
+                onlyVerified ? 'text-neutral-700 font-medium' : 'text-neutral-500'
+              }`}
+            >
+              {tr('Geverifieerd', 'Verified')}
+            </span>
+            <span
+              className={`text-lg font-light tabular-nums block ${
+                onlyVerified ? 'text-neutral-950 font-medium' : 'text-emerald-300'
+              }`}
+            >
+              {isInitialLoad ? '—' : verifiedPctDisplay}
+            </span>
+            <span
+              className={`text-[10px] tabular-nums block ${
+                onlyVerified ? 'text-neutral-700' : 'text-neutral-500'
+              }`}
+            >
+              {isInitialLoad
+                ? ''
+                : `${verifiedCount.toLocaleString(numLocale)} ${
+                    verifiedCount === 1 ? tr('auto', 'car') : tr("auto's", 'cars')
+                  }`}
+            </span>
+          </button>
         </div>
       </div>
 
