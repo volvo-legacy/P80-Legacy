@@ -5,12 +5,22 @@ import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/utils/adminAuth';
 const CONTACT_BUCKET = 'p80-contact-messages';
 const RECIPIENT_EMAIL = process.env.CONTACT_RECIPIENT_EMAIL || 'info@p80legacy.nl';
 
+export interface ContactReplyItem {
+  repliedAt: string;
+  subject: string;
+  body: string;
+  viaEmail: boolean;
+  viaInApp: boolean;
+}
+
 export interface ContactMessageRecord {
   id: string;
   naam: string;
   email: string;
   bericht: string;
   createdAt: string;
+  isOutgoing?: boolean;
+  replies?: ContactReplyItem[];
 }
 
 function getServerSupabase() {
@@ -155,9 +165,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Niet geautoriseerd.' }, { status: 401 });
   }
 
+  const resendConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
   const supabase = getServerSupabase();
   if (!supabase) {
-    return NextResponse.json({ messages: [] });
+    return NextResponse.json({ messages: [], resendConfigured });
   }
 
   try {
@@ -168,7 +179,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (error || !files) {
-      return NextResponse.json({ messages: [] });
+      return NextResponse.json({ messages: [], resendConfigured });
     }
 
     const jsonFiles = files.filter((f) => f.name.endsWith('.json'));
@@ -189,10 +200,10 @@ export async function GET(request: NextRequest) {
       .filter((m): m is ContactMessageRecord => m !== null)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-    return NextResponse.json({ messages });
+    return NextResponse.json({ messages, resendConfigured });
   } catch (err) {
     console.error('Contact GET error:', err);
-    return NextResponse.json({ messages: [] });
+    return NextResponse.json({ messages: [], resendConfigured });
   }
 }
 

@@ -375,8 +375,24 @@ export interface Melding {
   titel: string;
   bericht: string;
   tijd: string;
-  type: 'eigenaar' | 'foto' | 'onderhoud' | 'bijdrage' | 'claim' | 'project' | 'sloop';
+  type:
+    | 'eigenaar'
+    | 'foto'
+    | 'onderhoud'
+    | 'bijdrage'
+    | 'claim'
+    | 'project'
+    | 'sloop'
+    | 'beheer';
   gelezen: boolean;
+}
+
+export interface PersoonlijkBerichtItem {
+  id: string;
+  titel: string;
+  bericht: string;
+  tijd: string;
+  createdAt?: string;
 }
 
 export interface MeldingVoorkeuren {
@@ -419,6 +435,7 @@ export interface GebruikerProfiel {
   rol: UserRole;
   thema?: 'dark' | 'light';
   meldingVoorkeuren?: MeldingVoorkeuren;
+  persoonlijkeBerichten?: PersoonlijkBerichtItem[];
   lidSinds: string;
   volvosGehad: number;
   fotosToegevoegd: number;

@@ -21,6 +21,7 @@ import type {
   ProjectFase,
   Melding,
   MeldingVoorkeuren,
+  PersoonlijkBerichtItem,
   GebruikerProfiel,
   UserRole,
 } from '../types/volvo.ts';
@@ -139,17 +140,20 @@ export async function updateMemberRoleInSupabase(
   }
 }
 
-const NOTIF_PREFS_PREFIX = '__notif_prefs_v1:';
+export const NOTIF_PREFS_PREFIX = '__notif_prefs_v1:';
+export const INBOX_MSG_PREFIX = '__inbox_msg_v1:';
 
 export function extractNotifPrefsFromReadIds(rawIds: unknown): {
   gelezenMeldingIds: string[];
   meldingVoorkeuren?: MeldingVoorkeuren;
+  persoonlijkeBerichten: PersoonlijkBerichtItem[];
 } {
   if (!Array.isArray(rawIds)) {
-    return { gelezenMeldingIds: [] };
+    return { gelezenMeldingIds: [], persoonlijkeBerichten: [] };
   }
   const cleanReadIds: string[] = [];
   let parsedPrefs: MeldingVoorkeuren | undefined;
+  const inboxMap = new Map<string, PersoonlijkBerichtItem>();
 
   for (const item of rawIds) {
     if (typeof item !== 'string') continue;
@@ -160,30 +164,59 @@ export function extractNotifPrefsFromReadIds(rawIds: unknown): {
       } catch {
         // negeer ongeldige JSON
       }
+    } else if (item.startsWith(INBOX_MSG_PREFIX)) {
+      try {
+        const msg = JSON.parse(item.slice(INBOX_MSG_PREFIX.length)) as PersoonlijkBerichtItem;
+        if (msg && msg.id && msg.bericht) {
+          inboxMap.set(msg.id, msg);
+        }
+      } catch {
+        // negeer ongeldige JSON
+      }
     } else {
       cleanReadIds.push(item);
     }
   }
 
+  const persoonlijkeBerichten = Array.from(inboxMap.values()).sort((a, b) =>
+    String(b.createdAt || b.id).localeCompare(String(a.createdAt || a.id))
+  );
+
   return {
     gelezenMeldingIds: cleanReadIds,
     meldingVoorkeuren: parsedPrefs,
+    persoonlijkeBerichten,
   };
 }
 
 export function encodeNotifPrefsIntoReadIds(
   readIds: string[],
-  prefs?: MeldingVoorkeuren
+  prefs?: MeldingVoorkeuren,
+  inboxMessages?: PersoonlijkBerichtItem[]
 ): string[] {
-  const cleaned = readIds.filter((id) => typeof id === 'string' && !id.startsWith(NOTIF_PREFS_PREFIX));
-  if (!prefs) return cleaned;
-  return [...cleaned, `${NOTIF_PREFS_PREFIX}${JSON.stringify(normalizeMeldingVoorkeuren(prefs))}`];
+  const cleaned = readIds.filter(
+    (id) =>
+      typeof id === 'string' &&
+      !id.startsWith(NOTIF_PREFS_PREFIX) &&
+      !id.startsWith(INBOX_MSG_PREFIX)
+  );
+  const result = [...cleaned];
+  if (prefs) {
+    result.push(`${NOTIF_PREFS_PREFIX}${JSON.stringify(normalizeMeldingVoorkeuren(prefs))}`);
+  }
+  if (Array.isArray(inboxMessages)) {
+    for (const msg of inboxMessages.slice(0, 50)) {
+      if (msg && msg.id && msg.bericht) {
+        result.push(`${INBOX_MSG_PREFIX}${JSON.stringify(msg)}`);
+      }
+    }
+  }
+  return result;
 }
 
 function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePayload {
-  const { gelezenMeldingIds, meldingVoorkeuren } = extractNotifPrefsFromReadIds(
-    row.gelezen_melding_ids
-  );
+  const { gelezenMeldingIds, meldingVoorkeuren, persoonlijkeBerichten } =
+    extractNotifPrefsFromReadIds(row.gelezen_melding_ids);
   const profile: GebruikerProfiel = {
     id: String(row.id || ''),
     email: row.email ? String(row.email).toLowerCase().trim() : undefined,
@@ -191,6 +224,7 @@ function mapProfileRowToGebruiker(row: Record<string, unknown>): CloudProfilePay
     rol: (row.rol as UserRole) || 'Lid',
     thema: row.thema === 'light' || row.thema === 'dark' ? row.thema : undefined,
     meldingVoorkeuren,
+    ...(persoonlijkeBerichten.length > 0 ? { persoonlijkeBerichten } : {}),
     lidSinds: String(row.lid_sinds || new Date().getFullYear()),
     volvosGehad: Number(row.volvos_gehad) || 0,
     fotosToegevoegd: Number(row.fotos_toegevoegd) || 0,
@@ -320,7 +354,8 @@ export async function syncProfileToSupabase(
     if (gelezenMeldingIds !== undefined) {
       rowPayload.gelezen_melding_ids = encodeNotifPrefsIntoReadIds(
         gelezenMeldingIds,
-        profile.meldingVoorkeuren
+        profile.meldingVoorkeuren,
+        profile.persoonlijkeBerichten
       );
     }
 

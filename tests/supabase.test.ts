@@ -397,4 +397,52 @@ describe('Supabase Client & Media Fallback', () => {
 
     await VolvoStore.logoutUser();
   });
+
+  it('delivers private admin replies into the target member account notifications even when public categories are muted', async () => {
+    await VolvoStore.registerUser({
+      naam: 'Ontvanger Lid',
+      email: 'ontvanger@example.com',
+      password: 'veilig-wachtwoord',
+    });
+
+    // Zelfs als het lid alle algemene meldingen uitzet:
+    VolvoStore.updateNotificationPreferences({
+      bereik: 'gevolgd',
+      claims: false,
+      bijdragen: false,
+      onderhoud: false,
+      projecten: false,
+      sloop: false,
+    });
+
+    const personalMsgs = [
+      {
+        id: 'adm-test-1',
+        titel: 'Re: Je bericht op P80 Legacy',
+        bericht: 'Hoi! Ik heb je e-mailadres zojuist voor je aangepast.',
+        tijd: '27-12-2026',
+      },
+    ];
+
+    // Round-trip via gelezen_melding_ids codering
+    const encoded = encodeNotifPrefsIntoReadIds(
+      ['notif-old'],
+      VolvoStore.getNotificationPreferences(),
+      personalMsgs
+    );
+    const decoded = extractNotifPrefsFromReadIds(encoded);
+    assert.equal(decoded.persoonlijkeBerichten.length, 1);
+    assert.equal(decoded.persoonlijkeBerichten[0].id, 'adm-test-1');
+
+    VolvoStore.updateUserProfile({ persoonlijkeBerichten: decoded.persoonlijkeBerichten });
+    const visibleNotifs = VolvoStore.getNotifications();
+    assert.equal(visibleNotifs.length, 1);
+    assert.equal(visibleNotifs[0].type, 'beheer');
+    assert.equal(visibleNotifs[0].gelezen, false);
+
+    VolvoStore.markNotificationRead('adm-test-1');
+    assert.equal(VolvoStore.getNotifications()[0].gelezen, true);
+
+    await VolvoStore.logoutUser();
+  });
 });

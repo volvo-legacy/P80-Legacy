@@ -960,7 +960,18 @@ export const VolvoStore = {
       }
     }
 
-    return raw
+    const personalInboxNotifs: Melding[] = (currentUser?.persoonlijkeBerichten || []).map((pm) => ({
+      id: pm.id,
+      kenteken: '',
+      autoModel: 'P80 Legacy Beheer',
+      titel: pm.titel || 'Persoonlijk bericht van Beheer',
+      bericht: pm.bericht,
+      tijd: pm.tijd || 'Recent',
+      type: 'beheer',
+      gelezen: readIds.has(pm.id),
+    }));
+
+    const publicNotifs = raw
       .filter((n) => {
         if (n.type === 'foto') return false;
         if (allowedPlates && !allowedPlates.has(cleanKenteken(n.kenteken))) {
@@ -974,6 +985,8 @@ export const VolvoStore = {
         return true;
       })
       .map((n) => (readIds.has(n.id) ? { ...n, gelezen: true } : n));
+
+    return [...personalInboxNotifs, ...publicNotifs];
   },
 
   getCurrentUser(): GebruikerProfiel | null {
@@ -1529,14 +1542,17 @@ export const VolvoStore = {
 
   markAllNotificationsRead(): void {
     const notifs = safeGet<Melding[]>(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
+    const current = this.getCurrentUser();
+    const inboxIds = (current?.persoonlijkeBerichten || []).map((m) => m.id);
     const readIds = safeGet<string[]>(STORAGE_KEYS.READ_NOTIF_IDS, []);
-    const nextReadIds = Array.from(new Set([...readIds, ...notifs.map((n) => n.id)]));
+    const nextReadIds = Array.from(
+      new Set([...readIds, ...notifs.map((n) => n.id), ...inboxIds])
+    );
     safeSetSilent(STORAGE_KEYS.READ_NOTIF_IDS, nextReadIds);
 
     const updated = notifs.map((n) => ({ ...n, gelezen: true }));
     safeSet(STORAGE_KEYS.NOTIFICATIONS, updated);
 
-    const current = this.getCurrentUser();
     if (current) {
       syncProfileToSupabase(current, nextReadIds).catch(() => {});
     }

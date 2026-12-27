@@ -29,6 +29,7 @@ export default function MeldingenPage() {
     claim: tr('Claim', 'Claim'),
     project: tr('Projectauto', 'Project car'),
     sloop: tr('Sloopmelding', 'Scrapped'),
+    beheer: tr('Bericht van Beheer', 'Message from Admin'),
   };
 
   const load = () => {
@@ -203,19 +204,28 @@ export default function MeldingenPage() {
         <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
           {filteredNotifs.map((n) => {
             const clean = cleanKenteken(n.kenteken);
+            const isAdminDirect = n.type === 'beheer';
             return (
               <li
                 key={n.id}
-                className="py-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-start md:items-center"
+                className={`py-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-start md:items-center ${
+                  isAdminDirect && !n.gelezen ? 'bg-neutral-900/40 px-4 rounded-sm my-1' : ''
+                }`}
               >
                 <div className="md:col-span-3 space-y-1">
                   <div className="flex items-center gap-2.5">
                     {!n.gelezen && (
                       <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                     )}
-                    <Link href={`/auto/${clean}`}>
-                      <KentekenBadge kenteken={n.kenteken} size="sm" />
-                    </Link>
+                    {isAdminDirect ? (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-sm border border-neutral-700 bg-neutral-900 text-[11px] uppercase tracking-[0.14em] text-white font-medium">
+                        P80 Legacy Beheer
+                      </span>
+                    ) : (
+                      <Link href={`/auto/${clean}`}>
+                        <KentekenBadge kenteken={n.kenteken} size="sm" />
+                      </Link>
+                    )}
                   </div>
                   <div className="text-[11px] uppercase tracking-[0.14em] text-neutral-500">
                     {typeLabel[n.type]} · {tVal(n.tijd)}
@@ -224,10 +234,10 @@ export default function MeldingenPage() {
 
                 <div className="md:col-span-6 space-y-1">
                   <h3 className={`text-sm ${n.gelezen ? 'text-neutral-300' : 'text-white font-medium'}`}>
-                    {sanitizeNotificationMessage(n.titel)}
+                    {isAdminDirect ? n.titel : sanitizeNotificationMessage(n.titel)}
                   </h3>
-                  <p className="text-xs text-neutral-400 leading-relaxed">
-                    {sanitizeNotificationMessage(n.bericht)}
+                  <p className="text-xs text-neutral-400 leading-relaxed whitespace-pre-wrap">
+                    {isAdminDirect ? n.bericht : sanitizeNotificationMessage(n.bericht)}
                   </p>
                 </div>
 
@@ -236,19 +246,21 @@ export default function MeldingenPage() {
                     <button
                       type="button"
                       onClick={() => handleMarkAsRead(n.id)}
-                      className="text-neutral-500 hover:text-white transition-colors"
+                      className="text-neutral-500 hover:text-white transition-colors cursor-pointer"
                     >
                       {tr('Gelezen', 'Read')}
                     </button>
                   )}
-                  <Link
-                    href={`/auto/${clean}`}
-                    onClick={() => handleMarkAsRead(n.id)}
-                    className="inline-flex items-center gap-1 text-neutral-200 hover:text-white transition-colors"
-                  >
-                    <span>{tr('Openen', 'Open')}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+                  {!isAdminDirect && clean && (
+                    <Link
+                      href={`/auto/${clean}`}
+                      onClick={() => handleMarkAsRead(n.id)}
+                      className="inline-flex items-center gap-1 text-neutral-200 hover:text-white transition-colors"
+                    >
+                      <span>{tr('Openen', 'Open')}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
                 </div>
               </li>
             );

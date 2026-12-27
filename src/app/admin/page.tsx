@@ -93,12 +93,22 @@ Op https://p80legacy.nl vind je het live Nederlandse P80 Overlevingsregister én
 
 Staat jouw P80 er al met foto tussen? Neem een kijkje op https://p80legacy.nl`;
 
+interface ContactReplyEntry {
+  repliedAt: string;
+  subject: string;
+  body: string;
+  viaEmail: boolean;
+  viaInApp: boolean;
+}
+
 interface ContactMessageItem {
   id: string;
   naam: string;
   email: string;
   bericht: string;
   createdAt: string;
+  isOutgoing?: boolean;
+  replies?: ContactReplyEntry[];
 }
 
 interface CloudBackupItem {
@@ -151,6 +161,28 @@ export default function AdminPage() {
   const [projects, setProjects] = useState<ProjectMelding[]>([]);
   const [members, setMembers] = useState<AdminMemberRecord[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessageItem[]>([]);
+  const [resendConfigured, setResendConfigured] = useState(false);
+  const [showResendSetupHelp, setShowResendSetupHelp] = useState(false);
+  const [replyingMessageId, setReplyingMessageId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState({
+    subject: '',
+    body: '',
+    sendEmail: true,
+    sendInApp: false,
+    targetUserId: '',
+  });
+  const [isComposingNewMsg, setIsComposingNewMsg] = useState(false);
+  const [composeDraft, setComposeDraft] = useState({
+    toEmail: '',
+    toName: '',
+    targetUserId: '',
+    subject: 'Bericht van P80 Legacy Beheer',
+    body: '',
+    sendEmail: true,
+    sendInApp: false,
+  });
+  const [isSendingReply, setIsSendingReply] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [cloudBackups, setCloudBackups] = useState<CloudBackupItem[]>([]);
   const [isCreatingCloudBackup, setIsCreatingCloudBackup] = useState(false);
   const [restoringBackupName, setRestoringBackupName] = useState<string | null>(null);
@@ -340,8 +372,11 @@ export default function AdminPage() {
   const loadContactMessages = () => {
     fetch('/api/contact')
       .then((res) => (res.ok ? res.json() : { messages: [] }))
-      .then((data: { messages?: ContactMessageItem[] }) => {
+      .then((data: { messages?: ContactMessageItem[]; resendConfigured?: boolean }) => {
         setContactMessages(Array.isArray(data.messages) ? data.messages : []);
+        if (typeof data.resendConfigured === 'boolean') {
+          setResendConfigured(data.resendConfigured);
+        }
       })
       .catch(() => {});
   };
@@ -1819,6 +1854,28 @@ export default function AdminPage() {
                     </div>
 
                     <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setComposeDraft({
+                            toEmail: member.email || '',
+                            toName: member.naam || '',
+                            targetUserId: member.id || '',
+                            subject: 'Bericht van P80 Legacy Beheer',
+                            body: `Hoi ${member.naam.split(' ')[0] || member.naam},\n\n`,
+                            sendEmail: resendConfigured && Boolean(member.email),
+                            sendInApp: Boolean(member.id),
+                          });
+                          setReplyError(null);
+                          setReplyingMessageId(null);
+                          setIsComposingNewMsg(true);
+                          setActiveTab('berichten');
+                        }}
+                        className="px-3 py-2 rounded-sm border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors cursor-pointer"
+                      >
+                        {tr('Bericht', 'Message')}
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -3786,21 +3843,283 @@ export default function AdminPage() {
       {/* TAB: BERICHTEN VIA CONTACTFORMULIER */}
       {activeTab === 'berichten' && (
         <section className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-neutral-400">
-              {tr(
-                'Alle inzendingen via het contactformulier (/contact). Berichten worden daarnaast doorgestuurd naar info@p80legacy.nl.',
-                'All submissions via the contact form (/contact). Messages are also forwarded to info@p80legacy.nl.'
-              )}
-            </p>
-            <button
-              type="button"
-              onClick={loadContactMessages}
-              className="self-start sm:self-auto px-3 py-1.5 rounded-sm border border-neutral-800 hover:border-neutral-600 text-xs text-neutral-300 hover:text-white transition-colors"
-            >
-              {tr('Vernieuwen', 'Refresh')}
-            </button>
+          {/* Statusbalk Uitgaande E-mail + Actieknoppen */}
+          <div className="border border-neutral-800 bg-neutral-950 p-4 sm:p-5 rounded-sm space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="uppercase tracking-[0.14em] text-neutral-500">
+                    {tr('Uitgaande e-mail vanaf info@p80legacy.nl', 'Outbound email from info@p80legacy.nl')}
+                  </span>
+                  {resendConfigured ? (
+                    <span className="px-2 py-0.5 rounded-sm border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-[11px]">
+                      {tr('Actief (Resend gekoppeld)', 'Active (Resend connected)')}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-sm border border-amber-800 bg-amber-950/30 text-amber-200 text-[11px]">
+                      {tr('Alleen P80-accountberichten actief (Resend optioneel)', 'In-app messages active (Resend optional)')}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-neutral-400 leading-relaxed">
+                  {resendConfigured
+                    ? tr(
+                        'Antwoorden worden rechtstreeks verzonden namens P80 Legacy <info@p80legacy.nl> én kunnen voor leden ook in hun P80-account getoond worden.',
+                        'Replies are sent directly from P80 Legacy <info@p80legacy.nl> and can also be delivered into registered members’ P80 accounts.'
+                      )
+                    : tr(
+                        'Geregistreerde leden kun je nú al direct een persoonlijk bericht sturen in hun P80-account. Wil je ook echte e-mails versturen vanaf info@p80legacy.nl? Koppel dan gratis Resend.',
+                        'You can message registered members directly inside their P80 account right now. Connect free Resend to also send emails from info@p80legacy.nl.'
+                      )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
+                {!resendConfigured && (
+                  <button
+                    type="button"
+                    onClick={() => setShowResendSetupHelp((prev) => !prev)}
+                    className="px-3 py-2 rounded-sm border border-neutral-700 hover:border-white text-neutral-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showResendSetupHelp
+                      ? tr('Uitleg sluiten', 'Hide setup guide')
+                      : tr('Hoe koppel ik info@p80legacy.nl?', 'How to connect info@p80legacy.nl?')}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyingMessageId(null);
+                    setReplyError(null);
+                    setComposeDraft({
+                      toEmail: '',
+                      toName: '',
+                      targetUserId: '',
+                      subject: 'Bericht van P80 Legacy Beheer',
+                      body: '',
+                      sendEmail: resendConfigured,
+                      sendInApp: !resendConfigured,
+                    });
+                    setIsComposingNewMsg((prev) => !prev);
+                  }}
+                  className="px-3.5 py-2 rounded-sm bg-white hover:bg-neutral-200 text-neutral-950 font-medium transition-colors cursor-pointer"
+                >
+                  {isComposingNewMsg
+                    ? tr('Opstellen sluiten', 'Close composer')
+                    : tr('Nieuw bericht opstellen', 'Compose new message')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={loadContactMessages}
+                  className="px-3 py-2 rounded-sm border border-neutral-800 hover:border-neutral-600 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  {tr('Vernieuwen', 'Refresh')}
+                </button>
+              </div>
+            </div>
+
+            {showResendSetupHelp && !resendConfigured && (
+              <div className="border-t border-neutral-800 pt-4 text-xs text-neutral-300 space-y-2 leading-relaxed">
+                <div className="font-medium text-white">
+                  Gratis uitgaande e-mail vanaf info@p80legacy.nl instellen (3 minuten, € 0/mnd):
+                </div>
+                <ol className="list-decimal list-inside space-y-1 text-neutral-400">
+                  <li>
+                    Maak een gratis account op <strong className="text-neutral-200">resend.com</strong> (tot 3.000 mails per maand gratis) en voeg bij <em>Domains</em> jouw domein <code className="text-neutral-200">p80legacy.nl</code> toe (regio <em>EU / Ireland</em>).
+                  </li>
+                  <li>
+                    Voeg de getoonde DKIM/send-regels toe in je <strong className="text-neutral-200">TransIP DNS</strong> (je bestaande e-maildoorstuurservice op <code className="text-neutral-200">mx.transip.email</code> blijft gewoon intact!).
+                  </li>
+                  <li>
+                    Maak in Resend een <em>API Key</em> aan en voeg die in <strong className="text-neutral-200">Vercel → Settings → Environment Variables</strong> toe als <code className="text-white font-mono">RESEND_API_KEY</code> (en klik eenmalig op Redeploy). Daarna springt deze balk automatisch op groen!
+                  </li>
+                </ol>
+              </div>
+            )}
           </div>
+
+          {/* Nieuw los bericht opstellen vanuit Beheer */}
+          {isComposingNewMsg && (
+            <div className="border border-neutral-700 bg-neutral-900/50 p-5 rounded-sm space-y-4 text-xs">
+              <div className="text-sm font-medium text-white">
+                {tr('Nieuw bericht sturen vanuit P80 Legacy Beheer', 'Send new message from P80 Legacy Admin')}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="block text-neutral-400">
+                    {tr('Kies geregistreerd lid (optioneel)', 'Pick registered member (optional)')}
+                  </label>
+                  <select
+                    value={composeDraft.targetUserId}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      const found = members.find((m) => m.id === uid);
+                      setComposeDraft({
+                        ...composeDraft,
+                        targetUserId: uid,
+                        toEmail: found?.email || composeDraft.toEmail,
+                        toName: found?.naam || composeDraft.toName,
+                        sendInApp: Boolean(uid),
+                      });
+                      setReplyError(null);
+                    }}
+                    className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                  >
+                    <option value="">
+                      {tr('— Of typ handmatig een e-mailadres —', '— Or enter any email manually —')}
+                    </option>
+                    {members.map((m) => (
+                      <option key={m.id || m.email} value={m.id}>
+                        {m.naam} {m.email ? `(${m.email})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-neutral-400">
+                    {tr('Ontvanger e-mailadres', 'Recipient email')}
+                  </label>
+                  <input
+                    type="email"
+                    value={composeDraft.toEmail}
+                    onChange={(e) => {
+                      const em = e.target.value;
+                      const matched = members.find(
+                        (m) => m.email && m.email.toLowerCase() === em.trim().toLowerCase()
+                      );
+                      setComposeDraft({
+                        ...composeDraft,
+                        toEmail: em,
+                        toName: matched?.naam || composeDraft.toName,
+                        targetUserId: matched?.id || composeDraft.targetUserId,
+                        sendInApp: matched?.id ? true : composeDraft.sendInApp,
+                      });
+                      setReplyError(null);
+                    }}
+                    placeholder="ontvanger@voorbeeld.nl"
+                    className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-neutral-400">
+                    {tr('Onderwerp', 'Subject')}
+                  </label>
+                  <input
+                    type="text"
+                    value={composeDraft.subject}
+                    onChange={(e) => setComposeDraft({ ...composeDraft, subject: e.target.value })}
+                    className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-neutral-400">
+                  {tr('Jouw bericht', 'Your message')}
+                </label>
+                <textarea
+                  rows={4}
+                  value={composeDraft.body}
+                  onChange={(e) => setComposeDraft({ ...composeDraft, body: e.target.value })}
+                  placeholder={tr('Typ hier je bericht namens P80 Legacy...', 'Type your message on behalf of P80 Legacy...')}
+                  className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm leading-relaxed"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-5 pt-1">
+                <label className={`inline-flex items-center gap-2 ${resendConfigured ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500'}`}>
+                  <input
+                    type="checkbox"
+                    checked={composeDraft.sendEmail && resendConfigured}
+                    disabled={!resendConfigured}
+                    onChange={(e) => setComposeDraft({ ...composeDraft, sendEmail: e.target.checked })}
+                  />
+                  <span>
+                    {tr('Verstuur per e-mail vanaf info@p80legacy.nl', 'Send via email from info@p80legacy.nl')}
+                  </span>
+                </label>
+
+                <label className={`inline-flex items-center gap-2 ${composeDraft.targetUserId ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500'}`}>
+                  <input
+                    type="checkbox"
+                    checked={composeDraft.sendInApp && Boolean(composeDraft.targetUserId)}
+                    disabled={!composeDraft.targetUserId}
+                    onChange={(e) => setComposeDraft({ ...composeDraft, sendInApp: e.target.checked })}
+                  />
+                  <span>
+                    {composeDraft.targetUserId
+                      ? tr('Stuur als persoonlijk bericht in P80-account (Meldingen)', 'Deliver into member P80 account (Notifications)')
+                      : tr('Geen gekoppeld P80-account geselecteerd', 'No linked P80 member selected')}
+                  </span>
+                </label>
+              </div>
+
+              {replyError && (
+                <p className="text-rose-300 border border-rose-900 bg-rose-950/40 px-3 py-2 rounded-sm">
+                  {replyError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isSendingReply || !composeDraft.body.trim()}
+                  onClick={async () => {
+                    setIsSendingReply(true);
+                    setReplyError(null);
+                    try {
+                      const res = await fetch('/api/admin/reply', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          toEmail: composeDraft.toEmail,
+                          toName: composeDraft.toName,
+                          targetUserId: composeDraft.targetUserId || undefined,
+                          subject: composeDraft.subject,
+                          replyBody: composeDraft.body,
+                          sendEmail: composeDraft.sendEmail && resendConfigured,
+                          sendInApp: composeDraft.sendInApp && Boolean(composeDraft.targetUserId),
+                        }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok || !data.ok) {
+                        setReplyError(data.error || 'Versturen mislukt.');
+                        return;
+                      }
+                      setIsComposingNewMsg(false);
+                      loadContactMessages();
+                      showNotice(
+                        tr('Bericht succesvol verzonden!', 'Message sent successfully!')
+                      );
+                    } catch {
+                      setReplyError('Netwerkfout bij versturen.');
+                    } finally {
+                      setIsSendingReply(false);
+                    }
+                  }}
+                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {isSendingReply ? tr('Versturen...', 'Sending...') : tr('Bericht versturen', 'Send message')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsComposingNewMsg(false);
+                    setReplyError(null);
+                  }}
+                  className="text-neutral-400 hover:text-white px-3 py-2 cursor-pointer"
+                >
+                  {tr('Annuleren', 'Cancel')}
+                </button>
+              </div>
+            </div>
+          )}
 
           {contactMessages.length === 0 ? (
             <p className="py-12 border-y border-neutral-800 text-sm text-neutral-500">
@@ -3808,54 +4127,296 @@ export default function AdminPage() {
             </p>
           ) : (
             <div className="divide-y divide-neutral-800 border-y border-neutral-800">
-              {contactMessages.map((msg) => (
-                <div key={msg.id} className="py-5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="text-sm text-white font-medium">{msg.naam}</div>
-                      <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-2">
-                        <a
-                          href={`mailto:${msg.email}?subject=${encodeURIComponent('Re: Je bericht op P80 Legacy')}`}
-                          className="underline underline-offset-4 hover:text-white font-mono"
+              {contactMessages.map((msg) => {
+                const matchedMember =
+                  members.find(
+                    (m) => m.email && msg.email && m.email.toLowerCase() === msg.email.toLowerCase()
+                  ) ||
+                  members.find(
+                    (m) => m.naam.trim().toLowerCase() === msg.naam.trim().toLowerCase()
+                  );
+                const isReplyingHere = replyingMessageId === msg.id;
+                const repliesList = Array.isArray(msg.replies) ? msg.replies : [];
+
+                return (
+                  <div key={msg.id} className="py-5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm text-white font-medium">{msg.naam}</span>
+                          {repliesList.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-sm border border-emerald-800 bg-emerald-950/40 text-emerald-300 text-[11px]">
+                              {tr('Beantwoord', 'Replied')} ({repliesList.length}×)
+                            </span>
+                          )}
+                          {matchedMember && (
+                            <span className="px-2 py-0.5 rounded-sm border border-neutral-700 bg-neutral-900 text-neutral-300 text-[11px]">
+                              {tr('Lid op P80 Legacy:', 'P80 Member:')} {matchedMember.naam}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-2">
+                          <span className="font-mono">{msg.email}</span>
+                          <span>·</span>
+                          <span>{new Date(msg.createdAt).toLocaleString('nl-NL')}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isReplyingHere) {
+                              setReplyingMessageId(null);
+                              setReplyError(null);
+                            } else {
+                              setIsComposingNewMsg(false);
+                              setReplyingMessageId(msg.id);
+                              setReplyDraft({
+                                subject: 'Re: Je bericht op P80 Legacy',
+                                body: `Hoi ${msg.naam.split(' ')[0] || msg.naam},\n\n`,
+                                sendEmail: resendConfigured && msg.email.includes('@'),
+                                sendInApp: Boolean(matchedMember?.id),
+                                targetUserId: matchedMember?.id || '',
+                              });
+                              setReplyError(null);
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-sm font-medium transition-colors cursor-pointer ${
+                            isReplyingHere
+                              ? 'border border-white text-white'
+                              : 'bg-white hover:bg-neutral-200 text-neutral-950'
+                          }`}
                         >
-                          {msg.email}
-                        </a>
-                        <span>·</span>
-                        <span>{new Date(msg.createdAt).toLocaleString('nl-NL')}</span>
+                          {isReplyingHere ? tr('Sluiten', 'Close') : tr('Beantwoorden', 'Reply')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(
+                              `/api/contact?id=${encodeURIComponent(msg.id)}`,
+                              { method: 'DELETE' }
+                            );
+                            if (res.ok) {
+                              setContactMessages((prev) => prev.filter((m) => m.id !== msg.id));
+                              showNotice(tr('Bericht verwijderd.', 'Message deleted.'));
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors cursor-pointer"
+                        >
+                          {tr('Verwijderen', 'Delete')}
+                        </button>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs">
-                      <a
-                        href={`mailto:${msg.email}?subject=${encodeURIComponent('Re: Je bericht op P80 Legacy')}`}
-                        className="px-3 py-1.5 rounded-sm bg-white hover:bg-neutral-200 text-neutral-950 font-medium transition-colors"
-                      >
-                        {tr('Beantwoorden', 'Reply')}
-                      </a>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const res = await fetch(
-                            `/api/contact?id=${encodeURIComponent(msg.id)}`,
-                            { method: 'DELETE' }
-                          );
-                          if (res.ok) {
-                            setContactMessages((prev) => prev.filter((m) => m.id !== msg.id));
-                            showNotice(tr('Bericht verwijderd.', 'Message deleted.'));
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-sm border border-neutral-800 text-neutral-400 hover:text-rose-300 hover:border-rose-900 transition-colors"
-                      >
-                        {tr('Verwijderen', 'Delete')}
-                      </button>
-                    </div>
-                  </div>
+                    <p className="text-sm text-neutral-300 whitespace-pre-wrap leading-relaxed bg-neutral-900/50 border border-neutral-800/80 p-4 rounded-sm">
+                      {msg.bericht}
+                    </p>
 
-                  <p className="text-sm text-neutral-300 whitespace-pre-wrap leading-relaxed bg-neutral-900/50 border border-neutral-800/80 p-4 rounded-sm">
-                    {msg.bericht}
-                  </p>
-                </div>
-              ))}
+                    {repliesList.length > 0 && (
+                      <div className="pl-4 border-l-2 border-emerald-800/70 space-y-2">
+                        {repliesList.map((rep, idx) => (
+                          <div
+                            key={`${msg.id}-rep-${idx}`}
+                            className="bg-neutral-900/30 border border-neutral-800/70 p-3.5 rounded-sm space-y-1 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-neutral-400">
+                              <span className="font-medium text-emerald-300">
+                                {tr('Jouw antwoord', 'Your reply')} · {rep.subject}
+                              </span>
+                              <span>
+                                {new Date(rep.repliedAt).toLocaleString('nl-NL')} ·{' '}
+                                {[
+                                  rep.viaEmail ? 'via info@p80legacy.nl' : null,
+                                  rep.viaInApp ? 'in P80-account' : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' + ')}
+                              </span>
+                            </div>
+                            <p className="text-neutral-200 whitespace-pre-wrap leading-relaxed pt-1">
+                              {rep.body}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {isReplyingHere && (
+                      <div className="bg-neutral-900/70 border border-neutral-700 p-4 sm:p-5 rounded-sm space-y-3.5 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-neutral-400">
+                              {tr('Onderwerp', 'Subject')}
+                            </label>
+                            <input
+                              type="text"
+                              value={replyDraft.subject}
+                              onChange={(e) =>
+                                setReplyDraft({ ...replyDraft, subject: e.target.value })
+                              }
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-neutral-400">
+                              {tr('Koppel aan P80-lid (voor accountbericht)', 'Link to P80 member (for in-app reply)')}
+                            </label>
+                            <select
+                              value={replyDraft.targetUserId}
+                              onChange={(e) => {
+                                const uid = e.target.value;
+                                setReplyDraft({
+                                  ...replyDraft,
+                                  targetUserId: uid,
+                                  sendInApp: Boolean(uid),
+                                });
+                              }}
+                              className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm"
+                            >
+                              <option value="">
+                                {tr('— Geen P80-account geselecteerd —', '— No P80 account selected —')}
+                              </option>
+                              {members.map((m) => (
+                                <option key={m.id || m.email} value={m.id}>
+                                  {m.naam} {m.email ? `(${m.email})` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-neutral-400">
+                            {tr('Jouw antwoord namens P80 Legacy', 'Your reply on behalf of P80 Legacy')}
+                          </label>
+                          <textarea
+                            rows={4}
+                            value={replyDraft.body}
+                            onChange={(e) =>
+                              setReplyDraft({ ...replyDraft, body: e.target.value })
+                            }
+                            className="w-full bg-neutral-950 border border-neutral-700 text-white px-3 py-2 rounded-sm leading-relaxed"
+                            autoFocus
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-5">
+                          <label
+                            className={`inline-flex items-center gap-2 ${
+                              resendConfigured ? 'text-neutral-200 cursor-pointer' : 'text-neutral-500'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={replyDraft.sendEmail && resendConfigured}
+                              disabled={!resendConfigured}
+                              onChange={(e) =>
+                                setReplyDraft({ ...replyDraft, sendEmail: e.target.checked })
+                              }
+                            />
+                            <span>
+                              {tr(
+                                `E-mail naar ${msg.email} (vanaf info@p80legacy.nl)`,
+                                `Email to ${msg.email} (from info@p80legacy.nl)`
+                              )}
+                            </span>
+                          </label>
+
+                          <label
+                            className={`inline-flex items-center gap-2 ${
+                              replyDraft.targetUserId
+                                ? 'text-neutral-200 cursor-pointer'
+                                : 'text-neutral-500'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={replyDraft.sendInApp && Boolean(replyDraft.targetUserId)}
+                              disabled={!replyDraft.targetUserId}
+                              onChange={(e) =>
+                                setReplyDraft({ ...replyDraft, sendInApp: e.target.checked })
+                              }
+                            />
+                            <span>
+                              {tr(
+                                'Persoonlijk bericht in P80-account (Meldingen)',
+                                'Direct message in P80 account (Notifications)'
+                              )}
+                            </span>
+                          </label>
+                        </div>
+
+                        {replyError && (
+                          <p className="text-rose-300 border border-rose-900 bg-rose-950/40 px-3 py-2 rounded-sm">
+                            {replyError}
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={isSendingReply || !replyDraft.body.trim()}
+                            onClick={async () => {
+                              setIsSendingReply(true);
+                              setReplyError(null);
+                              try {
+                                const res = await fetch('/api/admin/reply', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({
+                                    messageId: msg.id,
+                                    toEmail: msg.email,
+                                    toName: msg.naam,
+                                    targetUserId: replyDraft.targetUserId || undefined,
+                                    subject: replyDraft.subject,
+                                    replyBody: replyDraft.body,
+                                    originalMessage: msg.bericht,
+                                    sendEmail: replyDraft.sendEmail && resendConfigured,
+                                    sendInApp:
+                                      replyDraft.sendInApp && Boolean(replyDraft.targetUserId),
+                                  }),
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (!res.ok || !data.ok) {
+                                  setReplyError(data.error || 'Antwoord versturen mislukt.');
+                                  return;
+                                }
+                                setReplyingMessageId(null);
+                                loadContactMessages();
+                                showNotice(
+                                  tr('Antwoord verzonden en opgeslagen!', 'Reply sent and saved!')
+                                );
+                              } catch {
+                                setReplyError('Netwerkfout bij versturen.');
+                              } finally {
+                                setIsSendingReply(false);
+                              }
+                            }}
+                            className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {isSendingReply
+                              ? tr('Versturen...', 'Sending...')
+                              : tr('Antwoord versturen', 'Send reply')}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyingMessageId(null);
+                              setReplyError(null);
+                            }}
+                            className="text-neutral-400 hover:text-white px-3 py-2 cursor-pointer"
+                          >
+                            {tr('Annuleren', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
