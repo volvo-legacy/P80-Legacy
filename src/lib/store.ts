@@ -90,6 +90,8 @@ import {
   syncNotificationToSupabase,
   deleteRecordFromSupabase,
   purgeCarFromSupabaseByAdmin,
+  getSupabaseAccessToken,
+  refreshSupabaseAuthSession,
 } from './supabase.ts';
 import type { AdminMemberRecord } from './supabase.ts';
 
@@ -2370,6 +2372,174 @@ export const VolvoStore = {
         }
       })
       .catch(() => {});
+  },
+
+  async adminUpdateMemberAccount(input: {
+    memberId: string;
+    oldEmail: string;
+    newEmail: string;
+    newNaam: string;
+    newPassword?: string;
+  }): Promise<{ ok: boolean; error?: string; email?: string; naam?: string }> {
+    const normNewEmail = normalizeEmail(input.newEmail);
+    const normOldEmail = normalizeEmail(input.oldEmail || '');
+    const trimmedNaam = input.newNaam.trim();
+
+    if (!normNewEmail || !normNewEmail.includes('@') || !normNewEmail.includes('.')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+    if (trimmedNaam.length < 2) {
+      return { ok: false, error: 'Vul een naam van minimaal 2 tekens in.' };
+    }
+    if (input.newPassword && input.newPassword.length < 6) {
+      return { ok: false, error: 'Een nieuw wachtwoord moet minimaal 6 tekens bevatten.' };
+    }
+
+    if (isSupabaseConfigured && typeof window !== 'undefined') {
+      try {
+        const res = await fetch('/api/admin/data', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'update_member',
+            memberId: input.memberId,
+            oldEmail: normOldEmail,
+            newEmail: normNewEmail,
+            newNaam: trimmedNaam,
+            newPassword: input.newPassword || undefined,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          serviceRoleConfigured?: boolean;
+        };
+        if (!res.ok || !data.ok) {
+          return {
+            ok: false,
+            error: data.error || 'Bijwerken van account mislukt.',
+          };
+        }
+      } catch {
+        return { ok: false, error: 'Netwerkfout bij communicatie met beheerserver.' };
+      }
+    }
+
+    // Werk in-memory & lokale lijsten direct bij
+    if (inMemoryAdminMembers) {
+      inMemoryAdminMembers = inMemoryAdminMembers.map((m) =>
+        (input.memberId && m.id === input.memberId) ||
+        (normOldEmail && normalizeEmail(m.email) === normOldEmail)
+          ? { ...m, email: normNewEmail, naam: trimmedNaam }
+          : m
+      );
+    }
+
+    const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+    if (accounts.length > 0) {
+      const conflict = accounts.find(
+        (a) =>
+          a.id !== input.memberId &&
+          normalizeEmail(a.email) !== normOldEmail &&
+          normalizeEmail(a.email) === normNewEmail
+      );
+      if (conflict) {
+        return { ok: false, error: 'Er bestaat al een ander account met dit e-mailadres.' };
+      }
+      safeSetSilent(
+        STORAGE_KEYS.ACCOUNTS,
+        accounts.map((a) =>
+          a.id === input.memberId || normalizeEmail(a.email) === normOldEmail
+            ? {
+                ...a,
+                email: normNewEmail,
+                profile: { ...a.profile, email: normNewEmail, naam: trimmedNaam },
+              }
+            : a
+        )
+      );
+    }
+
+    const updateEmailOnRecords = <T extends { userId?: string; userEmail?: string }>(list: T[]) =>
+      list.map((r) =>
+        (input.memberId && r.userId === input.memberId) ||
+        (normOldEmail && r.userEmail && normalizeEmail(r.userEmail) === normOldEmail)
+          ? { ...r, userEmail: normNewEmail }
+          : r
+      );
+
+    safeSetSilent(STORAGE_KEYS.OWNERS, updateEmailOnRecords(this.getAllOwners()));
+    safeSetSilent(STORAGE_KEYS.PHOTOS, updateEmailOnRecords(this.getAllPhotos()));
+    safeSetSilent(STORAGE_KEYS.STORIES, updateEmailOnRecords(this.getAllStories()));
+    safeSetSilent(STORAGE_KEYS.MAINTENANCE, updateEmailOnRecords(this.getAllMaintenance()));
+    safeSetSilent(STORAGE_KEYS.MODS, updateEmailOnRecords(this.getAllMods()));
+    safeSetSilent(STORAGE_KEYS.DAMAGES, updateEmailOnRecords(this.getAllDamages()));
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('p80legacy_storage_updated'));
+    }
+
+    return { ok: true, email: normNewEmail, naam: trimmedNaam };
+  },
+
+  async updateMyEmail(newEmailInput: string): Promise<{ ok: boolean; error?: string }> {
+    const current = this.getCurrentUser();
+    if (!current) {
+      return { ok: false, error: 'Log eerst in om je e-mailadres te wijzigen.' };
+    }
+    const normNewEmail = normalizeEmail(newEmailInput);
+    const normOldEmail = normalizeEmail(current.email || '');
+
+    if (!normNewEmail || !normNewEmail.includes('@') || !normNewEmail.includes('.')) {
+      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+    }
+    if (normNewEmail === normOldEmail) {
+      return { ok: true };
+    }
+
+    if (isSupabaseConfigured && typeof window !== 'undefined') {
+      const token = await getSupabaseAccessToken();
+      if (!token) {
+        return { ok: false, error: 'Sessie verlopen. Log opnieuw in.' };
+      }
+      try {
+        const res = await fetch('/api/account/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ newEmail: normNewEmail }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || 'Kon e-mailadres niet bijwerken.' };
+        }
+        await refreshSupabaseAuthSession();
+      } catch {
+        return { ok: false, error: 'Netwerkfout bij het bijwerken van je e-mailadres.' };
+      }
+    } else {
+      const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+      if (accounts.some((a) => a.id !== current.id && normalizeEmail(a.email) === normNewEmail)) {
+        return { ok: false, error: 'Er bestaat al een ander account met dit e-mailadres.' };
+      }
+      safeSetSilent(
+        STORAGE_KEYS.ACCOUNTS,
+        accounts.map((a) =>
+          a.id === current.id || normalizeEmail(a.email) === normOldEmail
+            ? { ...a, email: normNewEmail, profile: { ...a.profile, email: normNewEmail } }
+            : a
+        )
+      );
+    }
+
+    safeSetSilent<ActiveUserSession>(STORAGE_KEYS.SESSION, {
+      accountId: current.id,
+      email: normNewEmail,
+    });
+    this.updateUserProfile({ email: normNewEmail });
+    return { ok: true };
   },
 
   linkContributionToAccount(

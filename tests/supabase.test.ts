@@ -351,4 +351,50 @@ describe('Supabase Client & Media Fallback', () => {
 
     await VolvoStore.logoutUser();
   });
+
+  it('allows both admin and logged-in user to fix a mistyped email while keeping claimed Volvos linked', async () => {
+    const reg = await VolvoStore.registerUser({
+      naam: 'Tikfout Gebruiker',
+      email: 'tikfout@gmal.nl',
+      password: 'veilig-wachtwoord',
+    });
+    assert.equal(reg.ok, true);
+    const userId = reg.user!.id;
+
+    VolvoStore.claimVolvo({
+      kenteken: 'JZ-BH-20',
+      naam: 'Tikfout Gebruiker',
+      periode: '2021 - heden',
+      isHuidig: true,
+      slotType: 'huidig',
+    });
+    assert.equal(VolvoStore.getUserClaimedCars().length, 1);
+
+    // 1. Gebruiker past zelf zijn eigen e-mailadres aan in /profiel
+    const selfRes = await VolvoStore.updateMyEmail('hersteld@gmail.nl');
+    assert.equal(selfRes.ok, true);
+    assert.equal(VolvoStore.getCurrentUser()?.email, 'hersteld@gmail.nl');
+    assert.equal(VolvoStore.getUserClaimedCars().length, 1);
+
+    await VolvoStore.logoutUser();
+
+    // 2. Admin past in /admin -> Leden & accounts e-mailadres en naam aan
+    const adminRes = await VolvoStore.adminUpdateMemberAccount({
+      memberId: userId,
+      oldEmail: 'hersteld@gmail.nl',
+      newEmail: 'definitief@gmail.com',
+      newNaam: 'Herstelde Naam',
+    });
+    assert.equal(adminRes.ok, true);
+
+    const loginWithNew = await VolvoStore.loginUser({
+      email: 'definitief@gmail.com',
+      password: 'veilig-wachtwoord',
+    });
+    assert.equal(loginWithNew.ok, true);
+    assert.equal(VolvoStore.getCurrentUser()?.naam, 'Herstelde Naam');
+    assert.equal(VolvoStore.getUserClaimedCars().length, 1);
+
+    await VolvoStore.logoutUser();
+  });
 });

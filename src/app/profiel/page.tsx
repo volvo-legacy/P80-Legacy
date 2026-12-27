@@ -48,9 +48,14 @@ export default function ProfielPage() {
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);
   const [forgotError, setForgotError] = useState<string | null>(null);
 
-  // Profielnaam wijzigen
+  // Profielnaam & e-mailadres wijzigen
   const [isEditingName, setIsEditingName] = useState(false);
   const [newName, setNewName] = useState('');
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState('');
+  const [isSavingEmail, setIsSavingEmail] = useState(false);
+  const [emailEditError, setEmailEditError] = useState<string | null>(null);
+  const [emailEditSuccess, setEmailEditSuccess] = useState(false);
 
   // AVG Account verwijderen
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
@@ -62,6 +67,7 @@ export default function ProfielPage() {
     setProfile(current);
     if (current) {
       setNewName(current.naam);
+      setNewEmailInput(current.email || '');
       setNotifPrefs(normalizeMeldingVoorkeuren(current.meldingVoorkeuren));
       const allCars = VolvoStore.getCars();
       const followed = allCars.filter((c) =>
@@ -160,6 +166,23 @@ export default function ProfielPage() {
     if (!newName.trim()) return;
     VolvoStore.updateUserProfile({ naam: newName.trim() });
     setIsEditingName(false);
+    load();
+  };
+
+  const handleSaveEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEmailInput.trim()) return;
+    setIsSavingEmail(true);
+    setEmailEditError(null);
+    const res = await VolvoStore.updateMyEmail(newEmailInput.trim());
+    setIsSavingEmail(false);
+    if (!res.ok) {
+      setEmailEditError(res.error || tr('Kon e-mailadres niet wijzigen.', 'Could not update email.'));
+      return;
+    }
+    setIsEditingEmail(false);
+    setEmailEditSuccess(true);
+    setTimeout(() => setEmailEditSuccess(false), 3500);
     load();
   };
 
@@ -547,10 +570,68 @@ export default function ProfielPage() {
                 </button>
               </div>
             )}
-            <p className="text-sm text-neutral-400">
-              {profile.email ? `${profile.email} · ` : ''}
-              {tr('Actief sinds', 'Member since')} {profile.lidSinds}
-            </p>
+            {isEditingEmail ? (
+              <form onSubmit={handleSaveEmail} className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="email"
+                    value={newEmailInput}
+                    onChange={(e) => {
+                      setNewEmailInput(e.target.value);
+                      if (emailEditError) setEmailEditError(null);
+                    }}
+                    placeholder="naam@voorbeeld.nl"
+                    className="bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3 py-1.5 rounded-sm text-sm font-mono focus:outline-none w-full sm:w-72"
+                    autoFocus
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSavingEmail}
+                    className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-3.5 py-1.5 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingEmail ? tr('Opslaan...', 'Saving...') : tr('Opslaan', 'Save')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingEmail(false);
+                      setEmailEditError(null);
+                      setNewEmailInput(profile.email || '');
+                    }}
+                    className="text-neutral-400 hover:text-white text-xs px-2.5 py-1.5 cursor-pointer"
+                  >
+                    {tr('Annuleren', 'Cancel')}
+                  </button>
+                </div>
+                {emailEditError && (
+                  <p className="text-xs text-rose-300">{emailEditError}</p>
+                )}
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-400">
+                <span>
+                  {profile.email ? `${profile.email} · ` : ''}
+                  {tr('Actief sinds', 'Member since')} {profile.lidSinds}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewEmailInput(profile.email || '');
+                    setEmailEditError(null);
+                    setIsEditingEmail(true);
+                  }}
+                  className="text-xs text-neutral-500 hover:text-white transition-colors cursor-pointer"
+                >
+                  {tr('E-mailadres wijzigen', 'Edit email')}
+                </button>
+                {emailEditSuccess && (
+                  <span className="text-xs text-emerald-300">
+                    {tr('E-mailadres bijgewerkt!', 'Email updated!')}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <button

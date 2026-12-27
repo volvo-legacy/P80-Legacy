@@ -656,6 +656,16 @@ export async function getSupabaseAccessToken(): Promise<string | null> {
   }
 }
 
+export async function refreshSupabaseAuthSession(): Promise<void> {
+  const client = await getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.auth.refreshSession();
+  } catch {
+    // ignore
+  }
+}
+
 export async function uploadVehicleMedia(
   rawFile: File,
   cleanKentekenStr: string

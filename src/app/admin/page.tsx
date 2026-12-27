@@ -174,6 +174,11 @@ export default function AdminPage() {
   const [showRdwOnlyCars, setShowRdwOnlyCars] = useState(false);
 
   // Inline edit states
+  const [editingMemberKey, setEditingMemberKey] = useState<string | null>(null);
+  const [memberEditDraft, setMemberEditDraft] = useState({ naam: '', email: '', password: '' });
+  const [memberEditError, setMemberEditError] = useState<string | null>(null);
+  const [isSavingMemberEdit, setIsSavingMemberEdit] = useState(false);
+
   const [linkingOwnerId, setLinkingOwnerId] = useState<string | null>(null);
   const [ownerLinkDraft, setOwnerLinkDraft] = useState({ email: '', naam: '' });
   const [ownerLinkError, setOwnerLinkError] = useState<string | null>(null);
@@ -1751,11 +1756,15 @@ export default function AdminPage() {
                     })
                   : `${tr('Lid sinds', 'Member since')} ${member.lidSinds}`;
 
+                const memberKey = member.id || member.email;
+                const isEditingMember = editingMemberKey === memberKey;
+
                 return (
                   <div
-                    key={member.id || member.email}
-                    className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center"
+                    key={memberKey}
+                    className="py-5 space-y-4"
                   >
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start lg:items-center">
                     <div className="lg:col-span-4 space-y-1">
                       <div className="text-sm text-white font-medium">{member.naam}</div>
                       {member.email && (
@@ -1809,7 +1818,32 @@ export default function AdminPage() {
                       )}
                     </div>
 
-                    <div className="lg:col-span-3 flex items-center lg:justify-end gap-2 text-xs">
+                    <div className="lg:col-span-3 flex flex-wrap items-center lg:justify-end gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isEditingMember) {
+                            setEditingMemberKey(null);
+                            setMemberEditError(null);
+                          } else {
+                            setEditingMemberKey(memberKey);
+                            setMemberEditDraft({
+                              naam: member.naam || '',
+                              email: member.email || '',
+                              password: '',
+                            });
+                            setMemberEditError(null);
+                          }
+                        }}
+                        className={`px-3 py-2 rounded-sm border transition-colors cursor-pointer ${
+                          isEditingMember
+                            ? 'bg-white text-neutral-950 border-white font-medium'
+                            : 'border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600'
+                        }`}
+                      >
+                        {tr('Bewerken', 'Edit')}
+                      </button>
+
                       <label className="text-neutral-500 sr-only">
                         {tr('Rol', 'Role')}
                       </label>
@@ -1834,6 +1868,137 @@ export default function AdminPage() {
                         <option value="Moderator">Moderator</option>
                       </select>
                     </div>
+                    </div>
+
+                    {isEditingMember && (
+                      <div className="bg-neutral-900/70 border border-neutral-800 p-4 sm:p-5 rounded-sm space-y-4 text-xs">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                          <span className="text-white font-medium">
+                            {tr(
+                              `Accountgegevens aanpassen voor ${member.naam}`,
+                              `Edit account details for ${member.naam}`
+                            )}
+                          </span>
+                          <span className="text-neutral-500">
+                            {tr(
+                              'Wijzigt direct het inlog-e-mailadres in Supabase Auth én alle gekoppelde claims/bijdragen',
+                              'Updates login email in Supabase Auth and all linked claims/contributions immediately'
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-neutral-400">
+                              {tr('Naam lid', 'Member name')}
+                            </label>
+                            <input
+                              type="text"
+                              value={memberEditDraft.naam}
+                              onChange={(e) => {
+                                setMemberEditDraft({ ...memberEditDraft, naam: e.target.value });
+                                if (memberEditError) setMemberEditError(null);
+                              }}
+                              className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3 py-2 rounded-sm focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-neutral-400">
+                              {tr('E-mailadres (login)', 'Email address (login)')}
+                            </label>
+                            <input
+                              type="email"
+                              value={memberEditDraft.email}
+                              onChange={(e) => {
+                                setMemberEditDraft({ ...memberEditDraft, email: e.target.value });
+                                if (memberEditError) setMemberEditError(null);
+                              }}
+                              placeholder="naam@voorbeeld.nl"
+                              className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3 py-2 rounded-sm font-mono focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-neutral-400">
+                              {tr(
+                                'Nieuw wachtwoord (optioneel)',
+                                'New password (optional)'
+                              )}
+                            </label>
+                            <input
+                              type="text"
+                              value={memberEditDraft.password}
+                              onChange={(e) => {
+                                setMemberEditDraft({ ...memberEditDraft, password: e.target.value });
+                                if (memberEditError) setMemberEditError(null);
+                              }}
+                              placeholder={tr(
+                                'Laat leeg om huidig wachtwoord te behouden',
+                                'Leave blank to keep current password'
+                              )}
+                              className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3 py-2 rounded-sm focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {memberEditError && (
+                          <p className="text-rose-300 border border-rose-900 bg-rose-950/40 px-3 py-2 rounded-sm">
+                            {memberEditError}
+                          </p>
+                        )}
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={isSavingMemberEdit}
+                            onClick={async () => {
+                              setIsSavingMemberEdit(true);
+                              setMemberEditError(null);
+                              const res = await VolvoStore.adminUpdateMemberAccount({
+                                memberId: member.id,
+                                oldEmail: member.email,
+                                newEmail: memberEditDraft.email,
+                                newNaam: memberEditDraft.naam,
+                                newPassword: memberEditDraft.password.trim() || undefined,
+                              });
+                              setIsSavingMemberEdit(false);
+
+                              if (!res.ok) {
+                                setMemberEditError(res.error || 'Opslaan mislukt.');
+                                return;
+                              }
+
+                              setEditingMemberKey(null);
+                              await VolvoStore.refreshMembers().catch(() => {});
+                              loadArchiveData();
+                              showNotice(
+                                tr(
+                                  `Account van ${res.naam || memberEditDraft.naam} bijgewerkt naar ${res.email || memberEditDraft.email}.`,
+                                  `Account of ${res.naam || memberEditDraft.naam} updated to ${res.email || memberEditDraft.email}.`
+                                )
+                              );
+                            }}
+                            className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {isSavingMemberEdit
+                              ? tr('Opslaan...', 'Saving...')
+                              : tr('Wijzigingen opslaan', 'Save changes')}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMemberKey(null);
+                              setMemberEditError(null);
+                            }}
+                            className="text-neutral-400 hover:text-white px-3 py-2 cursor-pointer"
+                          >
+                            {tr('Annuleren', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

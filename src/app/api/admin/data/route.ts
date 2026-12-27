@@ -5,6 +5,7 @@ import {
   purgeCarCompletelyOnServer,
   reconcileAndHealArchiveOnServer,
 } from '@/lib/serverPurgeCar';
+import { updateMemberAccountOnServer } from '@/lib/serverMemberAccount';
 
 const ALLOWED_TABLES = new Set([
   'profiles',
@@ -154,9 +155,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = (await request.json()) as {
-      action: 'upsert' | 'update' | 'delete' | 'purge_car';
+      action: 'upsert' | 'update' | 'delete' | 'purge_car' | 'update_member';
       table?: string;
       cleanKenteken?: string;
+      memberId?: string;
+      oldEmail?: string;
+      newEmail?: string;
+      newNaam?: string;
+      newPassword?: string;
       payload?: Record<string, unknown>;
       onConflict?: string;
       matchColumn?: string;
@@ -164,6 +170,25 @@ export async function POST(request: NextRequest) {
       matchColumn2?: string;
       matchValue2?: string;
     };
+
+    if (body.action === 'update_member' && body.newEmail) {
+      const res = await updateMemberAccountOnServer(supabase, {
+        userId: body.memberId,
+        oldEmail: body.oldEmail,
+        newEmail: body.newEmail,
+        newNaam: body.newNaam,
+        newPassword: body.newPassword,
+      });
+      if (!res.ok) {
+        return NextResponse.json({ error: res.error }, { status: res.status });
+      }
+      return NextResponse.json({
+        ok: true,
+        email: res.email,
+        naam: res.naam,
+        serviceRoleConfigured: true,
+      });
+    }
 
     if (body.action === 'purge_car' && body.cleanKenteken) {
       const res = await purgeCarCompletelyOnServer(supabase, body.cleanKenteken);
