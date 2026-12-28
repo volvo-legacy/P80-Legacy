@@ -525,6 +525,15 @@ export async function reconcileAndHealArchiveOnServer(
       const nextScore = calculateHistorieScore(nextStats, Boolean(row.apk_is_geldig));
       const nextRdwOnly = hasActivity ? false : Boolean(row.is_rdw_register_only);
 
+      // Controleer of een groene 850 T-5R per ongeluk nog Tropic Green in zijn label had staan
+      const isCarT5R =
+        String(row.speciale_editie || '') === 'T-5R' ||
+        /(?:^|[\s0-9\-])T[\s\-]*5[\s\-]*R\b/i.test(String(row.uitvoering || ''));
+      const isCarGreen = String(row.rdw_kleur || '').toUpperCase() === 'GROEN';
+      const isCar850 = String(row.model || '') === '850';
+      const needsGreenT5RFix =
+        isCarT5R && isCar850 && isCarGreen && String(row.kleur || '').includes('Tropic');
+
       const statsChanged =
         Number(curStats.bekendeEigenaren) !== nextStats.bekendeEigenaren ||
         Number(curStats.aantalFotos) !== nextStats.aantalFotos ||
@@ -532,18 +541,22 @@ export async function reconcileAndHealArchiveOnServer(
         Number(curStats.aantalModificaties) !== nextStats.aantalModificaties ||
         Number(curStats.aantalVerhalen) !== nextStats.aantalVerhalen ||
         curHero !== nextHero ||
-        Boolean(row.is_rdw_register_only) !== nextRdwOnly;
+        Boolean(row.is_rdw_register_only) !== nextRdwOnly ||
+        needsGreenT5RFix;
 
       if (statsChanged) {
-        await supabase
-          .from('cars')
-          .update({
-            is_rdw_register_only: nextRdwOnly,
-            hero_image: nextHero,
-            statistieken: nextStats,
-            historie_score: nextScore,
-          })
-          .eq('clean_kenteken', ck);
+        const patch: Record<string, unknown> = {
+          is_rdw_register_only: nextRdwOnly,
+          hero_image: nextHero,
+          statistieken: nextStats,
+          historie_score: nextScore,
+        };
+        if (needsGreenT5RFix) {
+          patch.kleur = 'Dark Olive Pearl · 421';
+          patch.p80_kleur_code = '421';
+          patch.kleurcode = '#14532D';
+        }
+        await supabase.from('cars').update(patch).eq('clean_kenteken', ck);
       }
     }
 
