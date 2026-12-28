@@ -63,6 +63,7 @@ export default function ProfielPage() {
   // Profielnaam & e-mailadres wijzigen
   const [isEditingName, setIsEditingName] = useState(false);
   const [newName, setNewName] = useState('');
+  const [nameEditSuccess, setNameEditSuccess] = useState(false);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [newEmailInput, setNewEmailInput] = useState('');
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
@@ -219,6 +220,8 @@ export default function ProfielPage() {
     if (!newName.trim()) return;
     VolvoStore.updateUserProfile({ naam: newName.trim() });
     setIsEditingName(false);
+    setNameEditSuccess(true);
+    setTimeout(() => setNameEditSuccess(false), 3500);
     load();
   };
 
@@ -599,43 +602,9 @@ export default function ProfielPage() {
             <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
               {tr('Profiel', 'Profile')}
             </div>
-            {isEditingName ? (
-              <form onSubmit={handleSaveName} className="flex flex-wrap items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3 py-2 rounded-sm text-lg focus:outline-none"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors"
-                >
-                  {tr('Opslaan', 'Save')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingName(false)}
-                  className="text-neutral-400 hover:text-white text-xs px-3 py-2"
-                >
-                  {tr('Annuleren', 'Cancel')}
-                </button>
-              </form>
-            ) : (
-              <div className="flex items-baseline gap-4">
-                <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-white">
-                  {profile.naam}
-                </h1>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingName(true)}
-                  className="text-xs text-neutral-500 hover:text-white transition-colors"
-                >
-                  {tr('Naam wijzigen', 'Edit name')}
-                </button>
-              </div>
-            )}
+            <h1 className="text-3xl sm:text-4xl font-light tracking-tight text-white">
+              {profile.naam}
+            </h1>
             <p className="text-sm text-neutral-400">
               {tr('Lid op P80 Legacy sinds', 'Member on P80 Legacy since')} {profile.lidSinds}
             </p>
@@ -837,125 +806,209 @@ export default function ProfielPage() {
         </div>
       </section>
 
-      {/* Account & Inlog-e-mailadres */}
-      <section className="border border-neutral-800 bg-neutral-900/30 p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
-              {tr('Inloggegevens & Account', 'Account & Login Credentials')}
-            </div>
-            <h3 className="text-base font-medium text-white">
-              {tr('E-mailadres', 'Email address')}
-            </h3>
-            <p className="text-xs text-neutral-400">
-              {tr(
-                'Dit e-mailadres gebruik je om in te loggen op P80 Legacy en blijft op openbare pagina’s altijd verborgen.',
-                'This email address is used to sign in to P80 Legacy and always remains hidden on public pages.'
-              )}
-            </p>
+      {/* Account & Inloggegevens (Naam & E-mailadres) */}
+      <section className="border border-neutral-800 bg-neutral-900/30 p-5 sm:p-6 space-y-6">
+        <div className="space-y-1">
+          <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+            {tr('Inloggegevens & Account', 'Account & Login Credentials')}
           </div>
-
-          {!isEditingEmail && (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0 self-start sm:self-auto">
-              <div className="px-3.5 py-2 rounded-sm bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200">
-                {profile.email || tr('Geen e-mailadres ingesteld', 'No email address configured')}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setNewEmailInput(profile.email || '');
-                  setConfirmPasswordInput('');
-                  setEmailEditError(null);
-                  setIsEditingEmail(true);
-                }}
-                className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors cursor-pointer"
-              >
-                {tr('E-mailadres wijzigen', 'Change email address')}
-              </button>
-            </div>
-          )}
+          <h3 className="text-base font-medium text-white">
+            {tr('Accountgegevens', 'Account Details')}
+          </h3>
+          <p className="text-xs text-neutral-400">
+            {tr(
+              'Beheer hier jouw weergavenaam en inlog-e-mailadres. Op openbare pagina’s wordt je achternaam automatisch afgekort en blijft je e-mailadres altijd verborgen.',
+              'Manage your display name and login email address. On public pages your surname is automatically abbreviated and your email remains private.'
+            )}
+          </p>
         </div>
 
-        {emailEditSuccess && (
-          <div className="p-3 bg-emerald-950/40 border border-emerald-900 text-emerald-300 text-xs rounded-sm">
-            {tr(
-              'E-mailadres succesvol bijgewerkt! Voortaan log je in met je nieuwe e-mailadres.',
-              'Email address updated successfully! You can now sign in using your new email address.'
+        <div className="divide-y divide-neutral-800 border-t border-neutral-800">
+          {/* Rij 1: Naam lid */}
+          <div className="py-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-sm font-medium text-white">
+                  {tr('Naam', 'Name')}
+                </div>
+                <div className="text-xs text-neutral-400">
+                  {tr('Wordt getoond bij jouw geclaimde auto’s, foto’s en verhalen.', 'Shown on your claimed cars, photos and stories.')}
+                </div>
+              </div>
+
+              {!isEditingName && (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0 self-start sm:self-auto">
+                  <div className="px-3.5 py-1.5 rounded-sm bg-neutral-950 border border-neutral-800 text-xs text-white font-medium">
+                    {profile.naam}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewName(profile.naam || '');
+                      setIsEditingName(true);
+                    }}
+                    className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-3.5 py-1.5 rounded-sm text-xs transition-colors cursor-pointer"
+                  >
+                    {tr('Naam wijzigen', 'Change name')}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {nameEditSuccess && (
+              <div className="p-2.5 bg-emerald-950/40 border border-emerald-900 text-emerald-300 text-xs rounded-sm">
+                {tr('Naam succesvol bijgewerkt!', 'Name updated successfully!')}
+              </div>
+            )}
+
+            {isEditingName && (
+              <form onSubmit={handleSaveName} className="space-y-3 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Volledige naam"
+                    className="bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm focus:outline-none w-full sm:w-72"
+                    autoFocus
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors cursor-pointer"
+                  >
+                    {tr('Opslaan', 'Save')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingName(false);
+                      setNewName(profile.naam || '');
+                    }}
+                    className="text-neutral-400 hover:text-white text-xs px-3 py-2 cursor-pointer"
+                  >
+                    {tr('Annuleren', 'Cancel')}
+                  </button>
+                </div>
+              </form>
             )}
           </div>
-        )}
 
-        {isEditingEmail && (
-          <form
-            onSubmit={handleSaveEmail}
-            className="border-t border-neutral-800 pt-4 space-y-4"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs text-neutral-300 font-medium">
-                  {tr('Nieuw e-mailadres (inlognaam)', 'New email address (login)')}
-                </label>
-                <input
-                  type="email"
-                  value={newEmailInput}
-                  onChange={(e) => {
-                    setNewEmailInput(e.target.value);
-                    if (emailEditError) setEmailEditError(null);
-                  }}
-                  placeholder="naam@voorbeeld.nl"
-                  className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm font-mono focus:outline-none"
-                  autoFocus
-                  required
-                />
+          {/* Rij 2: E-mailadres */}
+          <div className="py-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="text-sm font-medium text-white">
+                  {tr('E-mailadres (inlognaam)', 'Email address (login)')}
+                </div>
+                <div className="text-xs text-neutral-400">
+                  {tr('Het e-mailadres waarmee je inlogt op P80 Legacy.', 'The email address used to sign in to P80 Legacy.')}
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs text-neutral-300 font-medium">
-                  {tr('Huidig wachtwoord ter bevestiging', 'Current password to confirm')}
-                </label>
-                <input
-                  type="password"
-                  value={confirmPasswordInput}
-                  onChange={(e) => {
-                    setConfirmPasswordInput(e.target.value);
-                    if (emailEditError) setEmailEditError(null);
-                  }}
-                  placeholder="••••••••"
-                  className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm focus:outline-none"
-                  required
-                />
-              </div>
+              {!isEditingEmail && (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0 self-start sm:self-auto">
+                  <div className="px-3.5 py-1.5 rounded-sm bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200">
+                    {profile.email || tr('Geen e-mailadres ingesteld', 'No email address configured')}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewEmailInput(profile.email || '');
+                      setConfirmPasswordInput('');
+                      setEmailEditError(null);
+                      setIsEditingEmail(true);
+                    }}
+                    className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-3.5 py-1.5 rounded-sm text-xs transition-colors cursor-pointer"
+                  >
+                    {tr('E-mailadres wijzigen', 'Change email address')}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {emailEditError && (
-              <p className="text-xs text-rose-300 border border-rose-900 bg-rose-950/40 px-3.5 py-2.5 rounded-sm">
-                {emailEditError}
-              </p>
+            {emailEditSuccess && (
+              <div className="p-2.5 bg-emerald-950/40 border border-emerald-900 text-emerald-300 text-xs rounded-sm">
+                {tr(
+                  'E-mailadres succesvol bijgewerkt! Voortaan log je in met je nieuwe e-mailadres.',
+                  'Email address updated successfully! You can now sign in using your new email address.'
+                )}
+              </div>
             )}
 
-            <div className="flex items-center gap-2.5">
-              <button
-                type="submit"
-                disabled={isSavingEmail}
-                className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
+            {isEditingEmail && (
+              <form
+                onSubmit={handleSaveEmail}
+                className="space-y-4 pt-1"
               >
-                {isSavingEmail ? tr('Verifiëren...', 'Verifying...') : tr('Bevestigen & opslaan', 'Confirm & save')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditingEmail(false);
-                  setEmailEditError(null);
-                  setConfirmPasswordInput('');
-                  setNewEmailInput(profile.email || '');
-                }}
-                className="text-neutral-400 hover:text-white text-xs px-3 py-2 cursor-pointer"
-              >
-                {tr('Annuleren', 'Cancel')}
-              </button>
-            </div>
-          </form>
-        )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-xs text-neutral-300 font-medium">
+                      {tr('Nieuw e-mailadres (inlognaam)', 'New email address (login)')}
+                    </label>
+                    <input
+                      type="email"
+                      value={newEmailInput}
+                      onChange={(e) => {
+                        setNewEmailInput(e.target.value);
+                        if (emailEditError) setEmailEditError(null);
+                      }}
+                      placeholder="naam@voorbeeld.nl"
+                      className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm font-mono focus:outline-none"
+                      autoFocus
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs text-neutral-300 font-medium">
+                      {tr('Huidig wachtwoord ter bevestiging', 'Current password to confirm')}
+                    </label>
+                    <input
+                      type="password"
+                      value={confirmPasswordInput}
+                      onChange={(e) => {
+                        setConfirmPasswordInput(e.target.value);
+                        if (emailEditError) setEmailEditError(null);
+                      }}
+                      placeholder="••••••••"
+                      className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm focus:outline-none"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {emailEditError && (
+                  <p className="text-xs text-rose-300 border border-rose-900 bg-rose-950/40 px-3.5 py-2.5 rounded-sm">
+                    {emailEditError}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="submit"
+                    disabled={isSavingEmail}
+                    className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingEmail ? tr('Verifiëren...', 'Verifying...') : tr('Bevestigen & opslaan', 'Confirm & save')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingEmail(false);
+                      setEmailEditError(null);
+                      setConfirmPasswordInput('');
+                      setNewEmailInput(profile.email || '');
+                    }}
+                    className="text-neutral-400 hover:text-white text-xs px-3 py-2 cursor-pointer"
+                  >
+                    {tr('Annuleren', 'Cancel')}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Persoonlijke Voorkeuren: Weergavethema */}
