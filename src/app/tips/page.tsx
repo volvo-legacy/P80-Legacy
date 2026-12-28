@@ -32,7 +32,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              01 · {tr('Mijn RDW', 'My RDW')}
+              {tr('Mijn RDW', 'My RDW')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -94,7 +94,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              02 · {tr('Opsporing', 'Tracking')}
+              {tr('Opsporing', 'Tracking')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -163,7 +163,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              03 · {tr('Eigendom & Tijdslots', 'Ownership & Time Slots')}
+              {tr('Eigendom & Tijdslots', 'Ownership & Time Slots')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -219,7 +219,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              04 · {tr('Voertuig-check', 'Vehicle Check')}
+              {tr('Voertuig-check', 'Vehicle Check')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -275,7 +275,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              05 · {tr('Foto’s & Media', 'Photos & Media')}
+              {tr('Foto’s & Media', 'Photos & Media')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -331,7 +331,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              06 · {tr('Zuiver Register', 'Accurate Register')}
+              {tr('Zuiver Register', 'Accurate Register')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -361,7 +361,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              07 · {tr('APK-Erfgoedkluis', 'MOT Heritage Vault')}
+              {tr('APK-Erfgoedkluis', 'MOT Heritage Vault')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -417,7 +417,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              08 · {tr('Tuning & Swaps', 'Tuning & Swaps')}
+              {tr('Tuning & Swaps', 'Tuning & Swaps')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -463,7 +463,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              09 · {tr('Restauratie', 'Restoration')}
+              {tr('Restauratie', 'Restoration')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
@@ -509,7 +509,7 @@ export default function TipsPage() {
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              10 · {tr('Community Voortgang', 'Community Progress')}
+              {tr('Community Voortgang', 'Community Progress')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
