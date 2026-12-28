@@ -15,9 +15,22 @@ function getServerAdminSupabase() {
   });
 }
 
+function getServerAnonSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !anonKey) return null;
+
+  return createClient(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
 export async function POST(request: NextRequest) {
-  const supabase = getServerAdminSupabase();
-  if (!supabase) {
+  const adminSupabase = getServerAdminSupabase();
+  if (!adminSupabase) {
     return NextResponse.json(
       { error: 'Cloud accountbeheer is niet geconfigureerd.' },
       { status: 500 }
@@ -34,16 +47,53 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { data: userData, error: userErr } = await supabase.auth.getUser(bearerToken);
+    const { data: userData, error: userErr } = await adminSupabase.auth.getUser(bearerToken);
     if (userErr || !userData?.user) {
       return NextResponse.json({ error: 'Sessie verlopen. Log opnieuw in.' }, { status: 401 });
     }
 
-    const body = (await request.json().catch(() => ({}))) as { newEmail?: string };
-    const result = await updateMemberAccountOnServer(supabase, {
+    const currentEmail = (userData.user.email || '').trim().toLowerCase();
+    const body = (await request.json().catch(() => ({}))) as {
+      newEmail?: string;
+      currentPassword?: string;
+    };
+
+    const newEmail = String(body.newEmail || '').trim().toLowerCase();
+    const currentPassword = String(body.currentPassword || '');
+
+    if (!newEmail || !newEmail.includes('@') || !newEmail.includes('.')) {
+      return NextResponse.json(
+        { error: 'Vul een geldig nieuw e-mailadres in.' },
+        { status: 400 }
+      );
+    }
+
+    if (!currentPassword) {
+      return NextResponse.json(
+        { error: 'Vul je huidige wachtwoord in ter bevestiging van de wijziging.' },
+        { status: 400 }
+      );
+    }
+
+    // Controleer het huidige wachtwoord van de gebruiker
+    const anonSupabase = getServerAnonSupabase();
+    if (anonSupabase && currentEmail) {
+      const { error: verifyErr } = await anonSupabase.auth.signInWithPassword({
+        email: currentEmail,
+        password: currentPassword,
+      });
+      if (verifyErr) {
+        return NextResponse.json(
+          { error: 'Het ingevoerde huidige wachtwoord is onjuist.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    const result = await updateMemberAccountOnServer(adminSupabase, {
       userId: userData.user.id,
-      oldEmail: userData.user.email || '',
-      newEmail: String(body.newEmail || ''),
+      oldEmail: currentEmail,
+      newEmail,
     });
 
     if (!result.ok) {

@@ -53,6 +53,7 @@ export default function ProfielPage() {
   const [newName, setNewName] = useState('');
   const [isEditingEmail, setIsEditingEmail] = useState(false);
   const [newEmailInput, setNewEmailInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [isSavingEmail, setIsSavingEmail] = useState(false);
   const [emailEditError, setEmailEditError] = useState<string | null>(null);
   const [emailEditSuccess, setEmailEditSuccess] = useState(false);
@@ -68,6 +69,7 @@ export default function ProfielPage() {
     if (current) {
       setNewName(current.naam);
       setNewEmailInput(current.email || '');
+      setConfirmPasswordInput('');
       setNotifPrefs(normalizeMeldingVoorkeuren(current.meldingVoorkeuren));
       const allCars = VolvoStore.getCars();
       const followed = allCars.filter((c) =>
@@ -172,15 +174,28 @@ export default function ProfielPage() {
   const handleSaveEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmailInput.trim()) return;
+    if (!confirmPasswordInput) {
+      setEmailEditError(
+        tr(
+          'Vul je huidige wachtwoord in ter bevestiging van de wijziging.',
+          'Please enter your current password to confirm this change.'
+        )
+      );
+      return;
+    }
     setIsSavingEmail(true);
     setEmailEditError(null);
-    const res = await VolvoStore.updateMyEmail(newEmailInput.trim());
+    const res = await VolvoStore.updateMyEmail(
+      newEmailInput.trim(),
+      confirmPasswordInput
+    );
     setIsSavingEmail(false);
     if (!res.ok) {
       setEmailEditError(res.error || tr('Kon e-mailadres niet wijzigen.', 'Could not update email.'));
       return;
     }
     setIsEditingEmail(false);
+    setConfirmPasswordInput('');
     setEmailEditSuccess(true);
     setTimeout(() => setEmailEditSuccess(false), 3500);
     load();
@@ -570,68 +585,9 @@ export default function ProfielPage() {
                 </button>
               </div>
             )}
-            {isEditingEmail ? (
-              <form onSubmit={handleSaveEmail} className="space-y-2 pt-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="email"
-                    value={newEmailInput}
-                    onChange={(e) => {
-                      setNewEmailInput(e.target.value);
-                      if (emailEditError) setEmailEditError(null);
-                    }}
-                    placeholder="naam@voorbeeld.nl"
-                    className="bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3 py-1.5 rounded-sm text-sm font-mono focus:outline-none w-full sm:w-72"
-                    autoFocus
-                    required
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSavingEmail}
-                    className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-3.5 py-1.5 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    {isSavingEmail ? tr('Opslaan...', 'Saving...') : tr('Opslaan', 'Save')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditingEmail(false);
-                      setEmailEditError(null);
-                      setNewEmailInput(profile.email || '');
-                    }}
-                    className="text-neutral-400 hover:text-white text-xs px-2.5 py-1.5 cursor-pointer"
-                  >
-                    {tr('Annuleren', 'Cancel')}
-                  </button>
-                </div>
-                {emailEditError && (
-                  <p className="text-xs text-rose-300">{emailEditError}</p>
-                )}
-              </form>
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-400">
-                <span>
-                  {profile.email ? `${profile.email} · ` : ''}
-                  {tr('Actief sinds', 'Member since')} {profile.lidSinds}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewEmailInput(profile.email || '');
-                    setEmailEditError(null);
-                    setIsEditingEmail(true);
-                  }}
-                  className="text-xs text-neutral-500 hover:text-white transition-colors cursor-pointer"
-                >
-                  {tr('E-mailadres wijzigen', 'Edit email')}
-                </button>
-                {emailEditSuccess && (
-                  <span className="text-xs text-emerald-300">
-                    {tr('E-mailadres bijgewerkt!', 'Email updated!')}
-                  </span>
-                )}
-              </div>
-            )}
+            <p className="text-sm text-neutral-400">
+              {tr('Lid op P80 Legacy sinds', 'Member on P80 Legacy since')} {profile.lidSinds}
+            </p>
           </div>
 
           <button
@@ -686,6 +642,127 @@ export default function ProfielPage() {
             <div className="text-3xl font-light text-white tabular-nums">{maintenanceCount}</div>
           </Link>
         </div>
+      </section>
+
+      {/* Account & Inlog-e-mailadres */}
+      <section className="border border-neutral-800 bg-neutral-900/30 p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs uppercase tracking-[0.16em] text-neutral-500">
+              {tr('Inloggegevens & Account', 'Account & Login Credentials')}
+            </div>
+            <h3 className="text-base font-medium text-white">
+              {tr('E-mailadres', 'Email address')}
+            </h3>
+            <p className="text-xs text-neutral-400">
+              {tr(
+                'Dit e-mailadres gebruik je om in te loggen op P80 Legacy en blijft op openbare pagina’s altijd verborgen.',
+                'This email address is used to sign in to P80 Legacy and always remains hidden on public pages.'
+              )}
+            </p>
+          </div>
+
+          {!isEditingEmail && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0 self-start sm:self-auto">
+              <div className="px-3.5 py-2 rounded-sm bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-200">
+                {profile.email || tr('Geen e-mailadres ingesteld', 'No email address configured')}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewEmailInput(profile.email || '');
+                  setConfirmPasswordInput('');
+                  setEmailEditError(null);
+                  setIsEditingEmail(true);
+                }}
+                className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors cursor-pointer"
+              >
+                {tr('E-mailadres wijzigen', 'Change email address')}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {emailEditSuccess && (
+          <div className="p-3 bg-emerald-950/40 border border-emerald-900 text-emerald-300 text-xs rounded-sm">
+            {tr(
+              'E-mailadres succesvol bijgewerkt! Voortaan log je in met je nieuwe e-mailadres.',
+              'Email address updated successfully! You can now sign in using your new email address.'
+            )}
+          </div>
+        )}
+
+        {isEditingEmail && (
+          <form
+            onSubmit={handleSaveEmail}
+            className="border-t border-neutral-800 pt-4 space-y-4"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs text-neutral-300 font-medium">
+                  {tr('Nieuw e-mailadres (inlognaam)', 'New email address (login)')}
+                </label>
+                <input
+                  type="email"
+                  value={newEmailInput}
+                  onChange={(e) => {
+                    setNewEmailInput(e.target.value);
+                    if (emailEditError) setEmailEditError(null);
+                  }}
+                  placeholder="naam@voorbeeld.nl"
+                  className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm font-mono focus:outline-none"
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs text-neutral-300 font-medium">
+                  {tr('Huidig wachtwoord ter bevestiging', 'Current password to confirm')}
+                </label>
+                <input
+                  type="password"
+                  value={confirmPasswordInput}
+                  onChange={(e) => {
+                    setConfirmPasswordInput(e.target.value);
+                    if (emailEditError) setEmailEditError(null);
+                  }}
+                  placeholder="••••••••"
+                  className="w-full bg-neutral-950 border border-neutral-700 focus:border-white text-white px-3.5 py-2 rounded-sm text-sm focus:outline-none"
+                  required
+                />
+              </div>
+            </div>
+
+            {emailEditError && (
+              <p className="text-xs text-rose-300 border border-rose-900 bg-rose-950/40 px-3.5 py-2.5 rounded-sm">
+                {emailEditError}
+              </p>
+            )}
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={isSavingEmail}
+                className="bg-white hover:bg-neutral-200 text-neutral-950 font-medium px-4 py-2 rounded-sm text-xs transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {isSavingEmail ? tr('Verifiëren...', 'Verifying...') : tr('Bevestigen & opslaan', 'Confirm & save')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingEmail(false);
+                  setEmailEditError(null);
+                  setConfirmPasswordInput('');
+                  setNewEmailInput(profile.email || '');
+                }}
+                className="text-neutral-400 hover:text-white text-xs px-3 py-2 cursor-pointer"
+              >
+                {tr('Annuleren', 'Cancel')}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
 
       {/* Persoonlijke Voorkeuren: Weergavethema */}

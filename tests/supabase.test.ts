@@ -370,15 +370,20 @@ describe('Supabase Client & Media Fallback', () => {
     });
     assert.equal(VolvoStore.getUserClaimedCars().length, 1);
 
-    // 1. Gebruiker past zelf zijn eigen e-mailadres aan in /profiel
-    const selfRes = await VolvoStore.updateMyEmail('hersteld@gmail.nl');
+    // 1. Gebruiker kan e-mailadres niet wijzigen met foutief wachtwoord
+    const wrongPassRes = await VolvoStore.updateMyEmail('hersteld@gmail.nl', 'fout-wachtwoord');
+    assert.equal(wrongPassRes.ok, false);
+    assert.ok(wrongPassRes.error?.includes('onjuist') || wrongPassRes.error?.includes('wachtwoord'));
+
+    // 2. Gebruiker past zelf zijn eigen e-mailadres aan in /profiel met correct wachtwoord
+    const selfRes = await VolvoStore.updateMyEmail('hersteld@gmail.nl', 'veilig-wachtwoord');
     assert.equal(selfRes.ok, true);
     assert.equal(VolvoStore.getCurrentUser()?.email, 'hersteld@gmail.nl');
     assert.equal(VolvoStore.getUserClaimedCars().length, 1);
 
     await VolvoStore.logoutUser();
 
-    // 2. Admin past in /admin -> Leden & accounts e-mailadres en naam aan
+    // 3. Admin past in /admin -> Leden & accounts e-mailadres en naam aan (zonder oud wachtwoord nodig te hebben)
     const adminRes = await VolvoStore.adminUpdateMemberAccount({
       memberId: userId,
       oldEmail: 'hersteld@gmail.nl',

@@ -2498,7 +2498,10 @@ export const VolvoStore = {
     return { ok: true, email: normNewEmail, naam: trimmedNaam };
   },
 
-  async updateMyEmail(newEmailInput: string): Promise<{ ok: boolean; error?: string }> {
+  async updateMyEmail(
+    newEmailInput: string,
+    currentPasswordInput: string
+  ): Promise<{ ok: boolean; error?: string }> {
     const current = this.getCurrentUser();
     if (!current) {
       return { ok: false, error: 'Log eerst in om je e-mailadres te wijzigen.' };
@@ -2507,7 +2510,13 @@ export const VolvoStore = {
     const normOldEmail = normalizeEmail(current.email || '');
 
     if (!normNewEmail || !normNewEmail.includes('@') || !normNewEmail.includes('.')) {
-      return { ok: false, error: 'Vul een geldig e-mailadres in.' };
+      return { ok: false, error: 'Vul een geldig nieuw e-mailadres in.' };
+    }
+    if (!currentPasswordInput || !currentPasswordInput.trim()) {
+      return {
+        ok: false,
+        error: 'Vul je huidige wachtwoord in ter bevestiging van de wijziging.',
+      };
     }
     if (normNewEmail === normOldEmail) {
       return { ok: true };
@@ -2525,7 +2534,10 @@ export const VolvoStore = {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ newEmail: normNewEmail }),
+          body: JSON.stringify({
+            newEmail: normNewEmail,
+            currentPassword: currentPasswordInput,
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
         if (!res.ok || !data.ok) {
@@ -2537,6 +2549,14 @@ export const VolvoStore = {
       }
     } else {
       const accounts = safeGet<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+      const myAcc = accounts.find((a) => a.id === current.id);
+      if (myAcc) {
+        const { hashPasswordWithSalt } = await import('../utils/userAuth.ts');
+        const candidateHash = await hashPasswordWithSalt(currentPasswordInput, myAcc.passwordSalt);
+        if (candidateHash !== myAcc.passwordHash) {
+          return { ok: false, error: 'Het ingevoerde huidige wachtwoord is onjuist.' };
+        }
+      }
       if (accounts.some((a) => a.id !== current.id && normalizeEmail(a.email) === normNewEmail)) {
         return { ok: false, error: 'Er bestaat al een ander account met dit e-mailadres.' };
       }
