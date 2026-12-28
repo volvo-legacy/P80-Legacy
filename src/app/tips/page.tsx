@@ -20,8 +20,8 @@ export default function TipsPage() {
         </h1>
         <p className="text-sm sm:text-base text-neutral-400 max-w-2xl leading-relaxed">
           {tr(
-            'Praktische aanwijzingen om vergeten kentekens en voormalige bezitsdatums terug te halen bij de RDW, een oude Volvo terug te vinden en bij te dragen aan het archief.',
-            'Practical tips to retrieve forgotten Dutch license plates and ownership dates via RDW, track down a former Volvo, and document its history accurately.'
+            'Praktische aanwijzingen om vergeten kentekens terug te vinden bij de RDW, foto’s en swaps nauwkeurig te documenteren, het overlevingsregister te doorgronden en mee te bouwen aan het P80-erfgoed.',
+            'Practical guide to retrieve forgotten plates via RDW, accurately document photos and engine swaps, explore the survival register, and preserve P80 heritage.'
           )}
         </p>
       </header>
@@ -167,8 +167,8 @@ export default function TipsPage() {
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
-                'Hoe werken de RDW-tijdslots onder Eigenaren?',
-                'How do RDW ownership time slots work?'
+                'Hoe claim je het juiste tijdslot (Huidig vs. Voormalig)?',
+                'How to claim the right time slot (Current vs. Former)?'
               )}
             </h2>
           </div>
@@ -176,24 +176,42 @@ export default function TipsPage() {
           <div className="md:col-span-8 space-y-4 text-sm text-neutral-300 leading-relaxed">
             <p>
               {tr(
-                'Vanwege privacywetgeving (AVG) geeft de openbare RDW Open Data geen persoonsnamen of tussenliggende overschrijfdatums vrij, maar wél twee harde ijkpunten: de datum van ',
-                'Due to GDPR privacy rules, public RDW Open Data does not disclose personal names or intermediate transfer dates, but it does provide two official anchors: the date of '
-              )}
-              <strong className="text-white font-normal">
-                {tr('eerste tenaamstelling in Nederland', 'first registration in the Netherlands')}
-              </strong>{' '}
-              {tr('en de startdatum van de ', 'and the start date of the ')}
-              <strong className="text-white font-normal">
-                {tr('huidige tenaamstelling', 'current registration')}
-              </strong>
-              .
-            </p>
-            <p className="text-neutral-400">
-              {tr(
-                "Op elke auto-pagina zet P80 Legacy daarom automatisch open periodes klaar voor de 1e eigenaar en de huidige eigenaar. Heb jij de auto in een tussenliggende periode gehad? Kies dan onder het tabblad Eigenaren voor 'Voeg jouw periode toe' om jouw bezitsjaren toe te voegen aan de chronologische keten. In jouw profiel vind je al je geregistreerde auto's terug onder het vak Mijn Volvo's.",
-                'On every car page, P80 Legacy automatically prepares open slots for the 1st Dutch owner and the current owner. Owned the car in between? Choose Claim intermediate period under the Owners tab to add your years to the chronological chain. All your claimed cars appear under Claimed Volvos on your profile.'
+                'Vanwege privacywetgeving (AVG) geeft de openbare RDW Open Data geen persoonsnamen vrij, maar wél twee harde ankers: de datum van eerste tenaamstelling in Nederland en de datum van de huidige tenaamstelling.',
+                'Due to privacy rules, public RDW Open Data does not disclose names, but it does provide two official anchors: the date of first Dutch registration and the date of current registration.'
               )}
             </p>
+            <ul className="space-y-2 text-xs sm:text-sm text-neutral-400 border-l border-neutral-800 pl-4">
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Rijd je de Volvo nu nog?', 'Do you currently own the Volvo?')}
+                </strong>{' '}
+                {tr(
+                  'kies altijd voor Huidige eigenaar (staat bovenaan in het venster). De bezitsperiode wordt automatisch voor je klaargezet vanaf de officiële RDW-overschrijfdatum tot heden.',
+                  'always select Current owner (placed at the top). Your ownership period is automatically preset from your official RDW registration date to present.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Heb je hem in het verleden gereden?', 'Owned it in the past?')}
+                </strong>{' '}
+                {tr(
+                  'kies dan voor Voormalige eigenaar en vul het begin- en eindjaar in. Zo ontstaat er onder het tabblad Eigenaren een hechte chronologische keten van liefhebbers door de jaren heen.',
+                  'choose Former owner and enter the start and end years. This builds a rich chronological chain of owners through time.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Direct in je profiel:', 'Instantly in your profile:')}
+                </strong>{' '}
+                {tr(
+                  "al je geclaimde auto's verschijnen direct in je eigen profiel onder Mijn Volvo's, compleet met kentekenplaatje.",
+                  'all your claimed cars appear right away in your profile under My Volvos, complete with license plate badges.'
+                )}
+              </li>
+            </ul>
           </div>
         </article>
 
@@ -253,16 +271,16 @@ export default function TipsPage() {
           </div>
         </article>
 
-        {/* Tip 5 */}
+        {/* Tip 5: Foto's & Instagram */}
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
-              05 · {tr('Beeld & Facturen', 'Photos & Invoices')}
+              05 · {tr('Foto’s & Media', 'Photos & Media')}
             </div>
             <h2 className="text-xl font-light text-white">
               {tr(
-                "Oude foto's, onderhoud en lakcodes documenteren",
-                'Documenting period photos, maintenance and paint codes'
+                'Batch foto-upload, privacy en openbare Instagram-import',
+                'Batch photo uploads, privacy and public Instagram imports'
               )}
             </h2>
           </div>
@@ -270,51 +288,46 @@ export default function TipsPage() {
           <div className="md:col-span-8 space-y-4 text-sm text-neutral-300 leading-relaxed">
             <p>
               {tr(
-                'De waarde van een voertuigdossier groeit naarmate meerdere eigenaren hun stukje geschiedenis aanvullen:',
-                'A vehicle dossier grows more valuable as multiple owners contribute their part of its history:'
+                'Beelden wekken de historie van een P80 pas écht tot leven. P80 Legacy maakt het uploaden zo makkelijk en veilig mogelijk:',
+                'Images truly bring the story of a P80 to life. P80 Legacy keeps uploading as seamless and private as possible:'
               )}
             </p>
             <ul className="space-y-2 text-xs sm:text-sm text-neutral-400 border-l border-neutral-800 pl-4">
               <li>
                 ·{' '}
                 <strong className="text-neutral-200 font-normal">
-                  {tr("Jaartallen bij foto's:", 'Photo years:')}
+                  {tr('Batch upload (tot 12 foto’s tegelijk):', 'Batch upload (up to 12 photos at once):')}
                 </strong>{' '}
                 {tr(
-                  'vul bij het uploaden van een oude vakantiefoto of aankoopfoto het daadwerkelijke opnamejaar in (bijv. 1999 of 2006), zodat de tijdlijn en het fotoarchief chronologisch kloppen.',
-                  'when uploading an old holiday or purchase photo, enter the actual year it was taken (e.g. 1999 or 2006) so the timeline and photo archive stay in chronological order.'
+                  'sleep direct meerdere foto’s tegelijk in het uploadvenster. Je browser comprimeert ze automatisch naar haarscherpe, lichte WebP-afbeeldingen van circa 250–300 KB.',
+                  'drag multiple photos into the upload area at once. Your browser compresses them automatically into sharp, lightweight WebP files around 250–300 KB.'
                 )}
               </li>
               <li>
                 ·{' '}
                 <strong className="text-neutral-200 font-normal">
-                  {tr('Volvo lak- en motorcode op het typeplaatje:', 'Volvo VIN & paint plate under the hood:')}
+                  {tr('Automatische EXIF & GPS-verwijdering:', 'Automatic EXIF & GPS stripping:')}
                 </strong>{' '}
                 {tr(
-                  'onder de motorkap (boven de koplamp op het schutbord/slotplaat) staat op het aluminium Volvo-typeplaatje de driecijferige kleurcode — bijv. ',
-                  'under the hood (above the headlight on the slam panel / firewall) the aluminum Volvo plate lists the 3-digit paint code — e.g. '
+                  'alle gevoelige GPS-locatiecoördinaten en cameragegevens worden vóór het uploaden direct in jouw browser gewist, zodat je privacy gegarandeerd is.',
+                  'all sensitive GPS location coordinates and camera metadata are stripped right inside your browser before uploading to ensure privacy.'
                 )}
-                <span className="font-mono text-neutral-200">607</span> (Cream Yellow),{' '}
-                <span className="font-mono text-neutral-200">435</span> (Saffron Pearl),{' '}
-                <span className="font-mono text-neutral-200">441</span> (Laser Blue){' '}
-                {tr('of', 'or')} <span className="font-mono text-neutral-200">421</span> (Dark Olive
-                Pearl). {tr('Leg deze direct vast via de Voertuig-check.', 'Record it directly via the Vehicle Check.')}
               </li>
               <li>
                 ·{' '}
                 <strong className="text-neutral-200 font-normal">
-                  {tr('Groot onderhoud vastleggen:', 'Major maintenance records:')}
+                  {tr('Instagram-post importeren:', 'Importing Instagram posts:')}
                 </strong>{' '}
                 {tr(
-                  'noteer bij ingrepen zoals een distributieriem, PCV-carterventilatie of koppeling de kilometerstand en eventuele specialist/factuurreferentie.',
-                  'for major jobs such as timing belt, PCV breather system or clutch replacement, include the mileage and specialist or invoice reference.'
+                  'staat een mooie meeting- of aankoopfoto op een openbare Instagram-pagina? Plak de postlink in het tabblad Instagram en P80 Legacy haalt de foto direct op.',
+                  'is a nice meeting or purchase photo published on public Instagram? Paste the post URL in the Instagram tab to import it instantly.'
                 )}
               </li>
             </ul>
           </div>
         </article>
 
-        {/* Tip 6 */}
+        {/* Tip 6: Sloop & Demontage */}
         <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
           <div className="md:col-span-4 space-y-1.5">
             <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
@@ -337,10 +350,213 @@ export default function TipsPage() {
             </p>
             <p className="text-neutral-400">
               {tr(
-                "Het kenteken wordt daarmee direct afgestreept van de overlevingstellers, terwijl eventuele archieffoto's en herinneringen op de auto-pagina zelf bewaard blijven als digitaal monument.",
-                'The plate is immediately deducted from active survival counts, while any archive photos and memories remain preserved on its car page as a digital memorial.'
+                "Het kenteken wordt daarmee direct afgestreept van de overlevingstellers, terwijl eventuele archieffoto's en herinneringen op de auto-pagina zelf bewaard blijven als digitaal monument. Auto’s met een actieve APK kunnen overigens alleen door hun eigen geregistreerde eigenaar als gesloopt worden afgemeld.",
+                'The plate is immediately deducted from active survival counts, while any archive photos and memories remain preserved on its car page as a digital memorial. Cars with an active MOT can only be reported scrapped by their verified owner.'
               )}
             </p>
+          </div>
+        </article>
+
+        {/* Tip 7: APK-Erfgoedkluis */}
+        <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
+          <div className="md:col-span-4 space-y-1.5">
+            <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+              07 · {tr('APK-Erfgoedkluis', 'MOT Heritage Vault')}
+            </div>
+            <h2 className="text-xl font-light text-white">
+              {tr(
+                'Blijvend meerjarig APK-keuringsarchief & aandachtspunten',
+                'Permanent multi-year MOT inspection archive & advisories'
+              )}
+            </h2>
+          </div>
+
+          <div className="md:col-span-8 space-y-4 text-sm text-neutral-300 leading-relaxed">
+            <p>
+              {tr(
+                'De RDW verwijdert keuringen en aandachtspunten na circa 3 jaar onherroepelijk uit de openbare registers. Zodra een auto bovendien wordt gesloopt of geëxporteerd, wist de RDW alle keuringen direct. P80 Legacy bewaart deze keuringen voor altijd in de eigen cloud-kluis.',
+                'Dutch RDW permanently purges inspections and advisories after roughly 3 years. Furthermore, if a car is scrapped or exported, RDW removes all records immediately. P80 Legacy preserves these inspections permanently in its own cloud vault.'
+              )}
+            </p>
+            <ul className="space-y-2 text-xs sm:text-sm text-neutral-400 border-l border-neutral-800 pl-4">
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Landelijke nulmeting:', 'National baseline:')}
+                </strong>{' '}
+                {tr(
+                  'voor álle ~8.700 gekeurde P80’s in Nederland liggen ruim 23.000 keuringen en aandachtspunten veilig opgeslagen.',
+                  'over 23,000 inspections and advisories are safely archived across all ~8,700 tested P80s in the Netherlands.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Groeit jaarlijks mee:', 'Grows year after year:')}
+                </strong>{' '}
+                {tr(
+                  'elke nieuwe APK-keuring wordt automatisch aan het dossier toegevoegd. Oudere keuringen die bij de RDW verdwijnen blijven op P80 Legacy zichtbaar met het label “Bewaard in P80 Archief”.',
+                  'every new MOT inspection is automatically appended. Older inspections purged by RDW stay available on P80 Legacy with a “Preserved in P80 Archive” badge.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Aandachtspunten per onderdeel:', 'Advisories by component:')}
+                </strong>{' '}
+                {tr(
+                  'zie direct of een auto eerdere adviespunten had op bijvoorbeeld ashoezen, schokdempers, fuseekogels of olielekkage.',
+                  'see immediately whether a car received previous advisories on CV boots, shock absorbers, ball joints or oil leaks.'
+                )}
+              </li>
+            </ul>
+          </div>
+        </article>
+
+        {/* Tip 8: Modificaties, Tuning & Swaps */}
+        <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
+          <div className="md:col-span-4 space-y-1.5">
+            <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+              08 · {tr('Tuning & Swaps', 'Tuning & Swaps')}
+            </div>
+            <h2 className="text-xl font-light text-white">
+              {tr(
+                'Modificaties, handbak-swaps en V8/T6-ombouwen vastleggen',
+                'Logging modifications, manual swaps and V8/T6 builds'
+              )}
+            </h2>
+          </div>
+
+          <div className="md:col-span-8 space-y-4 text-sm text-neutral-300 leading-relaxed">
+            <p>
+              {tr(
+                'Klassieke P80’s zijn geliefde projectwagens. Van subtiele OEM+ upgrades tot extreme circuit-builds: je kunt elke technische aanpassing overzichtelijk documenteren.',
+                'Classic P80s are celebrated project platforms. From subtle OEM+ upgrades to hardcore track builds: every mechanical modification can be documented.'
+              )}
+            </p>
+            <ul className="space-y-2 text-xs sm:text-sm text-neutral-400 border-l border-neutral-800 pl-4">
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Onderdelen-categorieën:', 'Part categories:')}
+                </strong>{' '}
+                {tr(
+                  'onder Bijdrage toevoegen → Modificatie kun je upgrades categoriseren op Motor, Onderstel, Remmen, Interieur, Exterieur, Audio of Elektronica.',
+                  'under Add contribution → Modification you can categorize upgrades by Engine, Suspension, Brakes, Interior, Exterior, Audio or Electronics.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('6-bakken en motor-swaps (tot 8.500 cc en 1.500 pk):', '6-speeds and engine swaps (up to 8,500 cc and 1,500 hp):')}
+                </strong>{' '}
+                {tr(
+                  'heb je een M66 handgeschakelde 6-bak gemonteerd, een T6-blok of de befaamde 4.4 Yamaha V8 ingebouwd? In de Voertuig-check kun je de cilinderinhoud, het aantal cilinders (4, 5, 6 of 8 cilinders V8) en de versnellingsbak 1-op-1 op maat instellen.',
+                  'swapped in an M66 6-speed manual, a T6 twin-turbo inline-six or the legendary 4.4 Yamaha V8? In the Vehicle Check you can configure displacement up to 8,500 cc, cylinder count (4, 5, 6 or 8 cyl V8) and transmission accurately.'
+                )}
+              </li>
+            </ul>
+          </div>
+        </article>
+
+        {/* Tip 9: Projectauto's */}
+        <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
+          <div className="md:col-span-4 space-y-1.5">
+            <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+              09 · {tr('Restauratie', 'Restoration')}
+            </div>
+            <h2 className="text-xl font-light text-white">
+              {tr(
+                'Een geschorste P80 aanmelden als projectauto in herstel',
+                'Registering a SORN / off-road P80 as a restoration project'
+              )}
+            </h2>
+          </div>
+
+          <div className="md:col-span-8 space-y-4 text-sm text-neutral-300 leading-relaxed">
+            <p>
+              {tr(
+                'Staat jouw Volvo geschorst in de schuur voor een grondige restauratie of motorswap? Meld hem dan aan als actieve projectauto.',
+                'Is your Volvo SORN or resting in a barn for a ground-up restoration or engine swap? Register it as an active project car.'
+              )}
+            </p>
+            <ul className="space-y-2 text-xs sm:text-sm text-neutral-400 border-l border-neutral-800 pl-4">
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Projectfase en streefjaar:', 'Project phase and target year:')}
+                </strong>{' '}
+                {tr(
+                  'kies de actuele fase (zoals Demontage, Plaatwerk & spuitwerk, of Technisch herstel) en voeg eventueel een streefjaar en werkplaatsfoto toe.',
+                  'choose the current phase (e.g. Teardown, Bodywork & paint, or Mechanical overhaul) and optionally add a target year and garage photo.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Beschermd & zichtbaar in het register:', 'Protected & visible in register:')}
+                </strong>{' '}
+                {tr(
+                  'het kenteken krijgt een herkenbare oranje badge in het Overlevingsregister én is direct beschermd tegen onterechte sloopmeldingen door derden.',
+                  'the plate gains a distinct amber badge in the Survival Register and is immediately protected against unauthorized scrap reports by third parties.'
+                )}
+              </li>
+            </ul>
+          </div>
+        </article>
+
+        {/* Tip 10: Register Geverifieerd-teller */}
+        <article className="py-10 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10">
+          <div className="md:col-span-4 space-y-1.5">
+            <div className="text-xs uppercase tracking-[0.14em] text-neutral-500">
+              10 · {tr('Community Voortgang', 'Community Progress')}
+            </div>
+            <h2 className="text-xl font-light text-white">
+              {tr(
+                'De live Geverifieerd-teller in het Overlevingsregister',
+                'The live Verified counter in the Survival Register'
+              )}
+            </h2>
+          </div>
+
+          <div className="md:col-span-8 space-y-4 text-sm text-neutral-300 leading-relaxed">
+            <p>
+              {tr(
+                'Rechtsboven in het Overlevingsregister zie je naast Gevonden, Met APK en Zonder APK het live percentage Geverifieerd op P80 Legacy.',
+                'In the top right of the Survival Register you will find the live Verified percentage alongside Total Found, Valid MOT and No MOT.'
+              )}
+            </p>
+            <ul className="space-y-2 text-xs sm:text-sm text-neutral-400 border-l border-neutral-800 pl-4">
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Live percentage met twee decimalen:', 'Live two-decimal percentage:')}
+                </strong>{' '}
+                {tr(
+                  'bij elke auto die een eigenaar claimt en controleert, loopt het landelijke percentage direct zichtbaar op.',
+                  'each time an owner claims and verifies their car, the national percentage updates in real time.'
+                )}
+              </li>
+              <li>
+                ·{' '}
+                <strong className="text-neutral-200 font-normal">
+                  {tr('Eén-klik filter:', 'One-click filter:')}
+                </strong>{' '}
+                {tr(
+                  'klik op het vakje Geverifieerd om direct alle door de community vastgelegde P80’s te bekijken — inclusief foto’s, verhalen en geverifieerde specificaties.',
+                  'click the Verified box to filter down instantly to all community-documented P80s — including photos, stories and verified specs.'
+                )}
+              </li>
+            </ul>
+            <div className="pt-2">
+              <Link
+                href="/register?geverifieerd=true"
+                className="inline-flex items-center gap-1.5 text-xs text-white border-b border-white/60 hover:border-white pb-0.5 transition-colors"
+              >
+                <span>{tr('Bekijk alle geverifieerde P80’s', 'View all verified P80s')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
         </article>
       </div>
@@ -356,6 +572,12 @@ export default function TipsPage() {
             className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-4 py-2.5 rounded-sm transition-colors"
           >
             {tr('Kenteken zoeken', 'Search plate')}
+          </Link>
+          <Link
+            href="/register"
+            className="border border-neutral-800 hover:border-neutral-600 text-neutral-200 hover:text-white px-4 py-2.5 rounded-sm transition-colors"
+          >
+            {tr('Overlevingsregister', 'Survival Register')}
           </Link>
           <Link
             href="/profiel"
