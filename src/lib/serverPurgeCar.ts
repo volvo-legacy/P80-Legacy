@@ -215,6 +215,27 @@ export async function reconcileAndHealArchiveOnServer(
       }
     }
 
+    // Herstel eventueel verkeerd overgenomen kleurnaam op 850 T-5R (groene 850 T-5R is ALTIJD 421 Dark Olive Pearl, nooit Tropic Green)
+    for (const car of carsRows) {
+      const ck = cleanKenteken(String(car.clean_kenteken || car.kenteken || ''));
+      if (!ck || purgedSet.has(ck)) continue;
+      const isT5R =
+        String(car.speciale_editie || '') === 'T-5R' ||
+        /(?:^|[\s0-9\-])T[\s\-]*5[\s\-]*R\b/i.test(String(car.uitvoering || ''));
+      const isGreen = String(car.rdw_kleur || '').toUpperCase() === 'GROEN';
+      const is850 = String(car.model || '') === '850';
+      if (isT5R && is850 && isGreen && String(car.kleur || '').includes('Tropic')) {
+        await supabase
+          .from('cars')
+          .update({
+            kleur: 'Dark Olive Pearl · 421',
+            p80_kleur_code: '421',
+            kleurcode: '#14532D',
+          })
+          .eq('clean_kenteken', ck);
+      }
+    }
+
     // -------------------------------------------------------------------------
     // STAP 2: Ontdubbel per ongeluk 2× ingediende eigendomsclaims (+ tijdlijn/meldingen)
     // -------------------------------------------------------------------------

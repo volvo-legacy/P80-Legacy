@@ -530,6 +530,19 @@ describe('P80 Overlevingsregister RDW Query & Mapping', () => {
     assert.equal(matchesRegisterFilters(ownerVerified, { kleur: 'SAFFRAAN' }), false);
     assert.equal(matchesRegisterFilters(ownerVerified, { kleur: 'CODE:435' }), false);
 
+    const t5rGreenMapped = mapLocalCarToRegisterVehicle({
+      ...r6.car,
+      model: '850',
+      specialeEditie: 'T-5R',
+      uitvoering: '2.0 T-5R Stationwagen',
+      rdwKleur: 'GROEN',
+      kleur: 'Dark Olive / Tropic Green · 421 / 412',
+      p80KleurCode: undefined,
+    });
+    assert.equal(t5rGreenMapped.kleurLabel, 'Dark Olive Pearl · 421');
+    assert.equal(t5rGreenMapped.p80KleurCode, '421');
+    assert.equal(t5rGreenMapped.kleurHex, '#14532D');
+
     // Custom / overgespoten lak (bv. SP-HF-73 in "Ember black") krijgt automatisch " · custom" zonder OEM-lakcode
     const customResprayed = mapLocalCarToRegisterVehicle({
       ...r6.car,

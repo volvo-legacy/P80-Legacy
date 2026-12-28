@@ -625,10 +625,19 @@ export function getP80ColorsForRdw(rdwKleur: string): P80ColorInfo[] {
 export function getP80ColorsForVehicle(
   rdwKleur: string,
   model?: VolvoModel | string,
-  bouwjaar?: number
+  bouwjaar?: number,
+  specialEdition?: string
 ): P80ColorInfo[] {
   const byRdw = getP80ColorsForRdw(rdwKleur);
   const normModel = (model || '').toUpperCase().trim() as VolvoModel;
+  const isT5R = specialEdition === 'T-5R' || /(?:^|[\s0-9\-])T[\s\-]*5[\s\-]*R\b/i.test(specialEdition || '');
+
+  // 850 T-5R (MY1995) werd wereldwijd uitsluitend in 607 (Cream Yellow), 019 (Black Stone) en 421 (Dark Olive) geleverd
+  if (isT5R && normModel === '850') {
+    const t5rAllowedCodes = new Set(['607', '019', '421']);
+    const t5rColors = byRdw.filter((c) => t5rAllowedCodes.has(c.code));
+    if (t5rColors.length > 0) return t5rColors;
+  }
 
   const byModel = normModel
     ? byRdw.filter((c) => c.modellen.includes(normModel))

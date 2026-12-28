@@ -121,10 +121,10 @@ export function ClaimVolvoModal({
   const matchingP80Colors = useMemo(() => {
     const filterKey = currentRdwKleur || customRdwKleur;
     if (!filterKey) return [];
-    return [...getP80ColorsForVehicle(filterKey, specModel, specBouwjaar)].sort((a, b) =>
-      a.code.localeCompare(b.code)
-    );
-  }, [currentRdwKleur, customRdwKleur, specModel, specBouwjaar]);
+    return [
+      ...getP80ColorsForVehicle(filterKey, specModel, specBouwjaar, specEditie),
+    ].sort((a, b) => a.code.localeCompare(b.code));
+  }, [currentRdwKleur, customRdwKleur, specModel, specBouwjaar, specEditie]);
 
   const matchingCodeSet = useMemo(
     () => new Set(matchingP80Colors.map((c) => c.code)),

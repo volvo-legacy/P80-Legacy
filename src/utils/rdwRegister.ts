@@ -1684,12 +1684,27 @@ export function mapRdwRowToRegisterVehicle(
 }
 
 export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle {
+  const isT5RCar =
+    car.specialeEditie === 'T-5R' ||
+    hasT5RInName(car.uitvoering) ||
+    hasT5RInName(car.rdwGegevens.handelsbenaming);
+
   const resolved = resolveVehicleColor(
     String(car.rdwKleur || ''),
-    car.uitvoering,
+    [car.uitvoering, isT5RCar ? 'T-5R' : '', car.model].filter(Boolean).join(' '),
     car.model,
     car.bouwjaar
   );
+
+  // Een 850 T-5R in het groen is af fabriek 100% uitsluitend Dark Olive Pearl · 421 (nooit Tropic Green)
+  const isGreenT5R =
+    isT5RCar &&
+    car.model === '850' &&
+    String(car.rdwKleur || '').toUpperCase() === 'GROEN' &&
+    (!car.kleur || car.kleur.includes('Tropic') || !car.p80KleurCode);
+
+  const effectiveP80Code = isGreenT5R ? '421' : car.p80KleurCode;
+  const effectiveKleur = isGreenT5R ? 'Dark Olive Pearl · 421' : car.kleur;
   const ccMatch = car.rdwGegevens.cilinderinhoud.match(/\d+/);
   const cc = ccMatch ? parseInt(ccMatch[0], 10) : null;
   const rawApkDigits = car.apkGeldigTot.replace(/\D/g, '');
@@ -1738,12 +1753,12 @@ export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle 
   }
 
   const formattedKleurLabel = formatVerifiedColorDisplay(
-    car.kleur || resolved.displayName,
-    car.p80KleurCode,
+    effectiveKleur || resolved.displayName,
+    effectiveP80Code,
     car.specsGeverifieerdDoorEigenaar
   );
   const isCustomOwnerColor =
-    Boolean(car.specsGeverifieerdDoorEigenaar && !car.p80KleurCode) &&
+    Boolean(car.specsGeverifieerdDoorEigenaar && !effectiveP80Code) &&
     formattedKleurLabel.toLowerCase().includes('custom');
 
   return {
@@ -1762,12 +1777,12 @@ export function mapLocalCarToRegisterVehicle(car: VolvoCar): RdwRegisterVehicle 
     eersteKleur:
       car.specsGeverifieerdDoorEigenaar && car.rdwKleur
         ? String(car.rdwKleur).toUpperCase()
-        : car.p80KleurCode
+        : effectiveP80Code
         ? resolved.rdwKleur
         : String(car.rdwKleur || resolved.rdwKleur).toUpperCase(),
-    p80KleurCode: isCustomOwnerColor ? undefined : car.p80KleurCode || resolved.p80Kleur?.code,
+    p80KleurCode: isCustomOwnerColor ? undefined : effectiveP80Code || resolved.p80Kleur?.code,
     kleurLabel: formattedKleurLabel,
-    kleurHex: car.kleurcode || resolved.hex,
+    kleurHex: isGreenT5R ? '#14532D' : car.kleurcode || resolved.hex,
     cilinderinhoud: cc,
     aantalCilinders: car.rdwGegevens.aantalCilinders || 5,
     apkGeldigTot: formattedApk,
