@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CarFront, Camera, BookOpen, Wrench } from 'lucide-react';
 import { VolvoStore } from '@/lib/store';
 import {
   DEFAULT_MELDING_VOORKEUREN,
@@ -28,9 +29,20 @@ export default function ProfielPage() {
   const [profile, setProfile] = useState<GebruikerProfiel | null>(null);
   const [followedCars, setFollowedCars] = useState<VolvoCar[]>([]);
   const [claimedCount, setClaimedCount] = useState(0);
+  const [claimedPlatesPreview, setClaimedPlatesPreview] = useState<string[]>([]);
   const [photosCount, setPhotosCount] = useState(0);
+  const [photoUrlsPreview, setPhotoUrlsPreview] = useState<string[]>([]);
   const [storiesCount, setStoriesCount] = useState(0);
+  const [latestStoryPreview, setLatestStoryPreview] = useState<{
+    titel: string;
+    kenteken: string;
+  } | null>(null);
   const [maintenanceCount, setMaintenanceCount] = useState(0);
+  const [latestMaintPreview, setLatestMaintPreview] = useState<{
+    onderdeel: string;
+    km: number;
+    kenteken: string;
+  } | null>(null);
   const [notifPrefs, setNotifPrefs] = useState<MeldingVoorkeuren>(DEFAULT_MELDING_VOORKEUREN);
 
   // Auth formulier state
@@ -76,16 +88,55 @@ export default function ProfielPage() {
         current.gevolgdeKentekens.some((k) => cleanKenteken(k) === c.cleanKenteken)
       );
       setFollowedCars(followed);
-      setClaimedCount(VolvoStore.getUserClaimedCars().length);
-      setPhotosCount(VolvoStore.getUserPhotos().length);
-      setStoriesCount(VolvoStore.getUserStories().length);
-      setMaintenanceCount(VolvoStore.getUserMaintenance().length);
+      const userClaims = VolvoStore.getUserClaimedCars();
+      const userPhotos = VolvoStore.getUserPhotos();
+      const userStories = VolvoStore.getUserStories();
+      const userMaint = VolvoStore.getUserMaintenance();
+
+      setClaimedCount(userClaims.length);
+      const uniquePlates = Array.from(
+        new Set(userClaims.map((c) => c.car?.kenteken || c.claim.carKenteken).filter(Boolean))
+      );
+      setClaimedPlatesPreview(uniquePlates);
+
+      setPhotosCount(userPhotos.length);
+      setPhotoUrlsPreview(
+        userPhotos
+          .map((p) => p.photo.url)
+          .filter(Boolean)
+          .slice(0, 3)
+      );
+
+      setStoriesCount(userStories.length);
+      setLatestStoryPreview(
+        userStories[0]
+          ? {
+              titel: userStories[0].story.titel,
+              kenteken: userStories[0].car?.kenteken || userStories[0].story.carKenteken,
+            }
+          : null
+      );
+
+      setMaintenanceCount(userMaint.length);
+      setLatestMaintPreview(
+        userMaint[0]
+          ? {
+              onderdeel: userMaint[0].record.onderdeel,
+              km: userMaint[0].record.kilometerstand,
+              kenteken: userMaint[0].car?.kenteken || userMaint[0].record.carKenteken,
+            }
+          : null
+      );
     } else {
       setFollowedCars([]);
       setClaimedCount(0);
+      setClaimedPlatesPreview([]);
       setPhotosCount(0);
+      setPhotoUrlsPreview([]);
       setStoriesCount(0);
+      setLatestStoryPreview(null);
       setMaintenanceCount(0);
+      setLatestMaintPreview(null);
     }
   };
 
@@ -599,47 +650,189 @@ export default function ProfielPage() {
           </button>
         </div>
 
-        {/* 2. Kerncijfers */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-l border-neutral-800">
+        {/* 2. Persoonlijke Garage- & Archiefkaarten */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Kaart 1: Mijn Volvo's */}
           <Link
             href="/profiel/geclaimd"
-            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+            className="group border border-neutral-800 hover:border-neutral-500 bg-neutral-900/25 hover:bg-neutral-900/60 rounded-sm p-5 flex flex-col justify-between gap-5 transition-all duration-200"
           >
-            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
-              <span>{tr("Mijn Volvo's", 'My Volvos')}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-sm border border-neutral-800 bg-neutral-950 flex items-center justify-center text-neutral-300 group-hover:text-white group-hover:border-neutral-600 transition-colors">
+                  <CarFront className="w-4 h-4 stroke-[1.75]" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+              </div>
+
+              <div>
+                <div className="text-3xl sm:text-4xl font-light tracking-tight text-white tabular-nums leading-none">
+                  {claimedCount}
+                </div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-400 group-hover:text-neutral-200 transition-colors pt-2">
+                  {tr("Mijn Volvo's", 'My Volvos')}
+                </div>
+              </div>
             </div>
-            <div className="text-3xl font-light text-white tabular-nums">{claimedCount}</div>
+
+            <div className="pt-3.5 border-t border-neutral-800/80 min-h-[44px] flex items-center">
+              {claimedPlatesPreview.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {claimedPlatesPreview.slice(0, 2).map((plate) => (
+                    <KentekenBadge key={plate} kenteken={plate} size="sm" />
+                  ))}
+                  {claimedPlatesPreview.length > 2 && (
+                    <span className="text-[11px] font-mono text-neutral-400 px-1.5 py-0.5 border border-neutral-800 rounded-sm">
+                      +{claimedPlatesPreview.length - 2}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+                  {tr('Zoek & claim je P80 →', 'Find & claim your P80 →')}
+                </span>
+              )}
+            </div>
           </Link>
+
+          {/* Kaart 2: Foto's toegevoegd */}
           <Link
             href="/profiel/fotos"
-            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+            className="group border border-neutral-800 hover:border-neutral-500 bg-neutral-900/25 hover:bg-neutral-900/60 rounded-sm p-5 flex flex-col justify-between gap-5 transition-all duration-200"
           >
-            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
-              <span>{tr("Foto's toegevoegd", 'Photos added')}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-sm border border-neutral-800 bg-neutral-950 flex items-center justify-center text-neutral-300 group-hover:text-white group-hover:border-neutral-600 transition-colors">
+                  <Camera className="w-4 h-4 stroke-[1.75]" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+              </div>
+
+              <div>
+                <div className="text-3xl sm:text-4xl font-light tracking-tight text-white tabular-nums leading-none">
+                  {photosCount}
+                </div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-400 group-hover:text-neutral-200 transition-colors pt-2">
+                  {tr("Foto's toegevoegd", 'Photos added')}
+                </div>
+              </div>
             </div>
-            <div className="text-3xl font-light text-white tabular-nums">{photosCount}</div>
+
+            <div className="pt-3.5 border-t border-neutral-800/80 min-h-[44px] flex items-center">
+              {photoUrlsPreview.length > 0 ? (
+                <div className="flex items-center gap-1.5">
+                  {photoUrlsPreview.map((url, idx) => (
+                    <div
+                      key={`${url}-${idx}`}
+                      className="relative w-11 h-7 rounded-[2px] overflow-hidden border border-neutral-700/80 bg-neutral-950 shrink-0"
+                    >
+                      <Image
+                        src={url}
+                        alt=""
+                        fill
+                        unoptimized
+                        sizes="44px"
+                        className="object-cover"
+                      />
+                    </div>
+                  ))}
+                  {photosCount > 3 && (
+                    <span className="text-[11px] font-mono text-neutral-400 pl-1 tabular-nums">
+                      +{photosCount - 3}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+                  {tr("Deel foto's in het archief →", 'Share photos in archive →')}
+                </span>
+              )}
+            </div>
           </Link>
+
+          {/* Kaart 3: Verhalen geschreven */}
           <Link
             href="/profiel/verhalen"
-            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+            className="group border border-neutral-800 hover:border-neutral-500 bg-neutral-900/25 hover:bg-neutral-900/60 rounded-sm p-5 flex flex-col justify-between gap-5 transition-all duration-200"
           >
-            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
-              <span>{tr('Verhalen geschreven', 'Stories written')}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-sm border border-neutral-800 bg-neutral-950 flex items-center justify-center text-neutral-300 group-hover:text-white group-hover:border-neutral-600 transition-colors">
+                  <BookOpen className="w-4 h-4 stroke-[1.75]" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+              </div>
+
+              <div>
+                <div className="text-3xl sm:text-4xl font-light tracking-tight text-white tabular-nums leading-none">
+                  {storiesCount}
+                </div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-400 group-hover:text-neutral-200 transition-colors pt-2">
+                  {tr('Verhalen geschreven', 'Stories written')}
+                </div>
+              </div>
             </div>
-            <div className="text-3xl font-light text-white tabular-nums">{storiesCount}</div>
+
+            <div className="pt-3.5 border-t border-neutral-800/80 min-h-[44px] flex items-center">
+              {latestStoryPreview ? (
+                <div className="border-l-2 border-neutral-700 pl-2.5 min-w-0">
+                  <div className="text-xs text-neutral-200 truncate font-medium">
+                    {latestStoryPreview.titel}
+                  </div>
+                  <div className="text-[11px] font-mono text-neutral-500">
+                    {latestStoryPreview.kenteken}
+                  </div>
+                </div>
+              ) : (
+                <span className="text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+                  {tr('Schrijf een herinnering →', 'Write a memory →')}
+                </span>
+              )}
+            </div>
           </Link>
+
+          {/* Kaart 4: Onderhoudsregistraties */}
           <Link
             href="/profiel/onderhoud"
-            className="group border-r border-b border-neutral-800 hover:bg-neutral-900 p-5 flex flex-col justify-between gap-2 transition-colors"
+            className="group border border-neutral-800 hover:border-neutral-500 bg-neutral-900/25 hover:bg-neutral-900/60 rounded-sm p-5 flex flex-col justify-between gap-5 transition-all duration-200"
           >
-            <div className="flex items-center justify-between text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
-              <span>{tr('Onderhoudsregistraties', 'Maintenance entries')}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-sm border border-neutral-800 bg-neutral-950 flex items-center justify-center text-neutral-300 group-hover:text-white group-hover:border-neutral-600 transition-colors">
+                  <Wrench className="w-4 h-4 stroke-[1.75]" />
+                </div>
+                <ArrowRight className="w-4 h-4 text-neutral-600 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+              </div>
+
+              <div>
+                <div className="text-3xl sm:text-4xl font-light tracking-tight text-white tabular-nums leading-none">
+                  {maintenanceCount}
+                </div>
+                <div className="text-xs uppercase tracking-[0.14em] text-neutral-400 group-hover:text-neutral-200 transition-colors pt-2">
+                  {tr('Onderhoudsregistraties', 'Maintenance entries')}
+                </div>
+              </div>
             </div>
-            <div className="text-3xl font-light text-white tabular-nums">{maintenanceCount}</div>
+
+            <div className="pt-3.5 border-t border-neutral-800/80 min-h-[44px] flex items-center">
+              {latestMaintPreview ? (
+                <div className="min-w-0">
+                  <div className="text-xs text-neutral-200 truncate font-medium">
+                    {tVal(latestMaintPreview.onderdeel)}
+                  </div>
+                  <div className="text-[11px] font-mono text-neutral-500 tabular-nums">
+                    {latestMaintPreview.kenteken}
+                    {latestMaintPreview.km > 0
+                      ? ` · ${latestMaintPreview.km.toLocaleString('nl-NL')} km`
+                      : ''}
+                  </div>
+                </div>
+              ) : (
+                <span className="text-xs text-neutral-500 group-hover:text-neutral-300 transition-colors">
+                  {tr('Houd je logboek bij →', 'Log service history →')}
+                </span>
+              )}
+            </div>
           </Link>
         </div>
       </section>
