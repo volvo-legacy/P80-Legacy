@@ -53,7 +53,7 @@ export default function TipsPage() {
               <li>
                 1. {tr('Ga naar ', 'Visit ')}
                 <a
-                  href="https://www.rdw.nl/particulier/voertuigen/beheren/mijn-voertuigen-bekijken"
+                  href="https://www.rdw.nl/uw-voertuig-en-uw-gegevens/informatie-over-uw-voertuig/mijn-voertuigen-bekijken"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-white underline underline-offset-4 decoration-neutral-600 hover:decoration-white"
